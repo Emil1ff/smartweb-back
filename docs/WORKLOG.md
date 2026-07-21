@@ -4,6 +4,37 @@ Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəy
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
 
+# 2026-07-21 — Dynamic schema impact analysis
+
+- `feature/schema-impact-analysis` branch-ində model, field və relation deletion üçün ayrıca impact-preview
+  contract quruldu. Preview active record/relation/edge, record index/unique projection, RBAC permission,
+  draft page/component binding və cari immutable published snapshot reference-lərini say və path ilə qaytarır.
+- Destructive schema DELETE artıq preview-dən gələn optimistic resource `version`, SHA-256 `impactToken` və
+  resource-a uyğun `DELETE_MODEL`/`DELETE_FIELD`/`DELETE_RELATION` confirmation tələb edir. Mutation row lock
+  altında dependency-ləri yenidən hesablayır; stale version/token, yanlış confirmation və blocker `409` qaytarır.
+- Blocker və warning semantikası ayrıldı: active model record/relation və draft binding əməliyyatı dayandırır;
+  published snapshot immutable olduğuna görə yalnız xəbərdarlıq edir. Field deprecated edilərkən mövcud record
+  JSON dəyəri qorunur. Relation soft-delete zamanı əvvəl orphan qalan runtime `RecordRelation` edge-ləri artıq
+  eyni transaction daxilində açıq şəkildə silinir.
+- Preview və mutation policy-si application tenant scope + Owner/Admin write səlahiyyətini qoruyur; deletion
+  audit/outbox payload-na təsirin tam snapshot-ı əlavə olunur. AZ/EN/RU response localization və Swagger DTO
+  contract yeniləndi.
+
+Endpoint-lər:
+
+- `POST /applications/{id}/models/{modelId}/deletion-impact`
+- `POST /applications/{id}/models/{modelId}/fields/{fieldId}/deletion-impact`
+- `POST /applications/{id}/relations/{relationId}/deletion-impact`
+- uyğun `DELETE` endpoint-ləri — `version + impactToken + confirmation`
+
+Yoxlama:
+
+- Schema impact real HTTP/PostgreSQL auditi — `25/25` uğurlu; tenant isolation, stale token/version,
+  model blocker, field value retention və relation edge deletion daxildir.
+- Dashboard builder regression auditi — `48/48` uğurlu.
+- Builder components regression auditi — `40/40` uğurlu.
+- Backend build və data-schema scope ESLint — uğurlu.
+
 # 2026-07-21 — Application template/theme registry
 
 - `feature/application-template-theme-registry` branch-ində application create wizard üçün real,

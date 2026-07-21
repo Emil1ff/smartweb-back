@@ -36,7 +36,7 @@ Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, loca
 - [x] one-to-one/one-to-many/many-to-many relation metadata
 - [x] schema soft delete və optimistic version
 - [ ] file asset integration
-- [ ] schema impact analysis
+- [x] schema impact analysis
 
 ## P4 — Page builder MVP
 

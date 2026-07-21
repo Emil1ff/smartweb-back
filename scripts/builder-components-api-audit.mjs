@@ -45,6 +45,19 @@ async function request(method, path, { token, body, expected = [200] } = {}) {
   return { status: response.status, payload }
 }
 
+async function deleteSchema(token, path, expected = [200]) {
+  const preview = await request('POST', `${path}/deletion-impact`, { token })
+  return request('DELETE', path, {
+    token,
+    expected,
+    body: {
+      version: preview.payload.data.impact.resource.version,
+      impactToken: preview.payload.data.impactToken,
+      confirmation: preview.payload.data.requiredConfirmation,
+    },
+  })
+}
+
 async function register(label) {
   const result = await request('POST', '/az/auth/register', {
     expected: [201],
@@ -236,14 +249,16 @@ async function main() {
 
   const page = await request('GET', `/az/applications/${applicationId}/pages/${pageId}`, { token: owner.token })
   assert(page.payload.data.page.components.length === 4, 'Page detail did not include its components')
-  await request('DELETE', `/az/applications/${applicationId}/models/${model.id}/fields/${emailField.id}`, {
-    token: owner.token,
-    expected: [409],
-  })
-  await request('DELETE', `/az/applications/${applicationId}/models/${model.id}`, {
-    token: owner.token,
-    expected: [409],
-  })
+  await deleteSchema(
+    owner.token,
+    `/az/applications/${applicationId}/models/${model.id}/fields/${emailField.id}`,
+    [409],
+  )
+  await deleteSchema(
+    owner.token,
+    `/az/applications/${applicationId}/models/${model.id}`,
+    [409],
+  )
 
   const currentComponents = page.payload.data.page.components.map((component) =>
     component.id === updatedTable.id ? updatedTable : component,
@@ -352,10 +367,11 @@ async function main() {
       { token: owner.token },
     )
   }
-  await request('DELETE', `/az/applications/${applicationId}/models/${model.id}`, {
-    token: owner.token,
-    expected: [409],
-  })
+  await deleteSchema(
+    owner.token,
+    `/az/applications/${applicationId}/models/${model.id}`,
+    [409],
+  )
 
   console.log(`\nBuilder components API audit passed: ${checks.length}/${checks.length}`)
 }

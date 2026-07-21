@@ -3,10 +3,12 @@ import { ApplicationAccessMode, DataFieldType, Prisma } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
+  ConfirmSchemaDeletionDto,
   CreateModelDto,
   UpdateModelDto,
 } from '@/modules/data-schema/dto/data-schema.dto';
 import { SchemaSupportService } from '@/modules/data-schema/services/schema-support.service';
+import { SchemaImpactService } from '@/modules/data-schema/services/schema-impact.service';
 
 const SYSTEM_FIELDS = [
   {
@@ -61,6 +63,7 @@ export class ModelsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly support: SchemaSupportService,
+    private readonly impact: SchemaImpactService,
   ) {}
 
   async list(lang: string, actor: AuthenticatedUser, applicationId: string) {
@@ -230,49 +233,20 @@ export class ModelsService {
     actor: AuthenticatedUser,
     applicationId: string,
     modelId: string,
+    dto: ConfirmSchemaDeletionDto,
   ) {
     const { application } = await this.support.write(actor, applicationId);
-    const model = await this.prisma.dataModel.findFirst({
-      where: { id: modelId, applicationId, deletedAt: null },
-      include: {
-        _count: {
-          select: {
-            sourceRelations: { where: { deletedAt: null } },
-            targetRelations: { where: { deletedAt: null } },
-          },
-        },
-      },
-    });
-    if (!model) this.support.notFound('model');
-    if (model._count.sourceRelations + model._count.targetRelations > 0)
-      throw new ConflictException({
-        code: 'MODEL_HAS_RELATIONS',
-        message: 'Remove active model relations before deleting the model.',
-      });
-    const [recordCount, componentCount] = await Promise.all([
-      this.prisma.applicationRecord.count({
-        where: { applicationId, modelId, deletedAt: null },
-      }),
-      this.prisma.builderComponent.count({
-        where: {
-          applicationId,
-          deletedAt: null,
-          page: { deletedAt: null },
-          binding: { path: ['modelId'], equals: modelId },
-        },
-      }),
-    ]);
-    if (recordCount > 0)
-      throw new ConflictException({
-        code: 'MODEL_HAS_RECORDS',
-        message: 'Archive or migrate active records before deleting the model.',
-      });
-    if (componentCount > 0)
-      throw new ConflictException({
-        code: 'MODEL_HAS_COMPONENT_BINDINGS',
-        message: 'Remove active component bindings before deleting the model.',
-      });
     await this.prisma.$transaction(async (tx) => {
+      const impact = await this.impact.verifyModel(
+        tx,
+        applicationId,
+        modelId,
+        dto,
+      );
+      const model = await tx.dataModel.findUniqueOrThrow({
+        where: { id: modelId },
+        select: { key: true },
+      });
       await tx.dataModel.update({
         where: { id: modelId },
         data: { deletedAt: new Date() },
@@ -289,7 +263,7 @@ export class ModelsService {
         action: 'DELETED',
         resource: 'DataModel',
         resourceId: modelId,
-        payload: { modelId },
+        payload: { modelId, impact },
       });
     });
     return this.support.response(lang, 'data.model.deleted', { id: modelId });

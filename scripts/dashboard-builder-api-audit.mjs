@@ -50,6 +50,19 @@ async function request(method, path, { token, body, expected = [200] } = {}) {
   return { status: response.status, payload }
 }
 
+async function deleteSchema(token, path, expected = [200]) {
+  const preview = await request('POST', `${path}/deletion-impact`, { token })
+  return request('DELETE', path, {
+    token,
+    expected,
+    body: {
+      version: preview.payload.data.impact.resource.version,
+      impactToken: preview.payload.data.impactToken,
+      confirmation: preview.payload.data.requiredConfirmation,
+    },
+  })
+}
+
 async function register(label) {
   const email = `builder.${label}.${runId}@example.test`
   const result = await request('POST', '/az/auth/register', {
@@ -289,10 +302,11 @@ async function main() {
     },
   )
   relation = updatedRelation.payload.data.relation
-  await request('DELETE', `/az/applications/${application.id}/models/${customer.id}`, {
-    token: owner.token,
-    expected: [409],
-  })
+  await deleteSchema(
+    owner.token,
+    `/az/applications/${application.id}/models/${customer.id}`,
+    [409],
+  )
 
   const validation = await request('POST', `/az/applications/${application.id}/publish/validate`, {
     token: owner.token,
@@ -320,11 +334,11 @@ async function main() {
   const publishedApplication = await request('GET', `/az/applications/${application.id}`, { token: owner.token })
   assert(publishedApplication.payload.data.application.status === 'ACTIVE', 'Published application is not ACTIVE')
 
-  await request('DELETE', `/az/applications/${application.id}/models/${order.id}/fields/${statusField.id}`, { token: owner.token })
-  await request('DELETE', `/az/applications/${application.id}/relations/${relation.id}`, { token: owner.token })
-  await request('DELETE', `/az/applications/${application.id}/models/${order.id}`, { token: owner.token })
-  await request('DELETE', `/az/applications/${application.id}/models/${customer.id}`, { token: owner.token })
+  await deleteSchema(owner.token, `/az/applications/${application.id}/models/${order.id}/fields/${statusField.id}`)
+  await deleteSchema(owner.token, `/az/applications/${application.id}/relations/${relation.id}`)
   await request('DELETE', `/az/applications/${application.id}/pages/${customPage.id}`, { token: owner.token })
+  await deleteSchema(owner.token, `/az/applications/${application.id}/models/${order.id}`)
+  await deleteSchema(owner.token, `/az/applications/${application.id}/models/${customer.id}`)
 
   const currentApplication = await request('GET', `/az/applications/${application.id}`, { token: owner.token })
   const currentVersion = currentApplication.payload.data.application.version

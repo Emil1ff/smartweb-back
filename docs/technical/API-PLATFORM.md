@@ -77,6 +77,21 @@ də registry snapshot + strict override merge + application optimistic version i
 | `PUT /applications/{id}/panels/{pid}/navigation` | Editor | validate tree/no cycle/page ownership; full-set revision update |
 | `POST /applications/{id}/panels/{pid}/set-default` | Developer | L application/current panel; atomic default switch |
 
+## Dynamic schema impact
+
+| Endpoint | Policy | Davranış |
+|---|---|---|
+| `POST /applications/{id}/models/{modelId}/deletion-impact` | application Owner/Admin | active record/relation, draft/published binding və RBAC permission təsirini hesablayır |
+| `POST /applications/{id}/models/{modelId}/fields/{fieldId}/deletion-impact` | application Owner/Admin | record JSON value, index/unique projection və builder binding təsirini hesablayır |
+| `POST /applications/{id}/relations/{relationId}/deletion-impact` | application Owner/Admin | silinəcək runtime record edge-ləri və draft/published reference-ləri hesablayır |
+| uyğun `DELETE` endpoint-i | application Owner/Admin | `version + impactToken + confirmation` tələb edir; row lock altında impact yenidən hesablanır |
+
+Preview cavabı `blockers`, `warnings`, `destructive`, dependency count/path-ləri, cari resource version-u,
+opaque impact token və `DELETE_MODEL`, `DELETE_FIELD` və ya `DELETE_RELATION` confirmation mətnini qaytarır.
+Token və ya version köhnəlibsə mutation `409` ilə dayanır. Model record/relation və aktiv draft binding olduqda,
+field aktiv draft binding olduqda confirmation blocker-i keçə bilmir. Relation silinməsi record edge-lərini eyni
+transaction daxilində fiziki silir; field isə deprecated edilir və mövcud record JSON dəyəri rollback üçün qorunur.
+
 ## Application membership/access
 
 | Endpoint | Mode | Cədvəllər və davranış |

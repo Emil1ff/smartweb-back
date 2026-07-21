@@ -20,6 +20,7 @@ import {
   Matches,
   MaxLength,
   Min,
+  IsIn,
   ValidateNested,
 } from 'class-validator';
 
@@ -194,4 +195,23 @@ export class UpdateRelationDto {
   @ApiPropertyOptional() @IsOptional() @IsBoolean() required?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() confirmCascade = false;
   @ApiProperty({ minimum: 1 }) @IsInt() @Min(1) version!: number;
+}
+
+export class ConfirmSchemaDeletionDto {
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  version!: number;
+
+  @ApiProperty({
+    description: 'Token returned by the deletion-impact endpoint.',
+  })
+  @IsString()
+  @Matches(/^[a-f0-9]{64}$/)
+  impactToken!: string;
+
+  @ApiProperty({ enum: ['DELETE_MODEL', 'DELETE_FIELD', 'DELETE_RELATION'] })
+  @IsString()
+  @IsIn(['DELETE_MODEL', 'DELETE_FIELD', 'DELETE_RELATION'])
+  confirmation!: 'DELETE_MODEL' | 'DELETE_FIELD' | 'DELETE_RELATION';
 }

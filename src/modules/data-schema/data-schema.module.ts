@@ -5,6 +5,7 @@ import { FieldsService } from '@/modules/data-schema/services/fields.service';
 import { ModelsService } from '@/modules/data-schema/services/models.service';
 import { RelationsService } from '@/modules/data-schema/services/relations.service';
 import { SchemaSupportService } from '@/modules/data-schema/services/schema-support.service';
+import { SchemaImpactService } from '@/modules/data-schema/services/schema-impact.service';
 
 @Module({
   imports: [ApplicationsModule],
@@ -14,6 +15,7 @@ import { SchemaSupportService } from '@/modules/data-schema/services/schema-supp
     ModelsService,
     FieldsService,
     RelationsService,
+    SchemaImpactService,
   ],
 })
 export class DataSchemaModule {}

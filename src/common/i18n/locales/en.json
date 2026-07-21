@@ -189,6 +189,7 @@
   "data.relation.created": "Data relation created successfully.",
   "data.relation.updated": "Data relation updated successfully.",
   "data.relation.deleted": "Data relation deleted successfully.",
+  "data.schemaImpact.previewed": "Schema change impact calculated successfully.",
   "publishing.draft.retrieved": "Application draft retrieved successfully.",
   "publishing.validation.completed": "Publish validation completed.",
   "publishing.application.published": "Application published successfully.",

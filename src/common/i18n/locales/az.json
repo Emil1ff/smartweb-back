@@ -189,6 +189,7 @@
   "data.relation.created": "Məlumat əlaqəsi uğurla yaradıldı.",
   "data.relation.updated": "Məlumat əlaqəsi uğurla yeniləndi.",
   "data.relation.deleted": "Məlumat əlaqəsi uğurla silindi.",
+  "data.schemaImpact.previewed": "Schema dəyişikliyinin təsiri uğurla hesablandı.",
   "publishing.draft.retrieved": "Tətbiqin draft versiyası uğurla əldə edildi.",
   "publishing.validation.completed": "Publish yoxlaması tamamlandı.",
   "publishing.application.published": "Tətbiq uğurla yayımlandı.",
