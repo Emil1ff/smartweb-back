@@ -66,7 +66,7 @@ Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, loca
 - [x] model permission generation
 - [x] model runtime CRUD permission enforcement
 - [x] ALL/OWN/ASSIGNED record scope (application membership)
-- [ ] panel/page/action access
+- [x] published runtime panel/page/component/action access
 - [ ] SIMPLE → RBAC migration
 
 ## P7 — System pages

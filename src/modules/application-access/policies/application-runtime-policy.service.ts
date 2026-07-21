@@ -28,6 +28,7 @@ export class ApplicationRuntimePolicyService {
         name: true,
         slug: true,
         status: true,
+        publishedVersion: true,
         visibility: true,
         accessMode: true,
         registrationMode: true,

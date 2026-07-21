@@ -181,6 +181,8 @@
   "publishing.previewToken.revoked": "Preview token revoked successfully.",
   "publishing.preview.bootstrap.retrieved": "Preview bootstrap retrieved successfully.",
   "publishing.preview.page.retrieved": "Preview page retrieved successfully.",
+  "publishing.runtime.bootstrap.retrieved": "Application bootstrap retrieved successfully.",
+  "publishing.runtime.page.retrieved": "Application page retrieved successfully.",
   "records.list.retrieved": "Records retrieved successfully.",
   "records.retrieved": "Record retrieved successfully.",
   "records.created": "Record created successfully.",

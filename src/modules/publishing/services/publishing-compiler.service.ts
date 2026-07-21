@@ -6,6 +6,7 @@ import {
   type NormalizedGrid,
 } from '@/modules/builder/services/component-grid.service';
 import { ComponentRegistryService } from '@/modules/builder/services/component-registry.service';
+import { ApplicationUiPolicyService } from '@/modules/application-access/policies/application-ui-policy.service';
 
 export type ValidationIssue = {
   code: string;
@@ -19,6 +20,7 @@ export class PublishingCompilerService {
     private readonly prisma: PrismaService,
     private readonly componentRegistry: ComponentRegistryService,
     private readonly componentGrid: ComponentGridService,
+    private readonly uiPolicy: ApplicationUiPolicyService,
   ) {}
 
   snapshot(applicationId: string) {
@@ -51,6 +53,10 @@ export class PublishingCompilerService {
           where: { deletedAt: null },
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         },
+        accessPermissions: {
+          where: { isActive: true },
+          orderBy: [{ code: 'asc' }, { id: 'asc' }],
+        },
       },
     });
   }
@@ -59,6 +65,9 @@ export class PublishingCompilerService {
     snapshot: Awaited<ReturnType<PublishingCompilerService['snapshot']>>,
   ) {
     const issues: ValidationIssue[] = [];
+    const permissionCodes = new Set(
+      snapshot.accessPermissions.map(({ code }) => code),
+    );
     const activePanels = snapshot.panels.filter((panel) => panel.isActive);
     if (!activePanels.length)
       issues.push({
@@ -73,6 +82,14 @@ export class PublishingCompilerService {
         message: 'Exactly one active default panel is required.',
       });
     for (const panel of activePanels) {
+      issues.push(
+        ...this.uiPolicy.validate(
+          panel.accessPolicy,
+          `panels.${panel.id}.accessPolicy`,
+          snapshot.accessMode,
+          permissionCodes,
+        ),
+      );
       const pages = snapshot.pages.filter((page) => page.panelId === panel.id);
       if (pages.filter((page) => page.isHome).length !== 1)
         issues.push({
@@ -81,6 +98,14 @@ export class PublishingCompilerService {
           message: 'Each active panel requires exactly one home page.',
         });
       for (const page of pages) {
+        issues.push(
+          ...this.uiPolicy.validate(
+            page.accessPolicy,
+            `pages.${page.id}.accessPolicy`,
+            snapshot.accessMode,
+            permissionCodes,
+          ),
+        );
         const layout = this.record(page.layout);
         const grid = this.record(layout.grid);
         if (layout.version !== 1 || grid.columns !== 12)
@@ -89,7 +114,7 @@ export class PublishingCompilerService {
             path: `pages.${page.id}.layout`,
             message: 'Page layout must use version 1 and a 12-column grid.',
           });
-        this.validateComponents(snapshot, page, issues);
+        this.validateComponents(snapshot, page, permissionCodes, issues);
       }
     }
     const modelIds = new Set(snapshot.models.map(({ id }) => id));
@@ -112,12 +137,30 @@ export class PublishingCompilerService {
     page: Awaited<
       ReturnType<PublishingCompilerService['snapshot']>
     >['pages'][number],
+    permissionCodes: ReadonlySet<string>,
     issues: ValidationIssue[],
   ) {
     const activePageIds = new Set(snapshot.pages.map(({ id }) => id));
     const models = new Map(snapshot.models.map((model) => [model.id, model]));
     const grids: { id: string; grid: NormalizedGrid }[] = [];
     for (const component of page.components) {
+      issues.push(
+        ...this.uiPolicy.validate(
+          component.accessPolicy,
+          `pages.${page.id}.components.${component.id}.accessPolicy`,
+          snapshot.accessMode,
+          permissionCodes,
+        ),
+      );
+      for (const action of this.uiPolicy.actionPolicies(component.config))
+        issues.push(
+          ...this.uiPolicy.validate(
+            action.policy,
+            `pages.${page.id}.components.${component.id}.config.${action.path}`,
+            snapshot.accessMode,
+            permissionCodes,
+          ),
+        );
       try {
         this.componentRegistry.resolve(
           component.type,

@@ -911,3 +911,34 @@ Yoxlama:
 - Vite proxy üzərindən revoked session disconnect — uğurlu.
 - Frontend ESLint — uğurlu.
 - Frontend production build — uğurlu.
+# 2026-07-21 — Published UI runtime access
+
+- `feature/application-ui-runtime-access` branch-i açıldı; iş yalnız lokal backend-də aparıldı.
+- Son `PublishedVersion` snapshot-ını təqdim edən authenticated runtime endpoint-ləri əlavə edildi:
+  `GET /applications/{id}/runtime/bootstrap` və
+  `GET /applications/{id}/runtime/panels/{panelSlug}/pages/{pageSlug}`.
+- Runtime giriş zənciri application membership-dən sonra panel, page, component və typed action
+  access policy-lərini ardıcıl yoxlayır. İcazəsiz panel/page `404` qaytarır, component/action isə server
+  response-undan çıxarılır; frontend visibility təhlükəsizlik qərarı kimi istifadə edilmir.
+- `accessPolicy` kontraktı `{ permissionCodes: string[], match: "ALL" | "ANY" }` kimi
+  sərtləşdirildi. Owner/root bypass edir; RBAC member effektiv permission-ları ilə yoxlanır; SIMPLE
+  application permission əsaslı UI policy ilə publish edilmir.
+- Publish compiler panel/page/component/action policy strukturunu və bütün permission reference-lərini
+  aktiv application permission catalog-u ilə yoxlayır. Yanlış və ya itmiş permission publish-i bloklayır.
+- Runtime yalnız yayımlanmış immutable snapshot-ı oxuyur; sonrakı draft dəyişiklikləri növbəti publish-ə
+  qədər canlı tətbiqə sızmır. Runtime page yalnız görünən komponentlərin model schema-sını qaytarır və
+  record məlumatını ayrıca record endpoint-lərinə saxlayır.
+- Typed component action contract-ına `accessPolicy` əlavə edildi; faktiki mutation yenə record runtime
+  permission və record scope yoxlamasından keçir.
+- Yeni `npm run audit:ui-runtime` audit ssenarisi owner/member/outsider, permission assignment,
+  panel/page deny, component/action filtering, owner bypass, snapshot isolation və invalid publish
+  ssenarilərini real HTTP sorğuları ilə yoxlayır.
+
+Yoxlama:
+
+- Application UI runtime API audit — `30/30` uğurlu.
+- Page template + preview regression audit — `29/29` uğurlu.
+- Record engine regression audit — `54/54` uğurlu.
+- Application access regression audit — `51/51` uğurlu.
+- Backend build — uğurlu.
+- Dəyişən application-access/publishing scope-u üzrə ESLint — uğurlu.

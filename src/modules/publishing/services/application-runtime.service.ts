@@ -1,0 +1,230 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { ApplicationStatus, Prisma } from '@prisma/client';
+import {
+  buildLocalizedResponse,
+  resolveLanguage,
+} from '@/common/i18n/translations';
+import { PrismaService } from '@/database/prisma.service';
+import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
+import { ApplicationRuntimePolicyService } from '@/modules/application-access/policies/application-runtime-policy.service';
+import { ApplicationUiPolicyService } from '@/modules/application-access/policies/application-ui-policy.service';
+import type { PublishingSnapshot } from '@/modules/publishing/services/publishing-compiler.service';
+
+@Injectable()
+export class ApplicationRuntimeService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly runtimePolicy: ApplicationRuntimePolicyService,
+    private readonly uiPolicy: ApplicationUiPolicyService,
+  ) {}
+
+  async bootstrap(
+    lang: string,
+    actor: AuthenticatedUser,
+    applicationId: string,
+  ) {
+    const { scope, snapshot, publishedVersion } = await this.resolve(
+      actor,
+      applicationId,
+    );
+    const panels = snapshot.panels
+      .filter(
+        (panel) =>
+          panel.isActive && this.uiPolicy.allows(scope, panel.accessPolicy),
+      )
+      .map((panel) => ({
+        id: panel.id,
+        key: panel.key,
+        name: panel.name,
+        slug: panel.slug,
+        layoutType: panel.layoutType,
+        order: panel.order,
+        isDefault: panel.isDefault,
+        themeOverride: panel.themeOverride,
+        pages: snapshot.pages
+          .filter(
+            (page) =>
+              page.panelId === panel.id &&
+              this.uiPolicy.allows(scope, page.accessPolicy),
+          )
+          .map((page) => ({
+            id: page.id,
+            key: page.key,
+            name: page.name,
+            slug: page.slug,
+            icon: page.icon,
+            type: page.type,
+            order: page.order,
+            isHome: page.isHome,
+            isSystem: page.isSystem,
+          })),
+      }))
+      .filter(({ pages }) => pages.length > 0);
+    return this.response(lang, 'publishing.runtime.bootstrap.retrieved', {
+      application: this.application(snapshot, publishedVersion),
+      access: {
+        membership: scope.membership,
+        roles: scope.roles,
+        permissionCodes: scope.permissionCodes,
+        isOwner: scope.isOwner,
+      },
+      panels,
+    });
+  }
+
+  async page(
+    lang: string,
+    actor: AuthenticatedUser,
+    applicationId: string,
+    panelSlug: string,
+    pageSlug: string,
+  ) {
+    const { scope, snapshot, publishedVersion } = await this.resolve(
+      actor,
+      applicationId,
+    );
+    const panel = snapshot.panels.find(
+      (item) =>
+        item.isActive &&
+        item.slug === panelSlug &&
+        this.uiPolicy.allows(scope, item.accessPolicy),
+    );
+    const page = panel
+      ? snapshot.pages.find(
+          (item) =>
+            item.panelId === panel.id &&
+            item.slug === pageSlug &&
+            this.uiPolicy.allows(scope, item.accessPolicy),
+        )
+      : undefined;
+    if (!panel || !page) this.missing();
+    const components = page.components.filter((component) =>
+      this.uiPolicy.allows(scope, component.accessPolicy),
+    );
+    const modelIds = new Set(
+      components.flatMap((component) => {
+        const binding = this.object(component.binding);
+        return typeof binding.modelId === 'string' ? [binding.modelId] : [];
+      }),
+    );
+    const models = snapshot.models.filter(({ id }) => modelIds.has(id));
+    const selectedModelIds = new Set(models.map(({ id }) => id));
+    return this.response(lang, 'publishing.runtime.page.retrieved', {
+      application: this.application(snapshot, publishedVersion),
+      panel: {
+        id: panel.id,
+        key: panel.key,
+        name: panel.name,
+        slug: panel.slug,
+        layoutType: panel.layoutType,
+        themeOverride: panel.themeOverride,
+      },
+      page: {
+        id: page.id,
+        key: page.key,
+        name: page.name,
+        slug: page.slug,
+        icon: page.icon,
+        type: page.type,
+        layout: page.layout,
+        dataBindings: page.dataBindings,
+        presentation: page.presentation,
+        isHome: page.isHome,
+        isSystem: page.isSystem,
+        components: components.map((component) => ({
+          id: component.id,
+          key: component.key,
+          type: component.type,
+          componentVersion: component.componentVersion,
+          grid: component.grid,
+          config: this.uiPolicy.filterActionConfig(component.config, scope),
+          binding: component.binding,
+          order: component.order,
+          version: component.version,
+        })),
+      },
+      models: models.map((model) => ({
+        id: model.id,
+        key: model.key,
+        name: model.name,
+        pluralName: model.pluralName,
+        ownershipMode: model.ownershipMode,
+        version: model.version,
+        fields: model.fields,
+      })),
+      relations: snapshot.relations.filter(
+        (relation) =>
+          selectedModelIds.has(relation.sourceModelId) ||
+          selectedModelIds.has(relation.targetModelId),
+      ),
+      records: [],
+      dataMode: 'SCHEMA_ONLY',
+    });
+  }
+
+  private async resolve(actor: AuthenticatedUser, applicationId: string) {
+    const scope = await this.runtimePolicy.resolve(actor, applicationId);
+    if (
+      scope.application.status !== ApplicationStatus.ACTIVE ||
+      scope.application.publishedVersion < 1
+    )
+      this.missing();
+    const version = await this.prisma.publishedVersion.findUnique({
+      where: {
+        applicationId_version: {
+          applicationId,
+          version: scope.application.publishedVersion,
+        },
+      },
+      select: { snapshot: true, version: true },
+    });
+    if (!version) this.missing();
+    return {
+      scope,
+      snapshot: version.snapshot as unknown as PublishingSnapshot,
+      publishedVersion: version.version,
+    };
+  }
+
+  private application(snapshot: PublishingSnapshot, publishedVersion: number) {
+    return {
+      id: snapshot.id,
+      name: snapshot.name,
+      slug: snapshot.slug,
+      type: snapshot.type,
+      visibility: snapshot.visibility,
+      accessMode: snapshot.accessMode,
+      panelMode: snapshot.panelMode,
+      registrationMode: snapshot.registrationMode,
+      defaultLanguage: snapshot.defaultLanguage,
+      theme: snapshot.theme,
+      publishedVersion,
+    };
+  }
+
+  private object(value: Prisma.JsonValue): Record<string, Prisma.JsonValue> {
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, Prisma.JsonValue>)
+      : {};
+  }
+
+  private missing(): never {
+    throw new NotFoundException({
+      code: 'APPLICATION_RUNTIME_PAGE_NOT_FOUND',
+      message: 'Application runtime content was not found.',
+    });
+  }
+
+  private response(
+    lang: string,
+    messageKey: Parameters<typeof buildLocalizedResponse>[1]['messageKey'],
+    data: Record<string, unknown>,
+  ) {
+    return buildLocalizedResponse(resolveLanguage(lang), {
+      success: true,
+      messageKey,
+      data,
+      domain: 'dashboard-builder',
+    });
+  }
+}
