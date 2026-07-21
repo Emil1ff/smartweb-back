@@ -4,6 +4,46 @@ Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəy
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
 
+## 2026-07-21 — Page templates və təhlükəsiz draft preview runtime
+
+- Builder Components mərhələsi `a0142bc` (`feat(builder): add versioned components and typed bindings`)
+  lokal commit-i ilə bağlandı; yeni iş `feature/page-templates-preview-runtime` branch-ində aparıldı.
+  Remote-a push və production/Azure dəyişikliyi edilmədi.
+- Version 1 page template registry-si `blank`, `data-table`, `crud-management` və `analytics-overview`
+  şablonları üçün quruldu. Hər şablon tələb etdiyi model və yaradacağı component tiplərini açıq contract kimi qaytarır.
+- Template apply əməliyyatı real `BuilderPage` və `BuilderComponent` sətirlərini bir transaction-da materializasiya edir;
+  template key/version provenance məlumatı page presentation metadata-sında saxlanır.
+- Data-aware template-lər seçilmiş modelin aktiv field-lərindən typed Table/Form/Statistic binding-ləri yaradır və
+  mövcud component registry, minimum ölçü, responsive grid, overlap və binding validator-larından keçir.
+- Template apply draft row lock, başlanğıc revision yoxlaması, 100-page limiti və unique page key/slug constraint-i ilə
+  qorunur. Paralel eyni slug apply request-lərindən yalnız biri qalib gəlir.
+- Publish snapshot və validation məntiqi ayrıca `PublishingCompilerService`-ə çıxarıldı; publish və preview eyni
+  compiler/source-of-truth istifadə edir.
+- `PreviewToken` modeli əlavə edildi. Raw 256-bit token yalnız create response-da bir dəfə qaytarılır; database-də
+  yalnız SHA-256 hash, application, draft revision, creator, expiry, revoke və last-access metadata-sı saxlanır.
+- `20260721134959_page_templates_preview_runtime` migration-u lokal PostgreSQL-ə tətbiq edildi.
+- Preview token müddəti 60–900 saniyədir, hər application üçün maksimum 10 aktiv token yaradılır və list response-u
+  heç vaxt raw token və ya token hash qaytarmır.
+- Public preview bootstrap və panel/page resolution endpoint-ləri əlavə edildi. Response `no-store` və `noindex`
+  header-ləri ilə verilir, yalnız aktiv draft strukturunu və page üçün tələb olunan model schema-sını qaytarır.
+- Preview data mode hazırda qəsdən `SCHEMA_ONLY`-dir; public capability URL tətbiqin real record-larını sızdırmır.
+- Token draft revision-a bağlıdır: draft dəyişdikdə köhnə token başqa məzmunu səssiz göstərmir və `409` qaytarır;
+  revoke və expiry `410`, saxta token və route `404` qaytarır.
+- Template apply, preview token create və revoke əməliyyatları audit log + outbox event-i ilə eyni transaction-da yazılır.
+- AZ/EN/RU response mətnləri və Swagger controller-ləri əlavə edildi.
+- Təkrar istifadə olunan `npm run audit:preview` real HTTP audit skripti yaradıldı və audit datasını sonda təmizləyir.
+
+Yoxlama:
+
+- Page templates + preview API auditi — 29/29 uğurlu.
+- Dashboard builder regressiya auditi — 43/43 uğurlu.
+- Builder components regressiya auditi — 37/37 uğurlu.
+- Dynamic record engine regressiya auditi — 35/35 uğurlu.
+- Raw token persistence/list leakage, tenant isolation, public bootstrap/page, security header-ləri, stale revision,
+  revoke, expiry, yanlış route və outbox persistence ssenariləri uğurlu.
+- Backend production build və əlaqəli ESLint — uğurlu.
+- Prisma validate/generate və 17 migration status — uğurlu.
+
 ## 2026-07-21 — Versioned builder components və typed data binding
 
 - Əvvəlki dynamic record engine işi `ff93fc6` (`feat(records): implement dynamic record engine`)
