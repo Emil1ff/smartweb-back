@@ -8,24 +8,28 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
-import { ApplicationPolicyService } from '@/modules/applications/policies/application-policy.service';
+import { ApplicationRuntimePolicyService } from '@/modules/application-access/policies/application-runtime-policy.service';
 
 type Field = Prisma.DataFieldGetPayload<Record<string, never>>;
+export type RecordPermissionAction =
+  'View' | 'Create' | 'Update' | 'Delete' | 'Export';
 
 @Injectable()
 export class RecordSchemaService {
   constructor(
     private readonly prisma: PrismaService,
-    private readonly policy: ApplicationPolicyService,
+    private readonly runtime: ApplicationRuntimePolicyService,
   ) {}
 
   async resolve(
     actor: AuthenticatedUser,
     applicationId: string,
     modelKey: string,
+    action: RecordPermissionAction,
   ) {
-    const scope = await this.policy.require(actor, applicationId);
-    if (scope.application.status !== ApplicationStatus.ACTIVE)
+    const scope = await this.runtime.resolve(actor, applicationId);
+    const { application } = scope;
+    if (application.status !== ApplicationStatus.ACTIVE)
       throw new BadRequestException({
         code: 'APPLICATION_NOT_ACTIVE',
         message: 'Application records are available only after publishing.',
@@ -50,7 +54,13 @@ export class RecordSchemaService {
         message:
           'The model must be published and active before storing records.',
       });
-    return { ...scope, model };
+    this.runtime.assertPermission(scope, `${model.key}.${action}`);
+    return {
+      application,
+      model,
+      role: scope.isOwner ? 'APPLICATION_OWNER' : undefined,
+      membership: scope.membership,
+    };
   }
 
   normalize(data: Record<string, unknown>, fields: Field[], partial = false) {

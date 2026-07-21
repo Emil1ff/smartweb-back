@@ -143,6 +143,7 @@
   "applicationAccess.role.deleted": "Application role deleted successfully.",
   "applicationAccess.role.permissions.updated": "Application role permissions updated successfully.",
   "applicationAccess.member.roles.updated": "Application member roles updated successfully.",
+  "applicationAccess.myAccess.retrieved": "Effective application access retrieved successfully.",
   "builder.panels.retrieved": "Panels retrieved successfully.",
   "builder.panel.created": "Panel created successfully.",
   "builder.panel.updated": "Panel updated successfully.",

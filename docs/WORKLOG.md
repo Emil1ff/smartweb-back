@@ -4,6 +4,24 @@ Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəy
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
 
+## 2026-07-21 — Application runtime authorization və record permission enforcement
+
+- `feature/application-runtime-authorization` branch-ində ortaq `ApplicationRuntimePolicyService` yaradıldı; runtime application identity, aktiv membership, virtual owner access, effektiv rollar və permission code-lar üçün vahid source-of-truth oldu.
+- Workspace membership artıq yaradılmış application-un runtime login/access hüququ kimi qəbul edilmir. Root istisna olmaqla hər runtime istifadəçisi həmin application-da aktiv membership daşımalıdır; suspended və başqa tenant istifadəçisi resurs mövcudluğunu sızdırmayan `404` alır.
+- SIMPLE application-da aktiv USER membership mövcud record ownership scope-u ilə işləyir. RBAC application-da model üzrə `View`, `Create`, `Update`, `Delete` permission-ları hər query və mutation-da server-side yoxlanır.
+- Application OWNER virtual tam giriş saxlayır; bu giriş role assignment və wildcard permission sətri ilə təmsil edilmir və başqa application-a keçmir.
+- Relation read həm mənbə, həm də hədəf model üçün `View` permission tələb edir. Owner/assignee principal-ları artıq workspace deyil, aktiv application membership sərhədində doğrulanır.
+- `GET /api/{lang}/applications/{applicationId}/access/me` endpoint-i frontend/runtime üçün təhlükəsiz application metadata-sı, membership, rollar, effektiv permission code-lar və owner statusu qaytarır.
+- AZ/EN/RU response mətni və Swagger route-u əlavə edildi.
+
+Yoxlama:
+
+- Dynamic record engine + runtime authorization real HTTP auditi — 54/54 uğurlu.
+- SIMPLE member ownership, outsider isolation, RBAC permission deny/allow, effektiv access projection, permission dəyişikliklərinin dərhal tətbiqi və membership suspension ssenariləri uğurlu.
+- Application access regressiya auditi — 51/51 uğurlu.
+- Dashboard builder regressiya auditi — 43/43 uğurlu.
+- Backend production build və əlaqəli ESLint — uğurlu.
+
 ## 2026-07-21 — Application-scoped RBAC idarəetməsi
 
 - `feature/application-rbac-management` branch-ində application permission catalog, role CRUD, role-permission replacement və membership üçün çoxlu rol assignment endpoint-ləri quruldu.

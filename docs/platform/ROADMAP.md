@@ -64,7 +64,8 @@ Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, loca
 - [x] SIMPLE owner/member lifecycle
 - [x] application-scoped RBAC management
 - [x] model permission generation
-- [x] ALL/OWN/ASSIGNED record scope (workspace member MVP)
+- [x] model runtime CRUD permission enforcement
+- [x] ALL/OWN/ASSIGNED record scope (application membership)
 - [ ] panel/page/action access
 - [ ] SIMPLE → RBAC migration
 

@@ -143,6 +143,7 @@
   "applicationAccess.role.deleted": "Tətbiq rolu uğurla silindi.",
   "applicationAccess.role.permissions.updated": "Tətbiq rolunun icazələri uğurla yeniləndi.",
   "applicationAccess.member.roles.updated": "Tətbiq üzvünün rolları uğurla yeniləndi.",
+  "applicationAccess.myAccess.retrieved": "Effektiv tətbiq giriş hüquqları uğurla əldə edildi.",
   "builder.panels.retrieved": "Panellər uğurla əldə edildi.",
   "builder.panel.created": "Panel uğurla yaradıldı.",
   "builder.panel.updated": "Panel uğurla yeniləndi.",
