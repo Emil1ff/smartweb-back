@@ -83,6 +83,14 @@ SMTP_PASSWORD=YOUR_16_CHARACTER_APP_PASSWORD
 SMTP_FROM=SmartWeb <YOUR_GMAIL_ADDRESS>
 ```
 
+## Provider xətası zamanı davranış
+
+- `SMTP_VERIFY_ON_START=true` connection/auth yoxlamasını startup zamanı aparır.
+- Provider quota, müvəqqəti şəbəkə və ya auth xətası backend HTTP/WebSocket prosesini dayandırmır; strukturlaşdırılmış `SMTP_STARTUP_VERIFY_FAILED` log-u yazılır.
+- Faktiki mail job-u uğursuz olduqda `SMTP_SEND_FAILED` log-u yazılır və xəta BullMQ-ya qaytarılır. Auth mail job-ları exponential backoff ilə 5 dəfə sınanır.
+- `535 ... email limit is reached` credential xətası deyil; Mailtrap plan limitidir. Mailtrap planını yeniləmək, yeni sandbox istifadə etmək və ya Gmail SMTP-yə keçmək lazımdır.
+- Mail funksiyasını müvəqqəti söndürmək üçün `SMTP_ENABLED=false` yazın. `SMTP_HOST` qalsa belə explicit `false` üstün tutulur.
+
 SMTP bağlantısını və login-i yoxlayın:
 
 ```bash

@@ -1216,3 +1216,16 @@ Yoxlama:
 - Auth API — `28/28`; platform API — `105/105`; hosted runtime — `23/23`.
 - File assets — `32/32`; workspace lifecycle — `30/30`; production foundation — `36/36`.
 - OpenAPI contract audit — `194 operation`, `91 schema` uğurlu.
+
+## 2026-07-22 — SMTP provider failure resilience
+
+- Mailtrap quota/auth və şəbəkə xətalarının `SMTP_VERIFY_ON_START` zamanı bütün Nest prosesini bağlaması aradan qaldırıldı.
+- Startup verify xətası secret məlumat sızdırmadan strukturlaşdırılmış `SMTP_STARTUP_VERIFY_FAILED` log-u kimi qeyd olunur və backend işləməyə davam edir.
+- Göndəriş xətası `SMTP_SEND_FAILED` kimi qeyd olunur və BullMQ-ya qaytarılır; mövcud 5-attempt exponential retry davranışı qorunur.
+- Mailtrap `535 email limit reached` cavabının provider plan limiti olduğu və lokal disable/Gmail keçid variantları SMTP sənədinə əlavə edildi.
+
+Yoxlama:
+
+- Mail delivery unit testləri — `2/2` uğurlu.
+- Real Mailtrap quota xətası ilə startup — backend çökmədi və `/api/health/live` `200` qaytardı.
+- Backend build — uğurlu.
