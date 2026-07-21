@@ -206,5 +206,10 @@
   "records.updated": "Запись успешно обновлена.",
   "records.deleted": "Запись успешно удалена.",
   "records.relations.retrieved": "Связанные записи успешно получены.",
-  "records.aggregate.retrieved": "Агрегация записей успешно получена."
+  "records.aggregate.retrieved": "Агрегация записей успешно получена.",
+  "applicationCatalog.retrieved": "Шаблоны и темы приложения успешно получены.",
+  "applicationCatalog.template.created": "Шаблон приложения успешно создан.",
+  "applicationCatalog.template.updated": "Шаблон приложения успешно обновлён.",
+  "applicationCatalog.theme.created": "Тема приложения успешно создана.",
+  "applicationCatalog.theme.updated": "Тема приложения успешно обновлена."
 }

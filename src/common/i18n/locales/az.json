@@ -206,5 +206,10 @@
   "records.updated": "Qeyd uğurla yeniləndi.",
   "records.deleted": "Qeyd uğurla silindi.",
   "records.relations.retrieved": "Əlaqəli qeydlər uğurla əldə edildi.",
-  "records.aggregate.retrieved": "Qeyd aqreqasiyası uğurla əldə edildi."
+  "records.aggregate.retrieved": "Qeyd aqreqasiyası uğurla əldə edildi.",
+  "applicationCatalog.retrieved": "Tətbiq şablonları və mövzuları uğurla əldə edildi.",
+  "applicationCatalog.template.created": "Tətbiq şablonu uğurla yaradıldı.",
+  "applicationCatalog.template.updated": "Tətbiq şablonu uğurla yeniləndi.",
+  "applicationCatalog.theme.created": "Tətbiq mövzusu uğurla yaradıldı.",
+  "applicationCatalog.theme.updated": "Tətbiq mövzusu uğurla yeniləndi."
 }

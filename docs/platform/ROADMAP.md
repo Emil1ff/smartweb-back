@@ -22,7 +22,7 @@ Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, loca
 ## P2 — Application core
 
 - [x] create wizard backend contract və lifecycle
-- [ ] template/theme registry
+- [x] template/theme registry
 - [x] single/multiple panel
 - [x] navigation metadata və default home route
 - [x] SIMPLE/RBAC feature selection

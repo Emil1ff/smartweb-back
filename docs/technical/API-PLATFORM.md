@@ -49,6 +49,22 @@ audit_logs + outbox_events
 
 Uğursuz addımda application yarımçıq qalmır. Ağır template materialization transaction sonrası idempotent job ola bilər, application `PROVISIONING` statusunda saxlanır.
 
+### Application template/theme catalog
+
+| Endpoint | Policy | Davranış |
+|---|---|---|
+| `GET /application-catalog` | authenticated platform user | yalnız active, version-lı template/theme catalog və contract version |
+| `POST /application-catalog/templates` | Root | strict model/field/page blueprint validation; audit/outbox |
+| `PATCH /application-catalog/templates/{key}` | Root + optimistic version | custom template metadata/definition/status; built-in immutable |
+| `POST /application-catalog/themes` | Root | strict colors/typography/shape design-token contract; audit/outbox |
+| `PATCH /application-catalog/themes/{key}` | Root + optimistic version | custom theme metadata/tokens/status; built-in immutable |
+
+Application create zamanı template və theme transaction daxilində active registry-dən resolve olunur.
+Application `templateKey/templateVersion`, `themeKey/themeVersion` və resolved theme snapshot saxlayır.
+Template model, system field, səhifə, component və RBAC permission-ları application bootstrap transaction-ının
+bir hissəsidir; validation və ya materialization xətasında heç bir yarımçıq aggregate qalmır. Theme dəyişimi
+də registry snapshot + strict override merge + application optimistic version ilə aparılır.
+
 ## Panels və navigation
 
 | Endpoint | Policy | Cədvəllər və davranış |

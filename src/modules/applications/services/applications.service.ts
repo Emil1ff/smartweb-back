@@ -30,6 +30,8 @@ import {
   APPLICATION_SYSTEM_PAGE_BINDINGS,
   APPLICATION_SYSTEM_PERMISSIONS,
 } from '@/modules/application-system/constants/application-system.constants';
+import { ApplicationCatalogService } from '@/modules/applications/services/application-catalog.service';
+import { ApplicationTemplateMaterializerService } from '@/modules/applications/services/application-template-materializer.service';
 
 const systemPages = [
   {
@@ -76,6 +78,8 @@ export class ApplicationsService {
     private readonly workspacePolicy: WorkspacePolicyService,
     private readonly policy: ApplicationPolicyService,
     private readonly mutation: ApplicationMutationService,
+    private readonly catalog: ApplicationCatalogService,
+    private readonly materializer: ApplicationTemplateMaterializerService,
   ) {}
 
   async list(lang: string, actor: AuthenticatedUser, workspaceId: string) {
@@ -116,6 +120,12 @@ export class ApplicationsService {
     const slug = dto.slug ?? this.slug(dto.name);
     try {
       const applicationId = await this.prisma.$transaction(async (tx) => {
+        const selection = await this.catalog.resolveSelection(
+          tx,
+          dto.templateKey,
+          dto.themeKey,
+          dto.theme,
+        );
         const application = await tx.application.create({
           data: {
             workspaceId,
@@ -126,8 +136,11 @@ export class ApplicationsService {
             panelMode: dto.panelMode,
             registrationMode: dto.registrationMode,
             defaultLanguage: dto.defaultLanguage,
-            templateKey: dto.templateKey,
-            theme: dto.theme as Prisma.InputJsonValue | undefined,
+            templateKey: selection.template.key,
+            templateVersion: selection.template.version,
+            themeKey: selection.theme.key,
+            themeVersion: selection.theme.version,
+            theme: selection.theme.tokens,
             createdBy: actor.id,
             draft: { create: { updatedBy: actor.id } },
             memberships: {
@@ -201,13 +214,30 @@ export class ApplicationsService {
             isSystem: page.type === BuilderPageType.SYSTEM,
           })),
         });
+        const materialized = await this.materializer.materialize(tx, {
+          applicationId: application.id,
+          panelId: panel.id,
+          actorId: actor.id,
+          accessMode: application.accessMode,
+          definition: selection.template.definition,
+          pageOrderOffset: systemPages.length,
+        });
         await this.mutation.audit(tx, {
           actorId: actor.id,
           workspaceId,
           action: 'APPLICATION_CREATED',
           resource: 'Application',
           resourceId: application.id,
-          newValue: { name: application.name, slug, type: application.type },
+          newValue: {
+            name: application.name,
+            slug,
+            type: application.type,
+            templateKey: selection.template.key,
+            templateVersion: selection.template.version,
+            themeKey: selection.theme.key,
+            themeVersion: selection.theme.version,
+            materialized,
+          },
         });
         await this.mutation.event(
           tx,
@@ -247,13 +277,27 @@ export class ApplicationsService {
       WorkspaceMemberRole.OWNER,
       WorkspaceMemberRole.ADMIN,
     ]);
-    const { version, ...changes } = dto;
+    const { version, theme, themeKey, ...changes } = dto;
     const result = await this.prisma.$transaction(async (tx) => {
+      const themeSelection =
+        theme !== undefined || themeKey !== undefined
+          ? await this.catalog.resolveTheme(
+              tx,
+              themeKey ?? application.themeKey,
+              theme,
+            )
+          : null;
       const updated = await tx.application.updateMany({
         where: { id: applicationId, version, deletedAt: null },
         data: {
           ...changes,
-          theme: changes.theme as Prisma.InputJsonValue | undefined,
+          ...(themeSelection
+            ? {
+                themeKey: themeSelection.key,
+                themeVersion: themeSelection.version,
+                theme: themeSelection.tokens,
+              }
+            : {}),
           version: { increment: 1 },
         },
       });
@@ -274,7 +318,15 @@ export class ApplicationsService {
         action: 'APPLICATION_UPDATED',
         resource: 'Application',
         resourceId: applicationId,
-        newValue: changes as Prisma.InputJsonValue,
+        newValue: {
+          ...changes,
+          ...(themeSelection
+            ? {
+                themeKey: themeSelection.key,
+                themeVersion: themeSelection.version,
+              }
+            : {}),
+        },
       });
       await this.mutation.event(
         tx,

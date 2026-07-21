@@ -44,6 +44,13 @@ export class CreateApplicationDto {
   @MaxLength(80)
   templateKey = 'blank';
 
+  @ApiPropertyOptional({ default: 'smart-light' })
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  @MaxLength(80)
+  themeKey = 'smart-light';
+
   @ApiPropertyOptional({ enum: ApplicationVisibility })
   @IsOptional()
   @IsEnum(ApplicationVisibility)
@@ -76,7 +83,9 @@ export class CreateApplicationDto {
   @MaxLength(120)
   panelName = 'Main panel';
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({
+    description: 'Strict theme token overrides merged over the selected theme.',
+  })
   @IsOptional()
   @IsObject()
   theme?: Record<string, unknown>;
@@ -116,6 +125,13 @@ export class UpdateApplicationDto {
   @IsOptional()
   @IsObject()
   theme?: Record<string, unknown>;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  @MaxLength(80)
+  themeKey?: string;
 
   @ApiProperty({ minimum: 1 })
   @IsInt()
