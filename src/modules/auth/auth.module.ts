@@ -14,7 +14,6 @@ import { TwoFactorChallengeService } from '@/modules/auth/services/two-factor/tw
 import { TwoFactorService } from '@/modules/auth/services/two-factor/two-factor.service';
 import { QrLoginService } from '@/modules/auth/services/qr-login/qr-login.service';
 import { AuthProfileService } from '@/modules/auth/services/auth-profile.service';
-import { AuthCleanupService } from '@/modules/auth/services/auth-cleanup.service';
 import { AuthOutboxService } from '@/modules/auth/services/auth-outbox.service';
 import { PasswordController } from '@/modules/auth/controllers/password.controller';
 import { VerificationController } from '@/modules/auth/controllers/verification.controller';
@@ -69,7 +68,6 @@ import { UserRegistrationService } from '@/modules/auth/services/user-registrati
     TwoFactorService,
     QrLoginService,
     AuthProfileService,
-    AuthCleanupService,
     AuthOutboxService,
     SessionService,
     TokenService,

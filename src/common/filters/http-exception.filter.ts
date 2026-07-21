@@ -31,6 +31,10 @@ export class HttpExceptionFilter implements ExceptionFilter {
           ? 'INTERNAL_ERROR'
           : 'HTTP_ERROR';
     const errors = Array.isArray(rawMessage) ? rawMessage : [];
+    const checks =
+      body && typeof body === 'object' && 'checks' in body
+        ? body.checks
+        : undefined;
 
     response.status(status).json({
       success: false,
@@ -38,6 +42,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       code,
       message: Array.isArray(rawMessage) ? 'Validation failed.' : rawMessage,
       errors,
+      ...(checks ? { checks } : {}),
       path: request.url,
       requestId: request.headers['x-request-id'] ?? null,
       timestamp: new Date().toISOString(),

@@ -24,6 +24,7 @@ import {
 const roleInclude = {
   _count: { select: { users: true, permissions: true } },
 } as const;
+type RoleWithCount = Prisma.RoleGetPayload<{ include: typeof roleInclude }>;
 
 @Injectable()
 export class RolesService {
@@ -305,14 +306,14 @@ export class RolesService {
   private normalize(name: string) {
     return name.trim().replace(/\s+/g, '_').toUpperCase();
   }
-  private map(role: any) {
+  private readonly map = (role: RoleWithCount) => {
     return {
       ...role,
-      userCount: role._count?.users,
-      permissionCount: role.isRoot ? '*' : role._count?.permissions,
+      userCount: role._count.users,
+      permissionCount: role.isRoot ? '*' : role._count.permissions,
       effectivePermissions: role.isRoot ? ['*'] : undefined,
     };
-  }
+  };
   private response(
     lang: string,
     messageKey: TranslationKey,

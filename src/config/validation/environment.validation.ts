@@ -92,6 +92,29 @@ export function validateEnvironment(input: Environment): Environment {
   env.REDIS_HOST ??= '127.0.0.1';
   env.REDIS_PORT = String(redisPort);
   env.AUTHZ_CACHE_TTL_SECONDS = String(authzCacheTtl);
+  const boundedInteger = (
+    name: string,
+    fallback: number,
+    minimum: number,
+    maximum: number,
+  ) => {
+    const value = Number(env[name] ?? fallback);
+    if (!Number.isInteger(value) || value < minimum || value > maximum)
+      throw new Error(`${name} must be between ${minimum} and ${maximum}.`);
+    env[name] = String(value);
+  };
+  boundedInteger('HEALTH_CHECK_TIMEOUT_MS', 2000, 250, 10000);
+  boundedInteger('OUTBOX_POLL_INTERVAL_MS', 600, 100, 60000);
+  boundedInteger('OUTBOX_LOCK_TIMEOUT_MS', 30000, 5000, 300000);
+  boundedInteger('OUTBOX_MAX_ATTEMPTS', 8, 1, 100);
+  boundedInteger('RETENTION_INTERVAL_MS', 3600000, 60000, 86400000);
+  boundedInteger('RETENTION_AUTH_DAYS', 30, 1, 3650);
+  boundedInteger('RETENTION_INVITATION_DAYS', 30, 1, 3650);
+  boundedInteger('RETENTION_PREVIEW_DAYS', 7, 1, 3650);
+  boundedInteger('RETENTION_OUTBOX_DAYS', 30, 1, 3650);
+  boundedInteger('RETENTION_AUDIT_DAYS', 365, 30, 3650);
+  boundedInteger('RETENTION_LOGIN_HISTORY_DAYS', 180, 7, 3650);
+  boundedInteger('RETENTION_DELETED_FILE_DAYS', 7, 1, 3650);
   const fileMaxSize = Number(env.FILE_MAX_SIZE_BYTES ?? 10 * 1024 * 1024);
   const fileUrlTtl = Number(env.FILE_SIGNED_URL_TTL_SECONDS ?? 300);
   const fileApplicationQuota = Number(

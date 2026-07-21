@@ -35,6 +35,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { storageConfig } from '@/config/storage.config';
 import { FilesModule } from '@/modules/files/files.module';
 import { domainConfig } from '@/config/domain.config';
+import { SystemModule } from '@/modules/system/system.module';
 
 @Module({
   imports: [
@@ -76,6 +77,7 @@ import { domainConfig } from '@/config/domain.config';
     ApplicationAccessModule,
     ApplicationSystemModule,
     FilesModule,
+    SystemModule,
   ],
   controllers: [AppController],
   providers: [

@@ -313,17 +313,22 @@ model Permission {
 }
 
 model OutboxEvent {
-  id            String    @id @default(uuid()) @db.Uuid
-  eventType     String
-  aggregateType String
-  aggregateId   String
-  payload       Json
-  occurredAt    DateTime  @default(now())
-  publishedAt   DateTime?
-  attempts      Int       @default(0)
-  lastError     String?
+  id             String    @id @default(uuid()) @db.Uuid
+  eventType      String
+  aggregateType  String
+  aggregateId    String
+  payload        Json
+  occurredAt     DateTime  @default(now())
+  publishedAt    DateTime?
+  availableAt    DateTime  @default(now())
+  lockedAt       DateTime?
+  lockedBy       String?
+  deadLetteredAt DateTime?
+  attempts       Int       @default(0)
+  lastError      String?
 
-  @@index([publishedAt, occurredAt])
+  @@index([publishedAt, deadLetteredAt, availableAt, occurredAt])
+  @@index([lockedAt])
   @@index([aggregateType, aggregateId])
 }
 

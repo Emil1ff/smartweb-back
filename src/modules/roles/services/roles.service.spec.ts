@@ -24,13 +24,17 @@ describe('RolesService invariants', () => {
   });
 
   it('blocks regular mutation of Root', async () => {
-    (service as any).require = jest.fn().mockResolvedValue({
-      id: 'root',
-      isRoot: true,
-      isSystem: true,
-      priority: 1000,
-      _count: { users: 1, permissions: 0 },
-    });
+    Reflect.set(
+      service,
+      'require',
+      jest.fn().mockResolvedValue({
+        id: 'root',
+        isRoot: true,
+        isSystem: true,
+        priority: 1000,
+        _count: { users: 1, permissions: 0 },
+      }),
+    );
     await expect(
       service.remove('en', rootActor, 'root'),
     ).rejects.toBeInstanceOf(ForbiddenException);

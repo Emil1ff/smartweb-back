@@ -14,6 +14,7 @@ NestJS, Prisma və PostgreSQL üzərində qurulan Identity and Access Management
 - [Custom domain və branded authentication](docs/platform/DOMAINS-AUTH.md)
 - [Tam texniki spesifikasiya və endpoint/database xəritəsi](docs/technical/README.md)
 - [Backend folder strukturu](docs/technical/FOLDER-STRUCTURE.md)
+- [Production foundation](docs/technical/PRODUCTION-FOUNDATION.md)
 - Swagger: tətbiq işləyərkən `/docs`
 
 ## Lokal işə salma
