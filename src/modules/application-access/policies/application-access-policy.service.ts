@@ -1,5 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
 import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  ApplicationAccessMode,
   ApplicationMemberRole,
   ApplicationMembershipStatus,
 } from '@prisma/client';
@@ -50,6 +55,16 @@ export class ApplicationAccessPolicyService {
       workspaceId: application.workspaceId,
       applicationId: application.id,
     });
+    return application;
+  }
+
+  async requireRbacOwner(actor: AuthenticatedUser, applicationId: string) {
+    const application = await this.requireOwner(actor, applicationId);
+    if (application.accessMode !== ApplicationAccessMode.RBAC)
+      throw new ConflictException({
+        code: 'APPLICATION_RBAC_DISABLED',
+        message: 'Application RBAC mode is not enabled.',
+      });
     return application;
   }
 }

@@ -62,7 +62,7 @@ Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, loca
 - [x] application membership və invitation lifecycle
 - [ ] public self-registration
 - [x] SIMPLE owner/member lifecycle
-- [ ] application-scoped RBAC
+- [x] application-scoped RBAC management
 - [x] model permission generation
 - [x] ALL/OWN/ASSIGNED record scope (workspace member MVP)
 - [ ] panel/page/action access

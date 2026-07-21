@@ -418,6 +418,113 @@ async function main() {
     'RBAC invitation did not assign the default application role',
   );
 
+  await request('GET', `/az/applications/${simpleId}/roles`, {
+    token: owner.token,
+    expected: [409],
+  });
+  await request('GET', `/az/applications/${rbacId}/roles`, {
+    token: member.token,
+    expected: [404],
+  });
+  const permissionCatalog = await request(
+    'GET',
+    `/az/applications/${rbacId}/permissions`,
+    { token: owner.token },
+  );
+  assert(
+    permissionCatalog.payload.data.permissions.length === 5,
+    'Application permission catalog did not expose generated permissions',
+  );
+  const roleList = await request('GET', `/az/applications/${rbacId}/roles`, {
+    token: owner.token,
+  });
+  const systemOwnerRole = roleList.payload.data.roles.find(
+    ({ isOwner }) => isOwner,
+  );
+  const defaultRole = roleList.payload.data.roles.find(
+    ({ isDefault }) => isDefault,
+  );
+  await request(
+    'PATCH',
+    `/az/applications/${rbacId}/roles/${systemOwnerRole.id}`,
+    {
+      token: owner.token,
+      expected: [403],
+      body: { name: 'Changed owner', version: systemOwnerRole.version },
+    },
+  );
+  const customRoleResult = await request(
+    'POST',
+    `/az/applications/${rbacId}/roles`,
+    {
+      token: owner.token,
+      expected: [201],
+      body: { name: 'Content Editor', priority: 200 },
+    },
+  );
+  const customRole = customRoleResult.payload.data.role;
+  state.aggregateIds.push(customRole.id);
+  await request('POST', `/az/applications/${rbacId}/roles`, {
+    token: owner.token,
+    expected: [409],
+    body: { name: ' content   editor ', priority: 100 },
+  });
+  const permissionIds = modelPermissions.slice(0, 2).map(({ id }) => id);
+  const permissionsUpdated = await request(
+    'PUT',
+    `/az/applications/${rbacId}/roles/${customRole.id}/permissions`,
+    {
+      token: owner.token,
+      body: { permissionIds, version: customRole.version },
+    },
+  );
+  assert(
+    permissionsUpdated.payload.data.role.permissions.length === 2,
+    'Application role permissions were not replaced',
+  );
+  await request(
+    'PUT',
+    `/az/applications/${rbacId}/roles/${customRole.id}/permissions`,
+    {
+      token: owner.token,
+      expected: [409],
+      body: { permissionIds, version: customRole.version },
+    },
+  );
+  const membershipWithCustomRole = await request(
+    'PUT',
+    `/az/applications/${rbacId}/members/${rbacMembershipId}/roles`,
+    {
+      token: owner.token,
+      body: {
+        roleIds: [defaultRole.id, customRole.id],
+        version: rbacAccepted.payload.data.membership.version,
+      },
+    },
+  );
+  assert(
+    membershipWithCustomRole.payload.data.membership.roles.length === 2,
+    'Multiple application roles were not assigned to the member',
+  );
+  await request('DELETE', `/az/applications/${rbacId}/roles/${customRole.id}`, {
+    token: owner.token,
+    expected: [409],
+  });
+  await request(
+    'PUT',
+    `/az/applications/${rbacId}/members/${rbacMembershipId}/roles`,
+    {
+      token: owner.token,
+      body: {
+        roleIds: [defaultRole.id],
+        version: membershipWithCustomRole.payload.data.membership.version,
+      },
+    },
+  );
+  await request('DELETE', `/az/applications/${rbacId}/roles/${customRole.id}`, {
+    token: owner.token,
+  });
+
   await prisma.applicationMembership.update({
     where: { id: memberMembership.id },
     data: { role: 'OWNER' },

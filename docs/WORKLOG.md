@@ -4,6 +4,22 @@ Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəy
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
 
+## 2026-07-21 — Application-scoped RBAC idarəetməsi
+
+- `feature/application-rbac-management` branch-ində application permission catalog, role CRUD, role-permission replacement və membership üçün çoxlu rol assignment endpoint-ləri quruldu.
+- RBAC route-ları yalnız application OWNER və ya platform root üçün açıqdır; SIMPLE application-a RBAC əməliyyatı `409`, başqa tenant/member üçün resurs mövcudluğunu sızdırmayan `404` qaytarır.
+- System owner və default rollar immutable saxlanır; `APPLICATION_*` ad sahəsi custom rollar üçün rezervdir.
+- Custom rol adı application daxilində normalize olunmuş unique identity-dir; update, permission replacement və member-role replacement optimistic version ilə qorunur.
+- Permission və role ID-lərinin həmin application-a aid, aktiv və uyğun tipdə olması server-side yoxlanır. OWNER access virtualdır və custom role assignment ilə dəyişdirilə bilmir.
+- İstifadədə olan custom rol silinmir; assignment-lar çıxarıldıqdan sonra soft-delete edilir.
+- Bütün RBAC mutation-ları audit log və outbox event-i ilə transaction daxilində yazılır; AZ/EN/RU response mətnləri və Swagger route-ları əlavə edildi.
+
+Yoxlama:
+
+- Application access + RBAC real HTTP auditi — 51/51 uğurlu.
+- SIMPLE/RBAC mode sərhədi, tenant isolation, system-role immutability, normalized duplicate, permission replacement, stale version, multi-role assignment və in-use delete guard ssenariləri uğurlu.
+- Backend production build və əlaqəli ESLint — uğurlu.
+
 ## 2026-07-21 — Application membership və invitation foundation
 
 - `feature/application-access-foundation` branch-ində platform workspace üzvlüyündən ayrı application istifadəçi sərhədi quruldu.
@@ -495,6 +511,7 @@ Növbəti mərhələ:
 - Real `POST /api/az/auth/login` yoxlaması uğurlu oldu: hesab access token aldı və 2FA
   challenge tələb olunmadı.
 - Production serverə giriş və dəyişiklik edilmədi.
+
 ## 2026-07-18 — QR login TTL 20 saniyə
 
 - QR challenge-in əvvəlki 120 saniyəlik sabit TTL-i çıxarıldı.
@@ -535,6 +552,7 @@ Yoxlama:
 - Auth daxilində boş qovluq — 0.
 - Test istifadəçiləri və aggregate məlumatları cleanup edildi; production serverə
   dəyişiklik edilmədi.
+
 ## 2026-07-19 — Google OAuth və SMTP integration readiness
 
 - Google OAuth axını audit edildi: Redis-backed single-use state, nonce, PKCE S256, exact
@@ -573,6 +591,7 @@ Yoxlama:
 - Ümumi lint-də bu dəyişikliklərdən əvvəl mövcud Roles/Users tip xətaları qalır; integration
   faylları ayrıca təmiz keçdi.
 - Production serverə və saxlanılan secret-lərə dəyişiklik edilmədi.
+
 ## 2026-07-19 — Google redirect URI mismatch diaqnostikası
 
 - Frontend Google flag-inin aktiv olduğu təsdiqləndi: `VITE_GOOGLE_OAUTH_ENABLED=true`.
@@ -583,6 +602,7 @@ Yoxlama:
   Google OpenID endpoint reachability sağlamdır.
 - Ekrandakı `redirect_uri_mismatch` xətasının koddan deyil, Google Cloud Client daxilində
   Authorized redirect URI dəyərinin fərqli və ya əskik olmasından yarandığı müəyyən edildi.
+
 ## 2026-07-19 — Google callback query contract fix
 
 - Real Google login callback-ında global `forbidNonWhitelisted` validation-un Google-un
@@ -604,6 +624,7 @@ Yoxlama:
 - OAuth callback DTO testləri — 2/2 uğurlu.
 - Dəyişdirilən DTO/test fayllarında ESLint — uğurlu.
 - `npm run build` — uğurlu.
+
 ## 2026-07-19 — Google username və profil keyfiyyəti
 
 - Google-created user üçün əvvəlki `google_<20-char-hash>` texniki username generatoru
@@ -627,6 +648,7 @@ Yoxlama:
 - Google username utility testləri — 3/3 uğurlu.
 - Dəyişdirilən OAuth/utility fayllarında ESLint — uğurlu.
 - `npm run build` — uğurlu.
+
 ## 2026-07-19 — Gmail delivery diaqnostikası
 
 - Local SMTP env secret göstərilmədən yoxlanıldı.
@@ -649,7 +671,7 @@ Yoxlama:
 - Admin və Studio üçün ayrı route guard, menyu, navbar məzmunu, rəng sistemi və layout quruldu.
 - Köhnə `/dashboard/*` girişləri təhlükəsiz şəkildə yeni rol əsaslı giriş nöqtəsinə yönləndirilir.
 - Admin panelə işlək `Home`, `Audit`, `Rol və icazələr`, `İstifadəçilər` və `Bütün iş
-  sahələri` səhifələri əlavə edildi.
+sahələri` səhifələri əlavə edildi.
 - Rol və icazələr səhifəsi mövcud Roles/Permissions/Modules API-ləri ilə işləyir; Root rolu
   UI və backend qaydalarına uyğun dəyişdirilməz saxlanılır.
 - Yeni `GET /api/{lang}/audit` platform audit endpoint-i və `Audit.View` icazəsi yaradıldı.

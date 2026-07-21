@@ -1,11 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ApplicationMembershipStatus } from '@prisma/client';
 import {
+  ArrayUnique,
+  IsArray,
   IsEmail,
   IsEnum,
   IsInt,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -36,6 +39,78 @@ export class UpdateApplicationMemberDto {
   @ApiProperty({ enum: ApplicationMembershipStatus })
   @IsEnum(ApplicationMembershipStatus)
   status!: ApplicationMembershipStatus;
+
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  version!: number;
+}
+
+export class CreateApplicationRoleDto {
+  @ApiProperty()
+  @IsString()
+  @MaxLength(120)
+  name!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  description?: string;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 999, default: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(999)
+  priority = 0;
+}
+
+export class UpdateApplicationRoleDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  name?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  description?: string;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 999 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(999)
+  priority?: number;
+
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  version!: number;
+}
+
+export class ReplaceApplicationRolePermissionsDto {
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  permissionIds!: string[];
+
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  version!: number;
+}
+
+export class ReplaceApplicationMemberRolesDto {
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  roleIds!: string[];
 
   @ApiProperty({ minimum: 1 })
   @IsInt()
