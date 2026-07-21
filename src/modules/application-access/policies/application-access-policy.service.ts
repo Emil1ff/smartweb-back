@@ -43,6 +43,7 @@ export class ApplicationAccessPolicyService {
         name: true,
         slug: true,
         accessMode: true,
+        version: true,
         registrationMode: true,
       },
     });

@@ -144,6 +144,8 @@
   "applicationAccess.role.permissions.updated": "Application role permissions updated successfully.",
   "applicationAccess.member.roles.updated": "Application member roles updated successfully.",
   "applicationAccess.myAccess.retrieved": "Effective application access retrieved successfully.",
+  "applicationAccess.mode.previewed": "Access-mode change impact calculated successfully.",
+  "applicationAccess.mode.changed": "Application access mode changed successfully.",
   "builder.panels.retrieved": "Panels retrieved successfully.",
   "builder.panel.created": "Panel created successfully.",
   "builder.panel.updated": "Panel updated successfully.",

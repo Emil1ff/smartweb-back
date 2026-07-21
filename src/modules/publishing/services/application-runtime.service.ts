@@ -61,7 +61,11 @@ export class ApplicationRuntimeService {
       }))
       .filter(({ pages }) => pages.length > 0);
     return this.response(lang, 'publishing.runtime.bootstrap.retrieved', {
-      application: this.application(snapshot, publishedVersion),
+      application: this.application(
+        snapshot,
+        publishedVersion,
+        scope.application.accessMode,
+      ),
       access: {
         membership: scope.membership,
         roles: scope.roles,
@@ -110,7 +114,11 @@ export class ApplicationRuntimeService {
     const models = snapshot.models.filter(({ id }) => modelIds.has(id));
     const selectedModelIds = new Set(models.map(({ id }) => id));
     return this.response(lang, 'publishing.runtime.page.retrieved', {
-      application: this.application(snapshot, publishedVersion),
+      application: this.application(
+        snapshot,
+        publishedVersion,
+        scope.application.accessMode,
+      ),
       panel: {
         id: panel.id,
         key: panel.key,
@@ -186,14 +194,18 @@ export class ApplicationRuntimeService {
     };
   }
 
-  private application(snapshot: PublishingSnapshot, publishedVersion: number) {
+  private application(
+    snapshot: PublishingSnapshot,
+    publishedVersion: number,
+    accessMode: PublishingSnapshot['accessMode'],
+  ) {
     return {
       id: snapshot.id,
       name: snapshot.name,
       slug: snapshot.slug,
       type: snapshot.type,
       visibility: snapshot.visibility,
-      accessMode: snapshot.accessMode,
+      accessMode,
       panelMode: snapshot.panelMode,
       registrationMode: snapshot.registrationMode,
       defaultLanguage: snapshot.defaultLanguage,

@@ -99,7 +99,10 @@ Owner → Application Owner
 User  → Default User role
 ```
 
-RBAC → SIMPLE keçidi permission itirə biləcəyi üçün impact preview, explicit confirmation və audit tələb edir. Mövcud role məlumatı dərhal silinmir; rollback grace period saxlanıla bilər.
+RBAC → SIMPLE keçidi impact preview, explicit confirmation, recent authentication və audit tələb edir.
+Mövcud permission, role və assignment məlumatı silinmir; sonradan RBAC-a idempotent qayıdış üçün saxlanılır.
+Permission əsaslı draft və ya published UI policy qaldıqda SIMPLE keçidi fail-closed bloklanır. Policy-lər
+təmizlənib yeni clean version publish edildikdən sonra keçid açılır.
 
 ## Membership və invitation
 
@@ -112,7 +115,11 @@ RBAC → SIMPLE keçidi permission itirə biləcəyi üçün impact preview, exp
 - Application user builder membership qazanmır.
 - Application-scoped user export/delete privacy və retention siyasətinə tabedir.
 
-Hazırkı implementasiya member list, suspend/reactivate, soft remove, invitation create/list/revoke/accept, permission catalog, app role CRUD, role-permission replacement, membership multi-role assignment, model record CRUD və published panel/page/component/action runtime enforcement axınlarını əhatə edir. Public self-registration/public anonymous runtime, export runtime, access-mode migration və invitation mail adapteri ayrıca mərhələlərdir.
+Hazırkı implementasiya member list, suspend/reactivate, soft remove, invitation create/list/revoke/accept,
+permission catalog, app role CRUD, role-permission replacement, membership multi-role assignment, model
+record CRUD, published panel/page/component/action runtime enforcement və SIMPLE ↔ RBAC təhlükəsiz
+migration axınlarını əhatə edir. Public self-registration/public anonymous runtime, export runtime və
+invitation mail adapteri ayrıca mərhələlərdir.
 
 UI access policy kontraktı:
 

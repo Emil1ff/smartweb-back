@@ -7,6 +7,8 @@ import { ApplicationRuntimePolicyService } from '@/modules/application-access/po
 import { ApplicationUiPolicyService } from '@/modules/application-access/policies/application-ui-policy.service';
 import { ApplicationAccessService } from '@/modules/application-access/services/application-access.service';
 import { ApplicationRbacService } from '@/modules/application-access/services/application-rbac.service';
+import { ApplicationAccessModeService } from '@/modules/application-access/services/application-access-mode.service';
+import { ApplicationAccessModeImpactService } from '@/modules/application-access/services/application-access-mode-impact.service';
 
 @Module({
   imports: [ApplicationsModule],
@@ -17,6 +19,8 @@ import { ApplicationRbacService } from '@/modules/application-access/services/ap
     ApplicationUiPolicyService,
     ApplicationAccessService,
     ApplicationRbacService,
+    ApplicationAccessModeService,
+    ApplicationAccessModeImpactService,
   ],
   exports: [
     ApplicationAccessPolicyService,

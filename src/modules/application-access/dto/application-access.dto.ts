@@ -1,5 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ApplicationMembershipStatus } from '@prisma/client';
+import {
+  ApplicationAccessMode,
+  ApplicationMembershipStatus,
+} from '@prisma/client';
 import {
   ArrayUnique,
   IsArray,
@@ -13,6 +16,31 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+
+export class PreviewApplicationAccessModeDto {
+  @ApiProperty({ enum: ApplicationAccessMode })
+  @IsEnum(ApplicationAccessMode)
+  targetMode!: ApplicationAccessMode;
+}
+
+export class ChangeApplicationAccessModeDto extends PreviewApplicationAccessModeDto {
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  expectedVersion!: number;
+
+  @ApiProperty({
+    description: 'Opaque token returned by the preview endpoint.',
+  })
+  @IsString()
+  @MaxLength(128)
+  impactToken!: string;
+
+  @ApiProperty({ example: 'ENABLE_RBAC' })
+  @IsString()
+  @MaxLength(32)
+  confirmation!: string;
+}
 
 export class CreateApplicationInvitationDto {
   @ApiProperty({ example: 'member@example.com' })

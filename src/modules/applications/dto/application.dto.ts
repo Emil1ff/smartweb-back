@@ -94,11 +94,6 @@ export class UpdateApplicationDto {
   @IsEnum(ApplicationVisibility)
   visibility?: ApplicationVisibility;
 
-  @ApiPropertyOptional({ enum: ApplicationAccessMode })
-  @IsOptional()
-  @IsEnum(ApplicationAccessMode)
-  accessMode?: ApplicationAccessMode;
-
   @ApiPropertyOptional({ enum: ApplicationRegistrationMode })
   @IsOptional()
   @IsEnum(ApplicationRegistrationMode)

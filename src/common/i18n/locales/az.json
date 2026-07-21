@@ -144,6 +144,8 @@
   "applicationAccess.role.permissions.updated": "Tətbiq rolunun icazələri uğurla yeniləndi.",
   "applicationAccess.member.roles.updated": "Tətbiq üzvünün rolları uğurla yeniləndi.",
   "applicationAccess.myAccess.retrieved": "Effektiv tətbiq giriş hüquqları uğurla əldə edildi.",
+  "applicationAccess.mode.previewed": "Giriş rejimi dəyişikliyinin təsiri uğurla hesablandı.",
+  "applicationAccess.mode.changed": "Tətbiqin giriş rejimi uğurla dəyişdirildi.",
   "builder.panels.retrieved": "Panellər uğurla əldə edildi.",
   "builder.panel.created": "Panel uğurla yaradıldı.",
   "builder.panel.updated": "Panel uğurla yeniləndi.",
