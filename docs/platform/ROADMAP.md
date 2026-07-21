@@ -13,10 +13,10 @@ Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, loca
 ## P1 — Workspace
 
 - [x] Workspace CRUD/lifecycle
-- [ ] personal workspace bootstrap
-- [ ] builder membership və invite
-- [ ] sabit builder rolları
-- [ ] ownership transfer və last-owner invariant-i
+- [x] personal workspace bootstrap
+- [x] builder membership və invite
+- [x] sabit builder rolları
+- [x] ownership transfer və last-owner invariant-i
 - [x] workspace audit
 
 ## P2 — Application core

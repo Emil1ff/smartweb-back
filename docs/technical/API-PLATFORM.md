@@ -2,35 +2,37 @@
 
 ## Workspace
 
-| Endpoint | Policy | Cədvəllər və transaction |
-|---|---|---|
-| `GET /workspaces` | platform user | workspace_memberships + workspaces |
-| `POST /workspaces` | entitlement | W workspace + Owner membership + audit/outbox; personal/company type |
-| `GET /workspaces/{id}` | membership | workspace + membership + usage summary |
-| `PATCH /workspaces/{id}` | Owner/Admin | versioned identity/settings update |
-| `DELETE /workspaces/{id}` | Owner + recent auth | L last owner; soft delete applications cascade workflow; purge job |
-| `POST /workspaces/{id}/restore` | Owner/platform policy | grace/unique/status check |
-| `GET /workspaces/{id}/members` | Owner/Admin | memberships + safe users cursor |
-| `POST /workspaces/{id}/invitations` | Owner/Admin + member limit | invitation supersede/create + mail outbox |
-| `POST /workspace-invitations/accept` | invited identity | L invite; membership upsert; invite consume; audit/event |
-| `PATCH /workspaces/{id}/members/{memberId}` | hierarchy | role change; last Owner protected |
-| `DELETE /workspaces/{id}/members/{memberId}` | hierarchy | last Owner/self rules; membership disable |
-| `POST /workspaces/{id}/transfer-ownership` | Owner + recent auth | L workspace/all owners; old/new role atomik; audit/security email |
-| `GET /workspaces/{id}/usage` | Owner/Admin | usage_counters + entitlements |
+| Endpoint                                         | Policy                     | Cədvəllər və transaction                                             |
+| ------------------------------------------------ | -------------------------- | -------------------------------------------------------------------- |
+| `GET /workspaces`                                | platform user              | workspace_memberships + workspaces                                   |
+| `POST /workspaces`                               | entitlement                | W workspace + Owner membership + audit/outbox; personal/company type |
+| `GET /workspaces/{id}`                           | membership                 | workspace + membership + usage summary                               |
+| `PATCH /workspaces/{id}`                         | Owner/Admin                | versioned identity/settings update                                   |
+| `DELETE /workspaces/{id}`                        | Owner + recent auth        | L last owner; soft delete applications cascade workflow; purge job   |
+| `POST /workspaces/{id}/restore`                  | Owner/platform policy      | grace/unique/status check                                            |
+| `GET /workspaces/{id}/members`                   | Owner/Admin                | memberships + safe users cursor                                      |
+| `POST /workspaces/{id}/invitations`              | Owner/Admin + member limit | invitation supersede/create + mail outbox                            |
+| `GET /workspaces/{id}/invitations`               | Owner/Admin                | safe invitation registry; expired status computed                    |
+| `DELETE /workspaces/{id}/invitations/{inviteId}` | Owner/Admin                | pending invitation revoke + audit/outbox                             |
+| `POST /workspace-invitations/accept`             | invited identity           | L invite; membership upsert; invite consume; audit/event             |
+| `PATCH /workspaces/{id}/members/{memberId}`      | hierarchy                  | role change; last Owner protected                                    |
+| `DELETE /workspaces/{id}/members/{memberId}`     | hierarchy                  | last Owner/self rules; membership disable                            |
+| `POST /workspaces/{id}/transfer-ownership`       | Owner + recent auth        | L workspace/all owners; old/new role atomik; audit/security email    |
+| `GET /workspaces/{id}/usage`                     | Owner/Admin                | usage_counters + entitlements                                        |
 
 ## Applications
 
-| Endpoint | Policy | Cədvəllər və transaction |
-|---|---|---|
-| `GET /workspaces/{wid}/applications` | workspace member | applications + domain/publish summary |
+| Endpoint                              | Policy                                 | Cədvəllər və transaction                                                                                                                      |
+| ------------------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /workspaces/{wid}/applications`  | workspace member                       | applications + domain/publish summary                                                                                                         |
 | `POST /workspaces/{wid}/applications` | `applications.max`, builder permission | app + settings + locales + default panel + draft + system pages/auth pages + owner membership + platform subdomain reservation + audit/outbox |
-| `GET /applications/{id}` | builder membership | aggregate summary, no runtime bulk data |
-| `PATCH /applications/{id}` | Owner/Admin/Developer by field | versioned update; dangerous access/registration changes separate policy |
-| `DELETE /applications/{id}` | Owner + recent auth | soft delete, domain suspend, sessions revoke, purge job schedule |
-| `POST /applications/{id}/restore` | Owner, grace period | restore app/subdomain if safe |
-| `POST /applications/{id}/maintenance` | Owner/Admin | status + message config + audit/event |
-| `POST /applications/{id}/archive` | Owner/Admin | runtime disabled, configuration retained |
-| `POST /applications/{id}/duplicate` | entitlement + Idempotency-Key | background copy metadata/draft; records optional explicit flag |
+| `GET /applications/{id}`              | builder membership                     | aggregate summary, no runtime bulk data                                                                                                       |
+| `PATCH /applications/{id}`            | Owner/Admin/Developer by field         | versioned update; dangerous access/registration changes separate policy                                                                       |
+| `DELETE /applications/{id}`           | Owner + recent auth                    | soft delete, domain suspend, sessions revoke, purge job schedule                                                                              |
+| `POST /applications/{id}/restore`     | Owner, grace period                    | restore app/subdomain if safe                                                                                                                 |
+| `POST /applications/{id}/maintenance` | Owner/Admin                            | status + message config + audit/event                                                                                                         |
+| `POST /applications/{id}/archive`     | Owner/Admin                            | runtime disabled, configuration retained                                                                                                      |
+| `POST /applications/{id}/duplicate`   | entitlement + Idempotency-Key          | background copy metadata/draft; records optional explicit flag                                                                                |
 
 ### Application create atomik bootstrap
 
@@ -51,13 +53,13 @@ Uğursuz addımda application yarımçıq qalmır. Ağır template materializati
 
 ### Application template/theme catalog
 
-| Endpoint | Policy | Davranış |
-|---|---|---|
-| `GET /application-catalog` | authenticated platform user | yalnız active, version-lı template/theme catalog və contract version |
-| `POST /application-catalog/templates` | Root | strict model/field/page blueprint validation; audit/outbox |
-| `PATCH /application-catalog/templates/{key}` | Root + optimistic version | custom template metadata/definition/status; built-in immutable |
-| `POST /application-catalog/themes` | Root | strict colors/typography/shape design-token contract; audit/outbox |
-| `PATCH /application-catalog/themes/{key}` | Root + optimistic version | custom theme metadata/tokens/status; built-in immutable |
+| Endpoint                                     | Policy                      | Davranış                                                             |
+| -------------------------------------------- | --------------------------- | -------------------------------------------------------------------- |
+| `GET /application-catalog`                   | authenticated platform user | yalnız active, version-lı template/theme catalog və contract version |
+| `POST /application-catalog/templates`        | Root                        | strict model/field/page blueprint validation; audit/outbox           |
+| `PATCH /application-catalog/templates/{key}` | Root + optimistic version   | custom template metadata/definition/status; built-in immutable       |
+| `POST /application-catalog/themes`           | Root                        | strict colors/typography/shape design-token contract; audit/outbox   |
+| `PATCH /application-catalog/themes/{key}`    | Root + optimistic version   | custom theme metadata/tokens/status; built-in immutable              |
 
 Application create zamanı template və theme transaction daxilində active registry-dən resolve olunur.
 Application `templateKey/templateVersion`, `themeKey/themeVersion` və resolved theme snapshot saxlayır.
@@ -67,24 +69,24 @@ də registry snapshot + strict override merge + application optimistic version i
 
 ## Panels və navigation
 
-| Endpoint | Policy | Cədvəllər və davranış |
-|---|---|---|
-| `GET /applications/{id}/panels` | builder read | panels + default/page counts |
-| `POST /applications/{id}/panels` | Developer/Editor + limit | draft-bound panel + navigation root; slug unique |
-| `GET /applications/{id}/panels/{pid}` | builder read | panel/navigation/pages summary |
-| `PATCH /applications/{id}/panels/{pid}` | Editor | version; system/security fields allow-list |
-| `DELETE /applications/{id}/panels/{pid}` | Developer | last/default/linked page impact block; soft delete |
-| `PUT /applications/{id}/panels/{pid}/navigation` | Editor | validate tree/no cycle/page ownership; full-set revision update |
-| `POST /applications/{id}/panels/{pid}/set-default` | Developer | L application/current panel; atomic default switch |
+| Endpoint                                           | Policy                   | Cədvəllər və davranış                                           |
+| -------------------------------------------------- | ------------------------ | --------------------------------------------------------------- |
+| `GET /applications/{id}/panels`                    | builder read             | panels + default/page counts                                    |
+| `POST /applications/{id}/panels`                   | Developer/Editor + limit | draft-bound panel + navigation root; slug unique                |
+| `GET /applications/{id}/panels/{pid}`              | builder read             | panel/navigation/pages summary                                  |
+| `PATCH /applications/{id}/panels/{pid}`            | Editor                   | version; system/security fields allow-list                      |
+| `DELETE /applications/{id}/panels/{pid}`           | Developer                | last/default/linked page impact block; soft delete              |
+| `PUT /applications/{id}/panels/{pid}/navigation`   | Editor                   | validate tree/no cycle/page ownership; full-set revision update |
+| `POST /applications/{id}/panels/{pid}/set-default` | Developer                | L application/current panel; atomic default switch              |
 
 ## Dynamic schema impact
 
-| Endpoint | Policy | Davranış |
-|---|---|---|
-| `POST /applications/{id}/models/{modelId}/deletion-impact` | application Owner/Admin | active record/relation, draft/published binding və RBAC permission təsirini hesablayır |
-| `POST /applications/{id}/models/{modelId}/fields/{fieldId}/deletion-impact` | application Owner/Admin | record JSON value, index/unique projection və builder binding təsirini hesablayır |
-| `POST /applications/{id}/relations/{relationId}/deletion-impact` | application Owner/Admin | silinəcək runtime record edge-ləri və draft/published reference-ləri hesablayır |
-| uyğun `DELETE` endpoint-i | application Owner/Admin | `version + impactToken + confirmation` tələb edir; row lock altında impact yenidən hesablanır |
+| Endpoint                                                                    | Policy                  | Davranış                                                                                      |
+| --------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------------------------------------- |
+| `POST /applications/{id}/models/{modelId}/deletion-impact`                  | application Owner/Admin | active record/relation, draft/published binding və RBAC permission təsirini hesablayır        |
+| `POST /applications/{id}/models/{modelId}/fields/{fieldId}/deletion-impact` | application Owner/Admin | record JSON value, index/unique projection və builder binding təsirini hesablayır             |
+| `POST /applications/{id}/relations/{relationId}/deletion-impact`            | application Owner/Admin | silinəcək runtime record edge-ləri və draft/published reference-ləri hesablayır               |
+| uyğun `DELETE` endpoint-i                                                   | application Owner/Admin | `version + impactToken + confirmation` tələb edir; row lock altında impact yenidən hesablanır |
 
 Preview cavabı `blockers`, `warnings`, `destructive`, dependency count/path-ləri, cari resource version-u,
 opaque impact token və `DELETE_MODEL`, `DELETE_FIELD` və ya `DELETE_RELATION` confirmation mətnini qaytarır.
@@ -94,54 +96,54 @@ transaction daxilində fiziki silir; field isə deprecated edilir və mövcud re
 
 ## Application membership/access
 
-| Endpoint | Mode | Cədvəllər və davranış |
-|---|---|---|
-| `GET /applications/{id}/members` | root və ya aktiv app Owner | aktiv/soft-deleted membership, safe user profile və app roles |
-| `GET /applications/{id}/invitations` | root və ya aktiv app Owner | invitation metadata; raw token və hash qaytarılmır |
-| `POST /applications/{id}/invitations` | root və ya aktiv app Owner | əvvəlki pending invite supersede; SHA-256 hash persistence; raw token yalnız bir dəfə response-da |
-| `DELETE /applications/{id}/invitations/{iid}` | root və ya aktiv app Owner | pending invitation revoke; audit/outbox |
-| `POST /application-invitations/accept` | invited authenticated email | row lock; membership upsert/reactivate; RBAC default role; invite consume atomik |
-| `GET /applications/{id}/registration` | public + ACTIVE/published/PUBLIC mode | branded registration üçün təhlükəsiz application metadata; digər mode/status 404 |
-| `POST /applications/{id}/registration` | public + rate limit | platform user + pending app membership + RBAC default role + session + audit/outbox atomik |
-| `POST /applications/{id}/registration/join` | verified authenticated user + PUBLIC mode | active membership create; suspended/removed self-reactivation bloklanır |
-| `PATCH /applications/{id}/registration` | root və ya aktiv app Owner | optimistic version + draft revision; CLOSED/INVITE_ONLY/PUBLIC dəyişimi audit/outbox ilə |
-| `PATCH /applications/{id}/members/{mid}` | root və ya aktiv app Owner | ACTIVE/SUSPENDED və optimistic version; paralel last-owner lock |
-| `DELETE /applications/{id}/members/{mid}` | root və ya aktiv app Owner | soft delete/suspend; paralel last-owner lock |
-| `GET /applications/{id}/permissions` | RBAC + root/app Owner | active application permission catalog |
-| `GET /applications/{id}/roles` | RBAC + root/app Owner | roles, permission detail və assignment counts |
-| `POST/PATCH/DELETE /applications/{id}/roles...` | RBAC + root/app Owner | normalized app-scoped identity; optimistic version; system/default/owner immutable; in-use delete guard |
-| `PUT /applications/{id}/roles/{rid}/permissions` | RBAC + root/app Owner | yalnız həmin app-in aktiv permission ID-ləri; atomic full replacement və version lock |
-| `PUT /applications/{id}/members/{mid}/roles` | RBAC + root/app Owner | yalnız active USER membership və non-owner app roles; atomic full replacement və version lock |
-| `GET /applications/{id}/access/me` | active app membership/root | effective roles, permission codes, virtual owner status; no cross-tenant fallback |
-| `GET /applications/{id}/runtime/bootstrap` | active app membership/root + published version | permission-filtered panels/pages, effective access context; draft data is never read |
-| `GET /applications/{id}/runtime/panels/{panelSlug}/pages/{pageSlug}` | panel → page → component/action access chain | immutable published page/schema payload; denied page is 404, denied components/actions are omitted |
-| `GET/PUT /applications/{id}/record-policies` | advanced RBAC | validate model permission and safe filter AST |
-| `POST /applications/{id}/access-mode/preview` | Owner/root | deterministic counts, retained config, draft/published policy blockers, expected version + opaque impact token |
-| `POST /applications/{id}/access-mode` | Owner/root + recent auth | row lock + version/token/confirmation; SIMPLE→RBAC idempotent bootstrap, reverse retention; audit/outbox atomik |
+| Endpoint                                                             | Mode                                           | Cədvəllər və davranış                                                                                           |
+| -------------------------------------------------------------------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| `GET /applications/{id}/members`                                     | root və ya aktiv app Owner                     | aktiv/soft-deleted membership, safe user profile və app roles                                                   |
+| `GET /applications/{id}/invitations`                                 | root və ya aktiv app Owner                     | invitation metadata; raw token və hash qaytarılmır                                                              |
+| `POST /applications/{id}/invitations`                                | root və ya aktiv app Owner                     | əvvəlki pending invite supersede; SHA-256 hash persistence; raw token yalnız bir dəfə response-da               |
+| `DELETE /applications/{id}/invitations/{iid}`                        | root və ya aktiv app Owner                     | pending invitation revoke; audit/outbox                                                                         |
+| `POST /application-invitations/accept`                               | invited authenticated email                    | row lock; membership upsert/reactivate; RBAC default role; invite consume atomik                                |
+| `GET /applications/{id}/registration`                                | public + ACTIVE/published/PUBLIC mode          | branded registration üçün təhlükəsiz application metadata; digər mode/status 404                                |
+| `POST /applications/{id}/registration`                               | public + rate limit                            | platform user + pending app membership + RBAC default role + session + audit/outbox atomik                      |
+| `POST /applications/{id}/registration/join`                          | verified authenticated user + PUBLIC mode      | active membership create; suspended/removed self-reactivation bloklanır                                         |
+| `PATCH /applications/{id}/registration`                              | root və ya aktiv app Owner                     | optimistic version + draft revision; CLOSED/INVITE_ONLY/PUBLIC dəyişimi audit/outbox ilə                        |
+| `PATCH /applications/{id}/members/{mid}`                             | root və ya aktiv app Owner                     | ACTIVE/SUSPENDED və optimistic version; paralel last-owner lock                                                 |
+| `DELETE /applications/{id}/members/{mid}`                            | root və ya aktiv app Owner                     | soft delete/suspend; paralel last-owner lock                                                                    |
+| `GET /applications/{id}/permissions`                                 | RBAC + root/app Owner                          | active application permission catalog                                                                           |
+| `GET /applications/{id}/roles`                                       | RBAC + root/app Owner                          | roles, permission detail və assignment counts                                                                   |
+| `POST/PATCH/DELETE /applications/{id}/roles...`                      | RBAC + root/app Owner                          | normalized app-scoped identity; optimistic version; system/default/owner immutable; in-use delete guard         |
+| `PUT /applications/{id}/roles/{rid}/permissions`                     | RBAC + root/app Owner                          | yalnız həmin app-in aktiv permission ID-ləri; atomic full replacement və version lock                           |
+| `PUT /applications/{id}/members/{mid}/roles`                         | RBAC + root/app Owner                          | yalnız active USER membership və non-owner app roles; atomic full replacement və version lock                   |
+| `GET /applications/{id}/access/me`                                   | active app membership/root                     | effective roles, permission codes, virtual owner status; no cross-tenant fallback                               |
+| `GET /applications/{id}/runtime/bootstrap`                           | active app membership/root + published version | permission-filtered panels/pages, effective access context; draft data is never read                            |
+| `GET /applications/{id}/runtime/panels/{panelSlug}/pages/{pageSlug}` | panel → page → component/action access chain   | immutable published page/schema payload; denied page is 404, denied components/actions are omitted              |
+| `GET/PUT /applications/{id}/record-policies`                         | advanced RBAC                                  | validate model permission and safe filter AST                                                                   |
+| `POST /applications/{id}/access-mode/preview`                        | Owner/root                                     | deterministic counts, retained config, draft/published policy blockers, expected version + opaque impact token  |
+| `POST /applications/{id}/access-mode`                                | Owner/root + recent auth                       | row lock + version/token/confirmation; SIMPLE→RBAC idempotent bootstrap, reverse retention; audit/outbox atomik |
 
 ## Settings və localization
 
-| Endpoint | Cədvəllər | Davranış |
-|---|---|---|
-| `GET/PATCH /applications/{id}/settings` | application_settings | section-based permission; versioned; security change may revoke sessions |
-| `GET/PUT /applications/{id}/locales` | locales/translations | one default; removing used locale impact check |
-| `GET/PUT /applications/{id}/translations/{locale}` | translations | namespace/key bulk upsert; draft revision |
-| `GET/PATCH /applications/{id}/auth-settings` | auth settings/page configs | registration/provider/legal redirect validation |
-| `GET/PATCH /users/me/application-settings/{appId}` | membership profile/preferences | application membership profile; personal only |
+| Endpoint                                           | Cədvəllər                      | Davranış                                                                 |
+| -------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------ |
+| `GET/PATCH /applications/{id}/settings`            | application_settings           | section-based permission; versioned; security change may revoke sessions |
+| `GET/PUT /applications/{id}/locales`               | locales/translations           | one default; removing used locale impact check                           |
+| `GET/PUT /applications/{id}/translations/{locale}` | translations                   | namespace/key bulk upsert; draft revision                                |
+| `GET/PATCH /applications/{id}/auth-settings`       | auth settings/page configs     | registration/provider/legal redirect validation                          |
+| `GET/PATCH /users/me/application-settings/{appId}` | membership profile/preferences | application membership profile; personal only                            |
 
 ## Domain
 
-| Endpoint | Policy | Cədvəllər və flow |
-|---|---|---|
-| `GET /applications/{id}/domains` | Owner/Admin | domain_mappings status/TLS, no raw token |
-| `POST /applications/{id}/domains` | `custom_domain.enabled/max` | normalize/global unique; challenge hash; pending row + audit |
-| `POST /applications/{id}/domains/{did}/verify` | Owner/Admin, rate limit | DNS async/sync check; verified → TLS job; `202` |
-| `POST /applications/{id}/domains/{did}/set-primary` | ACTIVE only | L app/domains; partial unique switch; cache/OAuth/link event |
-| `PATCH /applications/{id}/domains/{did}` | Owner/Admin | redirect flag/presentation-safe config |
-| `DELETE /applications/{id}/domains/{did}` | Owner/Admin + recent auth | primary fallback required; suspend/remove/cache/TLS cleanup |
-| `GET /domains/search` | domain purchase entitlement | registrar read/cache; availability not reservation |
-| `POST /domains/purchase` | Owner+billing+idempotency | order/subscription/payment/provider workflow; async state |
-| `POST /domains/{id}/renew` | owner/billing | registrar idempotent renewal + subscription/audit |
+| Endpoint                                            | Policy                      | Cədvəllər və flow                                            |
+| --------------------------------------------------- | --------------------------- | ------------------------------------------------------------ |
+| `GET /applications/{id}/domains`                    | Owner/Admin                 | domain_mappings status/TLS, no raw token                     |
+| `POST /applications/{id}/domains`                   | `custom_domain.enabled/max` | normalize/global unique; challenge hash; pending row + audit |
+| `POST /applications/{id}/domains/{did}/verify`      | Owner/Admin, rate limit     | DNS async/sync check; verified → TLS job; `202`              |
+| `POST /applications/{id}/domains/{did}/set-primary` | ACTIVE only                 | L app/domains; partial unique switch; cache/OAuth/link event |
+| `PATCH /applications/{id}/domains/{did}`            | Owner/Admin                 | redirect flag/presentation-safe config                       |
+| `DELETE /applications/{id}/domains/{did}`           | Owner/Admin + recent auth   | primary fallback required; suspend/remove/cache/TLS cleanup  |
+| `GET /domains/search`                               | domain purchase entitlement | registrar read/cache; availability not reservation           |
+| `POST /domains/purchase`                            | Owner+billing+idempotency   | order/subscription/payment/provider workflow; async state    |
+| `POST /domains/{id}/renew`                          | owner/billing               | registrar idempotent renewal + subscription/audit            |
 
 Gateway runtime `Host → domain_mappings(ACTIVE) → applications(ACTIVE) → published_version`; unknown Host default tenant-a düşmür.
 
@@ -161,13 +163,13 @@ Gateway runtime `Host → domain_mappings(ACTIVE) → applications(ACTIVE) → p
 - Audit: `AuditLog.applicationId` tenant scope-dur; SIMPLE Owner/all, member/own; RBAC-da `system.audit.View`.
 - Settings: personal user settings və owner-only `ApplicationSystemSetting` ayrı endpoint/policy-dir.
 
-| Endpoint | Policy | Davranış |
-|---|---|---|
-| `GET/PATCH /applications/{id}/system/profile` | aktiv application member | self profile; application setting edit-i söndürə bilər; version `0` create contract-dır |
-| `GET/PATCH /applications/{id}/system/preferences` | aktiv application member | self locale/timezone/notification preferences; optimistic version |
-| `GET/PATCH /applications/{id}/system/settings` | application Owner/root | application operational defaults; optimistic version + audit/outbox |
-| `GET /applications/{id}/system/notifications` | aktiv application member | yalnız həmin application və cari user recipient row-ları |
-| `PATCH /applications/{id}/system/notifications/{recipientId}/read` | recipient | application + user scope birlikdə yoxlanır |
-| `POST /applications/{id}/system/notifications/read-all` | aktiv application member | yalnız cari application inbox-u dəyişir |
-| `POST /applications/{id}/system/notifications/send` | application Owner/root | `ALL` və ya membership ID əsaslı `SELECTED`; audit/outbox atomik |
-| `GET /applications/{id}/system/audit` | aktiv member | Owner/all, SIMPLE member/own, RBAC permission/all; append-only read projection |
+| Endpoint                                                           | Policy                   | Davranış                                                                                |
+| ------------------------------------------------------------------ | ------------------------ | --------------------------------------------------------------------------------------- |
+| `GET/PATCH /applications/{id}/system/profile`                      | aktiv application member | self profile; application setting edit-i söndürə bilər; version `0` create contract-dır |
+| `GET/PATCH /applications/{id}/system/preferences`                  | aktiv application member | self locale/timezone/notification preferences; optimistic version                       |
+| `GET/PATCH /applications/{id}/system/settings`                     | application Owner/root   | application operational defaults; optimistic version + audit/outbox                     |
+| `GET /applications/{id}/system/notifications`                      | aktiv application member | yalnız həmin application və cari user recipient row-ları                                |
+| `PATCH /applications/{id}/system/notifications/{recipientId}/read` | recipient                | application + user scope birlikdə yoxlanır                                              |
+| `POST /applications/{id}/system/notifications/read-all`            | aktiv application member | yalnız cari application inbox-u dəyişir                                                 |
+| `POST /applications/{id}/system/notifications/send`                | application Owner/root   | `ALL` və ya membership ID əsaslı `SELECTED`; audit/outbox atomik                        |
+| `GET /applications/{id}/system/audit`                              | aktiv member             | Owner/all, SIMPLE member/own, RBAC permission/all; append-only read projection          |

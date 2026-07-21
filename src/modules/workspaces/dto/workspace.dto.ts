@@ -2,15 +2,19 @@ import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsBoolean,
+  IsEmail,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
   Min,
+  Max,
+  IsUUID,
 } from 'class-validator';
-import { WorkspaceType } from '@prisma/client';
+import { WorkspaceMemberRole, WorkspaceType } from '@prisma/client';
 
 export class ListWorkspacesDto {
   @ApiPropertyOptional({ default: false })
@@ -50,4 +54,64 @@ export class UpdateWorkspaceDto {
   @IsInt()
   @Min(1)
   version!: number;
+}
+
+export class CreateWorkspaceInvitationDto {
+  @ApiProperty({ example: 'member@example.com' })
+  @IsEmail()
+  @MaxLength(320)
+  email!: string;
+
+  @ApiPropertyOptional({
+    enum: [WorkspaceMemberRole.ADMIN, WorkspaceMemberRole.MEMBER],
+    default: WorkspaceMemberRole.MEMBER,
+  })
+  @IsOptional()
+  @IsIn([WorkspaceMemberRole.ADMIN, WorkspaceMemberRole.MEMBER])
+  role: WorkspaceMemberRole = WorkspaceMemberRole.MEMBER;
+
+  @ApiPropertyOptional({ default: 72, minimum: 1, maximum: 168 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(168)
+  expiresInHours = 72;
+}
+
+export class AcceptWorkspaceInvitationDto {
+  @ApiProperty()
+  @IsString()
+  @MaxLength(200)
+  token!: string;
+}
+
+export class UpdateWorkspaceMemberDto {
+  @ApiProperty({
+    enum: [WorkspaceMemberRole.ADMIN, WorkspaceMemberRole.MEMBER],
+  })
+  @IsIn([WorkspaceMemberRole.ADMIN, WorkspaceMemberRole.MEMBER])
+  role!: WorkspaceMemberRole;
+
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  version!: number;
+}
+
+export class RemoveWorkspaceMemberDto {
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  version!: number;
+}
+
+export class TransferWorkspaceOwnershipDto {
+  @ApiProperty()
+  @IsUUID('4')
+  targetMembershipId!: string;
+
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  targetVersion!: number;
 }

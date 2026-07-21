@@ -8,7 +8,7 @@ Workspace application-ların, builder komandasının, billing hesabının və us
 
 ```text
 Workspace
-├── ownerUserId
+├── personalOwnerId (yalnız PERSONAL üçün, unique)
 ├── slug
 ├── status: ACTIVE | SUSPENDED | DELETED
 ├── Memberships
@@ -18,17 +18,16 @@ Workspace
 └── Usage
 ```
 
-İlk qeydiyyatda user üçün personal workspace avtomatik yaradıla bilər. Sonradan company workspace-ləri əlavə olunur.
+İlk studio istifadəsində `POST /workspaces` ilə PERSONAL workspace idempotent yaradılır. Eyni user-in paralel
+sorğuları belə ikinci PERSONAL workspace yaratmır. Sonradan COMPANY workspace-ləri əlavə oluna bilər.
 
 ## Sabit builder rolları
 
-| Rol | Səlahiyyət |
-|---|---|
-| Owner | ownership, billing, delete və bütün builder imkanları |
-| Admin | üzvlər və applications, təhlükəli ownership/billing əməliyyatları xaric |
-| Developer | model, relation, integration və publish |
-| Editor | page, content, theme və preview |
-| Viewer | read-only builder və preview |
+| Rol    | Səlahiyyət                                                                          |
+| ------ | ----------------------------------------------------------------------------------- |
+| Owner  | ownership, billing, delete və bütün builder imkanları                               |
+| Admin  | üzvlər və applications, təhlükəli ownership/billing əməliyyatları xaric             |
+| Member | workspace-i görə və öz membership-indən çıxa bilər; builder mutation icazəsi yoxdur |
 
 Bu rollar yaradılan application-ın custom RBAC sistemi deyil və application sahibi tərəfindən sərbəst silinmir.
 
@@ -41,6 +40,8 @@ Bu rollar yaradılan application-ın custom RBAC sistemi deyil və application s
 - Workspace suspend ediləndə builder mutation və publish bloklanır; data retention siyasəti qorunur.
 - Workspace silinməsi dərhal purge etmir.
 - Üzv yalnız öz rolundan aşağı builder rolunu verə bilər; Owner istisnadır.
+- PERSONAL workspace ownership-i user identity-sinə bağlıdır və transfer edilmir.
+- COMPANY ownership transfer-i workspace row lock altında aparılır; paralel transferlərdən yalnız biri qalib gəlir.
 
 ## Əsas əməliyyatlar
 
@@ -60,4 +61,3 @@ View usage and entitlements
 ## Audit
 
 Membership, ownership, billing, workspace status və application delete əməliyyatları həmişə audit olunur. Invite email-i mövcud account-u açıqlamayan cavab istifadə edir.
-
