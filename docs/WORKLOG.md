@@ -4,6 +4,22 @@ Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəy
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
 
+# 2026-07-21 — Workspace membership və ownership lifecycle
+
+- PERSONAL workspace `personalOwnerId` unique invariant-i ilə idempotent edildi; eyni user və paralel sorğular ikinci
+  şəxsi workspace yarada bilmir. COMPANY workspace ayrıca komanda/billing sərhədi olaraq qalır.
+- Workspace invite list/create/accept/revoke, member list/role update/self-leave/remove və ownership transfer endpoint-ləri
+  əlavə edildi. Invite token DB-də yalnız SHA-256 hash kimi saxlanılır, email identity/expiry/single-use yoxlanılır.
+- Owner/Admin/Member iyerarxiyası, optimistic membership version-u, PERSONAL ownership immutability və COMPANY transfer
+  üçün workspace/member row lock tətbiq edildi. Owner rolunun adi update/remove ilə dəyişdirilməsi bloklanır.
+- Hər membership, invitation və ownership mutation-u audit log və transactional outbox hadisəsi yaradır; AZ/EN/RU uğur
+  cavabları və Swagger contract-ları əlavə edildi.
+
+Yoxlama:
+
+- Workspace lifecycle real HTTP/PostgreSQL auditi — `30/30` uğurlu; idempotent PERSONAL create, tenant isolation,
+  invite replay/email mismatch, hierarchy, self-leave, stale version, last-owner qoruması və paralel transfer daxildir.
+
 # 2026-07-21 — Application file asset integration
 
 - `feature/file-asset-integration` branch-ində `FileAsset` və `FileAssetReference` persistence modelləri,
@@ -1114,6 +1130,7 @@ Yoxlama:
 - Vite proxy üzərindən revoked session disconnect — uğurlu.
 - Frontend ESLint — uğurlu.
 - Frontend production build — uğurlu.
+
 # 2026-07-21 — Published UI runtime access
 
 - `feature/application-ui-runtime-access` branch-i açıldı; iş yalnız lokal backend-də aparıldı.

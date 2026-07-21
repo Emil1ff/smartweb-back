@@ -21,9 +21,14 @@ import { SupportedLanguagePipe } from '@/common/pipes/supported-language.pipe';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
   CreateWorkspaceDto,
+  CreateWorkspaceInvitationDto,
   ListWorkspacesDto,
+  RemoveWorkspaceMemberDto,
+  TransferWorkspaceOwnershipDto,
   UpdateWorkspaceDto,
+  UpdateWorkspaceMemberDto,
 } from '@/modules/workspaces/dto/workspace.dto';
+import { WorkspaceMembersService } from '@/modules/workspaces/services/workspace-members.service';
 import { WorkspacesService } from '@/modules/workspaces/services/workspaces.service';
 
 @ApiTags('Workspaces')
@@ -31,7 +36,10 @@ import { WorkspacesService } from '@/modules/workspaces/services/workspaces.serv
 @ApiParam({ name: 'lang', enum: ['az', 'en', 'ru'] })
 @Controller(':lang/workspaces')
 export class WorkspacesController {
-  constructor(private readonly workspaces: WorkspacesService) {}
+  constructor(
+    private readonly workspaces: WorkspacesService,
+    private readonly members: WorkspaceMembersService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'List accessible workspaces' })
@@ -91,5 +99,79 @@ export class WorkspacesController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.workspaces.restore(lang, actor, id);
+  }
+
+  @Get(':id/members')
+  listMembers(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.members.list(lang, actor, id);
+  }
+
+  @Patch(':id/members/:membershipId')
+  @HttpCode(200)
+  updateMember(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('membershipId', ParseUUIDPipe) membershipId: string,
+    @Body() dto: UpdateWorkspaceMemberDto,
+  ) {
+    return this.members.update(lang, actor, id, membershipId, dto);
+  }
+
+  @Delete(':id/members/:membershipId')
+  @HttpCode(200)
+  removeMember(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('membershipId', ParseUUIDPipe) membershipId: string,
+    @Body() dto: RemoveWorkspaceMemberDto,
+  ) {
+    return this.members.remove(lang, actor, id, membershipId, dto);
+  }
+
+  @Get(':id/invitations')
+  listInvitations(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.members.invitations(lang, actor, id);
+  }
+
+  @Post(':id/invitations')
+  invite(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: CreateWorkspaceInvitationDto,
+  ) {
+    return this.members.invite(lang, actor, id, dto);
+  }
+
+  @Delete(':id/invitations/:invitationId')
+  @HttpCode(200)
+  revokeInvitation(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('invitationId', ParseUUIDPipe) invitationId: string,
+  ) {
+    return this.members.revoke(lang, actor, id, invitationId);
+  }
+
+  @Post(':id/transfer-ownership')
+  @HttpCode(200)
+  transferOwnership(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: TransferWorkspaceOwnershipDto,
+  ) {
+    return this.members.transfer(lang, actor, id, dto);
   }
 }

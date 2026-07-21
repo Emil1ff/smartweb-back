@@ -17,6 +17,12 @@ enum WorkspaceMemberRole {
   MEMBER
 }
 
+enum WorkspaceInvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+}
+
 enum NotificationType {
   INFO
   SUCCESS
@@ -190,30 +196,32 @@ model User {
   updatedBy         String?
   deletedBy         String?
 
-  defaultLanguage         Language?                @relation(fields: [defaultLanguageId], references: [id])
-  profile                 UserProfile?
-  roles                   UserRole[]
-  refreshTokens           RefreshToken[]
-  sessions                Session[]
-  emailVerificationTokens EmailVerificationToken[]
-  passwordResetTokens     PasswordResetToken[]
-  twoFactorSecret         TwoFactorSecret?
-  oauthProviders          OAuthProvider[]
-  loginHistories          LoginHistory[]
-  auditLogs               AuditLog[]
-  settings                UserSetting?
-  notificationPreferences NotificationPreference?
-  claims                  UserClaim[]
-  blacklistedTokens       BlacklistedToken[]
-  workspaceMemberships    WorkspaceMembership[]
-  createdWorkspaces       Workspace[]              @relation("WorkspaceCreator")
-  sentNotifications       Notification[]           @relation("NotificationCreator")
-  notifications           UserNotification[]
-  createdApplications     Application[]            @relation("ApplicationCreator")
-  previewTokens           PreviewToken[]
-  applicationMemberships  ApplicationMembership[]
-  acceptedAppInvitations  ApplicationInvitation[]  @relation("ApplicationInvitationAcceptor")
-  createdFileAssets       FileAsset[]              @relation("FileAssetCreator")
+  defaultLanguage              Language?                @relation(fields: [defaultLanguageId], references: [id])
+  profile                      UserProfile?
+  roles                        UserRole[]
+  refreshTokens                RefreshToken[]
+  sessions                     Session[]
+  emailVerificationTokens      EmailVerificationToken[]
+  passwordResetTokens          PasswordResetToken[]
+  twoFactorSecret              TwoFactorSecret?
+  oauthProviders               OAuthProvider[]
+  loginHistories               LoginHistory[]
+  auditLogs                    AuditLog[]
+  settings                     UserSetting?
+  notificationPreferences      NotificationPreference?
+  claims                       UserClaim[]
+  blacklistedTokens            BlacklistedToken[]
+  workspaceMemberships         WorkspaceMembership[]
+  createdWorkspaces            Workspace[]              @relation("WorkspaceCreator")
+  sentNotifications            Notification[]           @relation("NotificationCreator")
+  notifications                UserNotification[]
+  createdApplications          Application[]            @relation("ApplicationCreator")
+  previewTokens                PreviewToken[]
+  applicationMemberships       ApplicationMembership[]
+  acceptedAppInvitations       ApplicationInvitation[]  @relation("ApplicationInvitationAcceptor")
+  personalWorkspace            Workspace?               @relation("PersonalWorkspaceOwner")
+  acceptedWorkspaceInvitations WorkspaceInvitation[]    @relation("WorkspaceInvitationAcceptor")
+  createdFileAssets            FileAsset[]              @relation("FileAssetCreator")
 
   @@index([deletedAt])
 }
@@ -346,22 +354,25 @@ model UserNotification {
 }
 
 model Workspace {
-  id        String        @id @default(uuid()) @db.Uuid
-  name      String
-  slug      String        @unique
-  type      WorkspaceType @default(PERSONAL)
-  version   Int           @default(1)
-  createdBy String        @db.Uuid
-  createdAt DateTime      @default(now())
-  updatedAt DateTime      @updatedAt
-  deletedAt DateTime?
-  deletedBy String?       @db.Uuid
+  id              String        @id @default(uuid()) @db.Uuid
+  name            String
+  slug            String        @unique
+  type            WorkspaceType @default(PERSONAL)
+  version         Int           @default(1)
+  createdBy       String        @db.Uuid
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+  deletedAt       DateTime?
+  deletedBy       String?       @db.Uuid
+  personalOwnerId String?       @unique @db.Uuid
 
-  creator      User                  @relation("WorkspaceCreator", fields: [createdBy], references: [id], onDelete: Restrict)
-  memberships  WorkspaceMembership[]
-  auditLogs    AuditLog[]
-  applications Application[]
-  fileAssets   FileAsset[]
+  creator       User                  @relation("WorkspaceCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  personalOwner User?                 @relation("PersonalWorkspaceOwner", fields: [personalOwnerId], references: [id], onDelete: Restrict)
+  memberships   WorkspaceMembership[]
+  invitations   WorkspaceInvitation[]
+  auditLogs     AuditLog[]
+  applications  Application[]
+  fileAssets    FileAsset[]
 
   @@index([createdBy])
   @@index([deletedAt])
@@ -995,6 +1006,7 @@ model WorkspaceMembership {
   userId      String              @db.Uuid
   role        WorkspaceMemberRole @default(MEMBER)
   isActive    Boolean             @default(true)
+  version     Int                 @default(1)
   joinedAt    DateTime            @default(now())
   updatedAt   DateTime            @updatedAt
   invitedBy   String?             @db.Uuid
@@ -1005,6 +1017,28 @@ model WorkspaceMembership {
   @@unique([workspaceId, userId])
   @@index([userId, isActive])
   @@index([workspaceId, role, isActive])
+}
+
+model WorkspaceInvitation {
+  id          String                    @id @default(uuid()) @db.Uuid
+  workspaceId String                    @db.Uuid
+  email       String
+  role        WorkspaceMemberRole       @default(MEMBER)
+  tokenHash   String                    @unique
+  status      WorkspaceInvitationStatus @default(PENDING)
+  invitedBy   String                    @db.Uuid
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  acceptedBy  String?                   @db.Uuid
+  revokedAt   DateTime?
+  createdAt   DateTime                  @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  acceptor  User?     @relation("WorkspaceInvitationAcceptor", fields: [acceptedBy], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, status, createdAt])
+  @@index([workspaceId, email, status])
+  @@index([expiresAt, status])
 }
 
 model UserRole {

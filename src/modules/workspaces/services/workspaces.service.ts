@@ -3,7 +3,7 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
-import { Prisma, WorkspaceMemberRole } from '@prisma/client';
+import { Prisma, WorkspaceMemberRole, WorkspaceType } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
@@ -70,6 +70,27 @@ export class WorkspacesService {
     actor: AuthenticatedUser,
     dto: CreateWorkspaceDto,
   ) {
+    if (dto.type === WorkspaceType.PERSONAL) {
+      const existing = await this.prisma.workspace.findUnique({
+        where: { personalOwnerId: actor.id },
+        select: { id: true, deletedAt: true },
+      });
+      if (existing?.deletedAt)
+        throw new ConflictException({
+          code: 'PERSONAL_WORKSPACE_DELETED',
+          message: translateMessage(
+            'workspaces.error.personal_deleted',
+            resolveLanguage(lang),
+          ),
+        });
+      if (existing)
+        return this.detailWithMessage(
+          lang,
+          actor,
+          existing.id,
+          'workspaces.detail.retrieved',
+        );
+    }
     const slug = dto.slug ?? this.generateSlug(dto.name);
     try {
       const id = await this.prisma.$transaction(async (tx) => {
@@ -79,6 +100,8 @@ export class WorkspacesService {
             slug,
             type: dto.type,
             createdBy: actor.id,
+            personalOwnerId:
+              dto.type === WorkspaceType.PERSONAL ? actor.id : null,
             memberships: {
               create: { userId: actor.id, role: WorkspaceMemberRole.OWNER },
             },
@@ -111,6 +134,23 @@ export class WorkspacesService {
       });
       return this.detailWithMessage(lang, actor, id, 'workspaces.created');
     } catch (error) {
+      if (
+        dto.type === WorkspaceType.PERSONAL &&
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        const existing = await this.prisma.workspace.findUnique({
+          where: { personalOwnerId: actor.id },
+          select: { id: true },
+        });
+        if (existing)
+          return this.detailWithMessage(
+            lang,
+            actor,
+            existing.id,
+            'workspaces.detail.retrieved',
+          );
+      }
       this.rethrowUnique(lang, error);
     }
   }
