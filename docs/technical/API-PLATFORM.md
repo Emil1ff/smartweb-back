@@ -78,6 +78,8 @@ Uğursuz addımda application yarımçıq qalmır. Ağır template materializati
 | `PUT /applications/{id}/roles/{rid}/permissions` | RBAC + root/app Owner | yalnız həmin app-in aktiv permission ID-ləri; atomic full replacement və version lock |
 | `PUT /applications/{id}/members/{mid}/roles` | RBAC + root/app Owner | yalnız active USER membership və non-owner app roles; atomic full replacement və version lock |
 | `GET /applications/{id}/access/me` | active app membership/root | effective roles, permission codes, virtual owner status; no cross-tenant fallback |
+| `GET /applications/{id}/runtime/bootstrap` | active app membership/root + published version | permission-filtered panels/pages, effective access context; draft data is never read |
+| `GET /applications/{id}/runtime/panels/{panelSlug}/pages/{pageSlug}` | panel → page → component/action access chain | immutable published page/schema payload; denied page is 404, denied components/actions are omitted |
 | `GET/PUT /applications/{id}/record-policies` | advanced RBAC | validate model permission and safe filter AST |
 | `POST /applications/{id}/access-mode` | Owner + recent auth | SIMPLE→RBAC bootstrap; reverse impact/confirmation/job |
 

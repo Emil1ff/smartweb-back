@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ApplicationsModule } from '@/modules/applications/applications.module';
+import { ApplicationAccessModule } from '@/modules/application-access/application-access.module';
 import { BuilderModule } from '@/modules/builder/builder.module';
 import { PublishingController } from '@/modules/publishing/controllers/publishing.controller';
 import { PreviewRuntimeController } from '@/modules/publishing/controllers/preview-runtime.controller';
@@ -8,19 +9,23 @@ import { PreviewRuntimeService } from '@/modules/publishing/services/preview-run
 import { PreviewTokensService } from '@/modules/publishing/services/preview-tokens.service';
 import { PublishingCompilerService } from '@/modules/publishing/services/publishing-compiler.service';
 import { PublishingService } from '@/modules/publishing/services/publishing.service';
+import { ApplicationRuntimeController } from '@/modules/publishing/controllers/application-runtime.controller';
+import { ApplicationRuntimeService } from '@/modules/publishing/services/application-runtime.service';
 
 @Module({
-  imports: [ApplicationsModule, BuilderModule],
+  imports: [ApplicationsModule, BuilderModule, ApplicationAccessModule],
   controllers: [
     PublishingController,
     PreviewTokensController,
     PreviewRuntimeController,
+    ApplicationRuntimeController,
   ],
   providers: [
     PublishingCompilerService,
     PublishingService,
     PreviewTokensService,
     PreviewRuntimeService,
+    ApplicationRuntimeService,
   ],
 })
 export class PublishingModule {}

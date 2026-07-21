@@ -181,6 +181,8 @@
   "publishing.previewToken.revoked": "Önizləmə tokeni uğurla ləğv edildi.",
   "publishing.preview.bootstrap.retrieved": "Önizləmə başlanğıc məlumatları uğurla əldə edildi.",
   "publishing.preview.page.retrieved": "Önizləmə səhifəsi uğurla əldə edildi.",
+  "publishing.runtime.bootstrap.retrieved": "Tətbiqin başlanğıc məlumatları uğurla əldə edildi.",
+  "publishing.runtime.page.retrieved": "Tətbiq səhifəsi uğurla əldə edildi.",
   "records.list.retrieved": "Qeydlər uğurla əldə edildi.",
   "records.retrieved": "Qeyd uğurla əldə edildi.",
   "records.created": "Qeyd uğurla yaradıldı.",

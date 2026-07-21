@@ -431,7 +431,7 @@ export class ComponentBindingService {
         const action = this.object(item, `${path}.${index}`);
         this.keys(
           action,
-          ['type', 'label', 'targetPageId'],
+          ['type', 'label', 'targetPageId', 'accessPolicy'],
           `${path}.${index}`,
         );
         const type = this.string(action.type, `${path}.${index}.type`);

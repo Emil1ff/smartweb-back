@@ -112,4 +112,19 @@ RBAC → SIMPLE keçidi permission itirə biləcəyi üçün impact preview, exp
 - Application user builder membership qazanmır.
 - Application-scoped user export/delete privacy və retention siyasətinə tabedir.
 
-Hazırkı implementasiya member list, suspend/reactivate, soft remove, invitation create/list/revoke/accept, permission catalog, app role CRUD, role-permission replacement, membership multi-role assignment və model record CRUD runtime enforcement axınlarını əhatə edir. Public self-registration, runtime panel/page/action enforcement, export runtime, access-mode migration və invitation mail adapteri ayrıca mərhələlərdir.
+Hazırkı implementasiya member list, suspend/reactivate, soft remove, invitation create/list/revoke/accept, permission catalog, app role CRUD, role-permission replacement, membership multi-role assignment, model record CRUD və published panel/page/component/action runtime enforcement axınlarını əhatə edir. Public self-registration/public anonymous runtime, export runtime, access-mode migration və invitation mail adapteri ayrıca mərhələlərdir.
+
+UI access policy kontraktı:
+
+```json
+{
+  "permissionCodes": ["product.View", "product.Export"],
+  "match": "ALL"
+}
+```
+
+`match` `ALL` və ya `ANY` ola bilər. Boş/null policy application membership-dən sonra əlavə məhdudiyyət
+qoymur. Permission əsaslı policy yalnız RBAC mode-da publish olunur. Panel və page deny olduqda resource
+existence sızmaması üçün `404`, component və typed action deny olduqda isə filtr olunmuş runtime payload
+qaytarılır. Owner/root virtual bypass-a malikdir; mutation action-ları ayrıca record permission/scope
+yoxlamasından yenə keçir.
