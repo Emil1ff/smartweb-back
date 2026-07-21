@@ -41,7 +41,7 @@ Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, loca
 ## P4 — Page builder MVP
 
 - [x] 12-column structured layout contract
-- [ ] page template-ləri
+- [x] page template-ləri
 - [x] component registry/versioning
 - [x] Table, Form, Detail və Stats
 - [x] data binding və typed actions
@@ -52,7 +52,7 @@ Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, loca
 
 - [x] mutable revisioned draft
 - [x] immutable snapshot compiler
-- [ ] preview
+- [x] short-lived, revision-bound schema-only preview
 - [x] optimistic/concurrent publish lock və pipeline
 - [x] immutable version history
 - [ ] SmartWeb subdomain resolution

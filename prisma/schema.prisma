@@ -181,6 +181,7 @@ model User {
   sentNotifications       Notification[]           @relation("NotificationCreator")
   notifications           UserNotification[]
   createdApplications     Application[]            @relation("ApplicationCreator")
+  previewTokens           PreviewToken[]
 
   @@index([deletedAt])
 }
@@ -364,6 +365,7 @@ model Application {
   recordUniqueValues RecordUniqueValue[]
   draft              ApplicationDraft?
   versions           PublishedVersion[]
+  previewTokens      PreviewToken[]
 
   @@unique([workspaceId, slug])
   @@index([workspaceId, status, deletedAt])
@@ -659,6 +661,24 @@ model PublishedVersion {
 
   @@unique([applicationId, version])
   @@index([applicationId, publishedAt])
+}
+
+model PreviewToken {
+  id             String    @id @default(uuid()) @db.Uuid
+  applicationId  String    @db.Uuid
+  tokenHash      String    @unique
+  draftRevision  Int
+  createdBy      String    @db.Uuid
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  lastAccessedAt DateTime?
+  createdAt      DateTime  @default(now())
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  creator     User        @relation(fields: [createdBy], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, revokedAt, expiresAt])
+  @@index([createdBy, expiresAt])
 }
 
 model WorkspaceMembership {

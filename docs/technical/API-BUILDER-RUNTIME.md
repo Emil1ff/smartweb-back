@@ -52,6 +52,8 @@ Default `RESTRICT`. `CASCADE` explicit confirmation + impact token tələb edir;
 | `GET /applications/{id}/draft` | builder read | draft revision/config summary |
 | `GET /applications/{id}/pages` | builder read | draft pages by panel |
 | `POST /applications/{id}/pages` | Editor | page + optional template components/navigation; slug/system key validation |
+| `GET /applications/{id}/page-templates` | builder read | versioned blank/table/CRUD/analytics template registry |
+| `POST /applications/{id}/pages/from-template` | Owner/Admin | page + typed components atomik materializasiya; model compatibility + draft lock |
 | `GET /applications/{id}/pages/{pid}` | builder read | page + component tree + bindings |
 | `PATCH /applications/{id}/pages/{pid}` | Editor | expected page/draft version; config schema validation |
 | `DELETE /applications/{id}/pages/{pid}` | Editor | system/default/navigation/reference impact; soft delete |
@@ -71,9 +73,11 @@ Hər builder mutation `application_drafts.revision++`, aggregate version və aud
 
 | Endpoint | Cədvəllər və davranış |
 |---|---|
-| `POST /applications/{id}/preview-tokens` | builder | hashed short-lived preview token; draft revision bound |
-| `DELETE /applications/{id}/preview-tokens/{tid}` | owner/creator | revoke |
-| `GET /preview/{token}/*` | token | draft snapshot runtime; no search indexing; configured data mode |
+| `GET /applications/{id}/preview-tokens` | Owner/Admin | token metadata/status; raw token və hash response-a çıxmır |
+| `POST /applications/{id}/preview-tokens` | Owner/Admin | 256-bit raw capability bir dəfə qaytarılır; yalnız SHA-256 hash saxlanır; 60–900 saniyə, draft revision bound |
+| `DELETE /applications/{id}/preview-tokens/{tid}` | Owner/Admin | active token revoke + audit/outbox |
+| `GET /{lang}/preview/{token}/bootstrap` | public capability token | draft navigation/application manifest; no-store/noindex; revision/expiry/revoke enforcement |
+| `GET /{lang}/preview/{token}/panels/{panelSlug}/pages/{pageSlug}` | public capability token | page component tree + lazım olan model schema; `SCHEMA_ONLY`, record data qaytarılmır |
 | `POST /applications/{id}/publish/validate` | Developer | full compile/impact/entitlement result |
 | `POST /applications/{id}/publish` | Developer + Idempotency-Key | publish_job create; lock; async/sync `202` |
 | `GET /applications/{id}/publish-jobs/{jid}` | builder | stage/progress/errors |
