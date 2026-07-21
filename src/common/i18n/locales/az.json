@@ -137,6 +137,12 @@
   "builder.page.created": "Səhifə uğurla yaradıldı.",
   "builder.page.updated": "Səhifə uğurla yeniləndi.",
   "builder.page.deleted": "Səhifə uğurla silindi.",
+  "builder.components.registry.retrieved": "Komponent reyestri uğurla əldə edildi.",
+  "builder.components.retrieved": "Komponentlər uğurla əldə edildi.",
+  "builder.component.retrieved": "Komponent uğurla əldə edildi.",
+  "builder.component.created": "Komponent uğurla yaradıldı.",
+  "builder.component.updated": "Komponent uğurla yeniləndi.",
+  "builder.component.deleted": "Komponent uğurla silindi.",
   "data.models.retrieved": "Məlumat modelləri uğurla əldə edildi.",
   "data.model.retrieved": "Məlumat modeli uğurla əldə edildi.",
   "data.model.created": "Məlumat modeli və sistem sütunları uğurla yaradıldı.",
@@ -158,5 +164,6 @@
   "records.created": "Qeyd uğurla yaradıldı.",
   "records.updated": "Qeyd uğurla yeniləndi.",
   "records.deleted": "Qeyd uğurla silindi.",
-  "records.relations.retrieved": "Əlaqəli qeydlər uğurla əldə edildi."
+  "records.relations.retrieved": "Əlaqəli qeydlər uğurla əldə edildi.",
+  "records.aggregate.retrieved": "Qeyd aqreqasiyası uğurla əldə edildi."
 }

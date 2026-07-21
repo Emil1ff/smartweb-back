@@ -42,10 +42,10 @@ Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, loca
 
 - [x] 12-column structured layout contract
 - [ ] page template-ləri
-- [ ] component registry/versioning
-- [ ] Table, Form, Detail və Stats
-- [ ] data binding və typed actions
-- [ ] autosave/optimistic conflict
+- [x] component registry/versioning
+- [x] Table, Form, Detail və Stats
+- [x] data binding və typed actions
+- [x] autosave/optimistic conflict
 - [x] builder publish validation
 
 ## P5 — Publishing

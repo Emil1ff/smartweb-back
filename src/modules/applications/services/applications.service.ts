@@ -142,7 +142,7 @@ export class ApplicationsService {
             slug: page.slug,
             type: page.type,
             status: BuilderPageStatus.DRAFT,
-            layout: { version: 1, grid: { columns: 12 }, components: [] },
+            layout: { version: 1, grid: { columns: 12 } },
             order,
             isHome: 'isHome' in page ? page.isHome : false,
             isSystem: page.type === BuilderPageType.SYSTEM,

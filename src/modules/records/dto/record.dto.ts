@@ -34,6 +34,14 @@ export enum SortDirection {
   DESC = 'DESC',
 }
 
+export enum RecordAggregation {
+  COUNT = 'COUNT',
+  SUM = 'SUM',
+  AVG = 'AVG',
+  MIN = 'MIN',
+  MAX = 'MAX',
+}
+
 export class RecordRelationInputDto {
   @ApiProperty({ example: 'orders' })
   @IsString()
@@ -146,6 +154,26 @@ export class QueryRecordsDto {
   @IsOptional()
   @IsEnum(SortDirection)
   direction: SortDirection = SortDirection.DESC;
+
+  @ApiPropertyOptional({ type: [RecordFilterDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => RecordFilterDto)
+  filters: RecordFilterDto[] = [];
+}
+
+export class AggregateRecordsDto {
+  @ApiProperty({ enum: RecordAggregation })
+  @IsEnum(RecordAggregation)
+  aggregation!: RecordAggregation;
+
+  @ApiPropertyOptional({ example: 'total' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  field?: string;
 
   @ApiPropertyOptional({ type: [RecordFilterDto] })
   @IsOptional()

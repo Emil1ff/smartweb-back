@@ -4,6 +4,50 @@ Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəy
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
 
+## 2026-07-21 — Versioned builder components və typed data binding
+
+- Əvvəlki dynamic record engine işi `ff93fc6` (`feat(records): implement dynamic record engine`)
+  lokal commit-i ilə bağlandı; yeni iş `feature/builder-components-backend` branch-ində aparıldı.
+  Remote-a push və production/Azure dəyişiklik edilmədi.
+- `BuilderComponent` ayrıca source-of-truth aggregate kimi Prisma sxeminə əlavə edildi. Component-lər
+  artıq `BuilderPage.layout.components` daxilində adsız JSON obyektləri kimi saxlanmır.
+- `20260721131357_builder_components` migration-u yaradılıb lokal PostgreSQL-ə tətbiq edildi;
+  page-scoped key unique constraint-i, tenant/page/type indeksləri, optimistic version və soft-delete
+  metadata-sı əlavə olundu.
+- Version 1 component registry-si real implementasiya olunan `TABLE`, `FORM`, `DETAIL`, `STATISTIC`
+  tipləri üçün quruldu; registry minimum grid ölçüsü, data source və icazəli typed action-ları qaytarır.
+- Component list/get/create/update/delete və full-set responsive layout endpoint-ləri yaradıldı.
+  Page detail response-u aktiv component-ləri order ilə birlikdə qaytarır.
+- Desktop/tablet/mobile 12-column grid normalize edilir; bounds, minimum ölçü və rectangle overlap
+  server-side yoxlanılır. Eyni page-də create/update/layout page row lock altında yenidən yoxlanılır.
+- Full layout save bütün aktiv component-ləri dəqiq bir dəfə tələb edir; component version-ları ilə
+  optimistic conflict tətbiq edilir. Paralel iki layout write-dan yalnız biri qalib gəlir.
+- Binding validator model/field tenant sərhədini, Table columns/filter/sort-u, CREATE Form required
+  field coverage-i, UPDATE/Detail record route parametrini və Statistic numeric aggregation field-ini yoxlayır.
+- Config whitelist və typed action validator arbitrary config/action qəbul etmir; action target page eyni
+  application daxilində olmalıdır. Filter operator və value tipi runtime query contract-ı ilə eyniləşdirildi.
+- `COUNT`, `SUM`, `AVG`, `MIN`, `MAX` üçün ownership-aware record aggregate endpoint-i əlavə edildi;
+  Statistic component artıq yalnız metadata deyil, real runtime məlumat mənbəyinə malikdir.
+- Model/field silinməsi aktiv component binding-i olduqda `409` ilə bloklanır. Aktiv record-u olan model də
+  silinə bilmir. Page soft-delete zamanı ona bağlı component-lər eyni transaction-da soft-delete olunur.
+- Hər component mutation draft revision-u dəyişir və audit log + outbox event-i eyni transaction-da yazır.
+- Publish snapshot component-ləri daxil edir və registry version, responsive grid, overlap, model/field binding
+  və typed action page target-larını yenidən yoxlayır; mutation qatından yan keçmiş köhnə binding publish olunmur.
+- Component və aggregate response-ları AZ/EN/RU lokalizasiya fayllarına, route-lar Swagger-a əlavə edildi.
+- Təkrar istifadə olunan `npm run audit:components` real HTTP audit skripti yaradıldı; yaratdığı tenant datasını
+  sonda lokal bazadan təmizləyir.
+
+Yoxlama:
+
+- Component API və integration auditi — 37/37 uğurlu.
+- Dynamic record engine regressiya auditi — 35/35 uğurlu.
+- Dashboard builder regressiya auditi — 43/43 uğurlu.
+- Paralel layout write — dəqiq bir HTTP 200 və bir HTTP 409.
+- Stale/deprecated field binding publish compiler-də bloklandı.
+- Statistic SUM və OWNER-scoped COUNT real record-lar üzərində yoxlandı.
+- Backend production build və əlaqəli ESLint — uğurlu.
+- Prisma validate/generate, 16 migration status və permission seed — uğurlu.
+
 ## 2026-07-21 — Dynamic record engine backend
 
 - İş ayrıca `feature/dynamic-record-engine-backend` branch-ində aparıldı; production/Azure serverinə toxunulmadı.

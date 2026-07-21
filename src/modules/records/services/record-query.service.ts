@@ -4,7 +4,9 @@ import type { ApplicationRecord } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
+  AggregateRecordsDto,
   QueryRecordsDto,
+  RecordAggregation,
   RecordFilterDto,
   RecordFilterOperator,
 } from '@/modules/records/dto/record.dto';
@@ -150,6 +152,83 @@ export class RecordQueryService {
     });
   }
 
+  async aggregate(
+    lang: string,
+    actor: AuthenticatedUser,
+    applicationId: string,
+    modelKey: string,
+    dto: AggregateRecordsDto,
+  ) {
+    const { model, role } = await this.schema.resolve(
+      actor,
+      applicationId,
+      modelKey,
+    );
+    const fields = new Map(model.fields.map((field) => [field.key, field]));
+    const recordWhere: Prisma.ApplicationRecordWhereInput = {
+      applicationId,
+      modelId: model.id,
+      deletedAt: null,
+      ...this.access.scope(actor, role, model.ownershipMode),
+      AND: dto.filters.map((filter) => this.filter(filter, fields)),
+    };
+    if (dto.aggregation === RecordAggregation.COUNT) {
+      const value = await this.prisma.applicationRecord.count({
+        where: recordWhere,
+      });
+      return this.aggregateResponse(lang, dto.aggregation, null, value);
+    }
+    if (!dto.field)
+      this.invalid(
+        'RECORD_AGGREGATION_FIELD_REQUIRED',
+        `${dto.aggregation} requires a numeric field.`,
+      );
+    const field = fields.get(dto.field);
+    if (!field || !this.numeric(field.type) || !field.indexed)
+      this.invalid(
+        'RECORD_AGGREGATION_FIELD_INVALID',
+        'Aggregation field must be numeric and indexed.',
+      );
+    const where: Prisma.RecordIndexValueWhereInput = {
+      applicationId,
+      modelId: model.id,
+      fieldId: field.id,
+      record: { is: recordWhere },
+    };
+    let value: Prisma.Decimal | null;
+    if (dto.aggregation === RecordAggregation.SUM) {
+      const result = await this.prisma.recordIndexValue.aggregate({
+        where,
+        _sum: { numberValue: true },
+      });
+      value = result._sum.numberValue;
+    } else if (dto.aggregation === RecordAggregation.AVG) {
+      const result = await this.prisma.recordIndexValue.aggregate({
+        where,
+        _avg: { numberValue: true },
+      });
+      value = result._avg.numberValue;
+    } else if (dto.aggregation === RecordAggregation.MIN) {
+      const result = await this.prisma.recordIndexValue.aggregate({
+        where,
+        _min: { numberValue: true },
+      });
+      value = result._min.numberValue;
+    } else {
+      const result = await this.prisma.recordIndexValue.aggregate({
+        where,
+        _max: { numberValue: true },
+      });
+      value = result._max.numberValue;
+    }
+    return this.aggregateResponse(
+      lang,
+      dto.aggregation,
+      field.key,
+      value?.toString() ?? null,
+    );
+  }
+
   private filter(
     filter: RecordFilterDto,
     fields: Map<string, Field>,
@@ -289,6 +368,20 @@ export class RecordQueryService {
     return value && typeof value === 'object' && !Array.isArray(value)
       ? (value as Record<string, Prisma.JsonValue>)
       : {};
+  }
+
+  private aggregateResponse(
+    lang: string,
+    aggregation: RecordAggregation,
+    field: string | null,
+    value: number | string | null,
+  ) {
+    return buildLocalizedResponse(resolveLanguage(lang), {
+      success: true,
+      messageKey: 'records.aggregate.retrieved',
+      domain: 'records',
+      data: { aggregation, field, value },
+    });
   }
 
   private invalid(code: string, message: string): never {
