@@ -152,5 +152,11 @@
   "publishing.draft.retrieved": "Tətbiqin draft versiyası uğurla əldə edildi.",
   "publishing.validation.completed": "Publish yoxlaması tamamlandı.",
   "publishing.application.published": "Tətbiq uğurla yayımlandı.",
-  "publishing.versions.retrieved": "Yayımlanmış versiyalar uğurla əldə edildi."
+  "publishing.versions.retrieved": "Yayımlanmış versiyalar uğurla əldə edildi.",
+  "records.list.retrieved": "Qeydlər uğurla əldə edildi.",
+  "records.retrieved": "Qeyd uğurla əldə edildi.",
+  "records.created": "Qeyd uğurla yaradıldı.",
+  "records.updated": "Qeyd uğurla yeniləndi.",
+  "records.deleted": "Qeyd uğurla silindi.",
+  "records.relations.retrieved": "Əlaqəli qeydlər uğurla əldə edildi."
 }

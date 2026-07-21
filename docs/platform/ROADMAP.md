@@ -31,8 +31,8 @@ Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, loca
 ## P3 — Dynamic data engine
 
 - [x] DataModel/DataField metadata
-- [ ] JSONB record storage və validation
-- [ ] filter/sort/search AST
+- [x] JSONB record storage və validation
+- [x] filter/sort/search AST
 - [x] one-to-one/one-to-many/many-to-many relation metadata
 - [x] schema soft delete və optimistic version
 - [ ] file asset integration
@@ -63,7 +63,7 @@ Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, loca
 - [ ] SIMPLE mode
 - [ ] application-scoped RBAC
 - [ ] model permission generation
-- [ ] ALL/OWN/ASSIGNED record scope
+- [x] ALL/OWN/ASSIGNED record scope (workspace member MVP)
 - [ ] panel/page/action access
 - [ ] SIMPLE → RBAC migration
 

@@ -139,4 +139,16 @@ export const PERMISSION_REGISTRY: ModuleRegistryEntry[] = [
       }),
     ),
   },
+  {
+    code: 'Records',
+    name: 'Records',
+    icon: 'database',
+    order: 90,
+    permissions: ['View', 'Create', 'Update', 'Delete'].map((action) => ({
+      code: `Records.${action}`,
+      name: `${action} application records`,
+      action,
+      group: 'Dynamic data engine',
+    })),
+  },
 ];

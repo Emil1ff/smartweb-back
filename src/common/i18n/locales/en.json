@@ -152,5 +152,11 @@
   "publishing.draft.retrieved": "Application draft retrieved successfully.",
   "publishing.validation.completed": "Publish validation completed.",
   "publishing.application.published": "Application published successfully.",
-  "publishing.versions.retrieved": "Published versions retrieved successfully."
+  "publishing.versions.retrieved": "Published versions retrieved successfully.",
+  "records.list.retrieved": "Records retrieved successfully.",
+  "records.retrieved": "Record retrieved successfully.",
+  "records.created": "Record created successfully.",
+  "records.updated": "Record updated successfully.",
+  "records.deleted": "Record deleted successfully.",
+  "records.relations.retrieved": "Related records retrieved successfully."
 }
