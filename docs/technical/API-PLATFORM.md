@@ -70,6 +70,10 @@ Uğursuz addımda application yarımçıq qalmır. Ağır template materializati
 | `POST /applications/{id}/invitations` | root və ya aktiv app Owner | əvvəlki pending invite supersede; SHA-256 hash persistence; raw token yalnız bir dəfə response-da |
 | `DELETE /applications/{id}/invitations/{iid}` | root və ya aktiv app Owner | pending invitation revoke; audit/outbox |
 | `POST /application-invitations/accept` | invited authenticated email | row lock; membership upsert/reactivate; RBAC default role; invite consume atomik |
+| `GET /applications/{id}/registration` | public + ACTIVE/published/PUBLIC mode | branded registration üçün təhlükəsiz application metadata; digər mode/status 404 |
+| `POST /applications/{id}/registration` | public + rate limit | platform user + pending app membership + RBAC default role + session + audit/outbox atomik |
+| `POST /applications/{id}/registration/join` | verified authenticated user + PUBLIC mode | active membership create; suspended/removed self-reactivation bloklanır |
+| `PATCH /applications/{id}/registration` | root və ya aktiv app Owner | optimistic version + draft revision; CLOSED/INVITE_ONLY/PUBLIC dəyişimi audit/outbox ilə |
 | `PATCH /applications/{id}/members/{mid}` | root və ya aktiv app Owner | ACTIVE/SUSPENDED və optimistic version; paralel last-owner lock |
 | `DELETE /applications/{id}/members/{mid}` | root və ya aktiv app Owner | soft delete/suspend; paralel last-owner lock |
 | `GET /applications/{id}/permissions` | RBAC + root/app Owner | active application permission catalog |

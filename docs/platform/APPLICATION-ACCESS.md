@@ -19,6 +19,12 @@ PUBLIC       → açıq qeydiyyat + verification/rate limit
 
 Application öz login/register görünüşünü konfiqurasiya edir, credential və session mərkəzi IAM tərəfindən idarə olunur.
 
+Public self-registration yalnız publish olunmuş və aktiv application üçün açılır. Yeni platform account-u ilə
+qeydiyyatda application membership `PENDING_VERIFICATION` yaranır və email təsdiqinə qədər runtime girişi
+almır. Email confirm membership-i eyni transaction daxilində aktivləşdirir. Artıq təsdiqlənmiş platform
+istifadəçisi login etdikdən sonra birbaşa self-join edə bilər. Əvvəl admin tərəfindən suspend/remove edilmiş
+membership public endpoint vasitəsilə reaktivasiya edilmir.
+
 ## SIMPLE mode
 
 Custom role/permission UI yoxdur:
@@ -116,9 +122,10 @@ təmizlənib yeni clean version publish edildikdən sonra keçid açılır.
 - Application-scoped user export/delete privacy və retention siyasətinə tabedir.
 
 Hazırkı implementasiya member list, suspend/reactivate, soft remove, invitation create/list/revoke/accept,
+public self-registration və verified-user self-join,
 permission catalog, app role CRUD, role-permission replacement, membership multi-role assignment, model
 record CRUD, published panel/page/component/action runtime enforcement və SIMPLE ↔ RBAC təhlükəsiz
-migration axınlarını əhatə edir. Public self-registration/public anonymous runtime, export runtime və
+migration axınlarını əhatə edir. Public anonymous read runtime, export runtime və
 invitation mail adapteri ayrıca mərhələlərdir.
 
 UI access policy kontraktı:

@@ -2,6 +2,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   ApplicationAccessMode,
   ApplicationMembershipStatus,
+  ApplicationRegistrationMode,
 } from '@prisma/client';
 import {
   ArrayUnique,
@@ -9,6 +10,7 @@ import {
   IsEmail,
   IsEnum,
   IsInt,
+  IsIn,
   IsOptional,
   IsString,
   IsUUID,
@@ -21,6 +23,17 @@ export class PreviewApplicationAccessModeDto {
   @ApiProperty({ enum: ApplicationAccessMode })
   @IsEnum(ApplicationAccessMode)
   targetMode!: ApplicationAccessMode;
+}
+
+export class UpdateApplicationRegistrationDto {
+  @ApiProperty({ enum: ApplicationRegistrationMode })
+  @IsEnum(ApplicationRegistrationMode)
+  registrationMode!: ApplicationRegistrationMode;
+
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  version!: number;
 }
 
 export class ChangeApplicationAccessModeDto extends PreviewApplicationAccessModeDto {
@@ -64,8 +77,16 @@ export class AcceptApplicationInvitationDto {
 }
 
 export class UpdateApplicationMemberDto {
-  @ApiProperty({ enum: ApplicationMembershipStatus })
-  @IsEnum(ApplicationMembershipStatus)
+  @ApiProperty({
+    enum: [
+      ApplicationMembershipStatus.ACTIVE,
+      ApplicationMembershipStatus.SUSPENDED,
+    ],
+  })
+  @IsIn([
+    ApplicationMembershipStatus.ACTIVE,
+    ApplicationMembershipStatus.SUSPENDED,
+  ])
   status!: ApplicationMembershipStatus;
 
   @ApiProperty({ minimum: 1 })
