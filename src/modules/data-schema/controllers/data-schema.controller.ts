@@ -1,0 +1,175 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+} from '@nestjs/common';
+import { ApiBearerAuth, ApiParam, ApiTags } from '@nestjs/swagger';
+import { CurrentUser } from '@/common/decorators/current-user.decorator';
+import { SupportedLanguagePipe } from '@/common/pipes/supported-language.pipe';
+import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
+import {
+  CreateFieldDto,
+  CreateModelDto,
+  CreateRelationDto,
+  UpdateFieldDto,
+  UpdateModelDto,
+  UpdateRelationDto,
+} from '@/modules/data-schema/dto/data-schema.dto';
+import { FieldsService } from '@/modules/data-schema/services/fields.service';
+import { ModelsService } from '@/modules/data-schema/services/models.service';
+import { RelationsService } from '@/modules/data-schema/services/relations.service';
+
+@ApiTags('Dashboard builder / Data schema')
+@ApiBearerAuth()
+@ApiParam({ name: 'lang', enum: ['az', 'en', 'ru'] })
+@Controller(':lang/applications/:applicationId')
+export class DataSchemaController {
+  constructor(
+    private readonly models: ModelsService,
+    private readonly fields: FieldsService,
+    private readonly relations: RelationsService,
+  ) {}
+
+  @Get('models')
+  listModels(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+  ) {
+    return this.models.list(lang, actor, applicationId);
+  }
+
+  @Post('models')
+  createModel(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Body() dto: CreateModelDto,
+  ) {
+    return this.models.create(lang, actor, applicationId, dto);
+  }
+
+  @Get('models/:modelId')
+  getModel(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('modelId', ParseUUIDPipe) modelId: string,
+  ) {
+    return this.models.get(lang, actor, applicationId, modelId);
+  }
+
+  @Patch('models/:modelId')
+  @HttpCode(200)
+  updateModel(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('modelId', ParseUUIDPipe) modelId: string,
+    @Body() dto: UpdateModelDto,
+  ) {
+    return this.models.update(lang, actor, applicationId, modelId, dto);
+  }
+
+  @Delete('models/:modelId')
+  @HttpCode(200)
+  removeModel(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('modelId', ParseUUIDPipe) modelId: string,
+  ) {
+    return this.models.remove(lang, actor, applicationId, modelId);
+  }
+
+  @Post('models/:modelId/fields')
+  createField(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('modelId', ParseUUIDPipe) modelId: string,
+    @Body() dto: CreateFieldDto,
+  ) {
+    return this.fields.create(lang, actor, applicationId, modelId, dto);
+  }
+
+  @Patch('models/:modelId/fields/:fieldId')
+  @HttpCode(200)
+  updateField(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('modelId', ParseUUIDPipe) modelId: string,
+    @Param('fieldId', ParseUUIDPipe) fieldId: string,
+    @Body() dto: UpdateFieldDto,
+  ) {
+    return this.fields.update(
+      lang,
+      actor,
+      applicationId,
+      modelId,
+      fieldId,
+      dto,
+    );
+  }
+
+  @Delete('models/:modelId/fields/:fieldId')
+  @HttpCode(200)
+  removeField(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('modelId', ParseUUIDPipe) modelId: string,
+    @Param('fieldId', ParseUUIDPipe) fieldId: string,
+  ) {
+    return this.fields.remove(lang, actor, applicationId, modelId, fieldId);
+  }
+
+  @Get('relations')
+  listRelations(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+  ) {
+    return this.relations.list(lang, actor, applicationId);
+  }
+
+  @Post('relations')
+  createRelation(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Body() dto: CreateRelationDto,
+  ) {
+    return this.relations.create(lang, actor, applicationId, dto);
+  }
+
+  @Patch('relations/:relationId')
+  @HttpCode(200)
+  updateRelation(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('relationId', ParseUUIDPipe) relationId: string,
+    @Body() dto: UpdateRelationDto,
+  ) {
+    return this.relations.update(lang, actor, applicationId, relationId, dto);
+  }
+
+  @Delete('relations/:relationId')
+  @HttpCode(200)
+  removeRelation(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('relationId', ParseUUIDPipe) relationId: string,
+  ) {
+    return this.relations.remove(lang, actor, applicationId, relationId);
+  }
+}
