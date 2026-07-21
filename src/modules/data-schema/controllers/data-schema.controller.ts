@@ -17,6 +17,7 @@ import {
   CreateFieldDto,
   CreateModelDto,
   CreateRelationDto,
+  ConfirmSchemaDeletionDto,
   UpdateFieldDto,
   UpdateModelDto,
   UpdateRelationDto,
@@ -24,6 +25,7 @@ import {
 import { FieldsService } from '@/modules/data-schema/services/fields.service';
 import { ModelsService } from '@/modules/data-schema/services/models.service';
 import { RelationsService } from '@/modules/data-schema/services/relations.service';
+import { SchemaImpactService } from '@/modules/data-schema/services/schema-impact.service';
 
 @ApiTags('Dashboard builder / Data schema')
 @ApiBearerAuth()
@@ -34,6 +36,7 @@ export class DataSchemaController {
     private readonly models: ModelsService,
     private readonly fields: FieldsService,
     private readonly relations: RelationsService,
+    private readonly impact: SchemaImpactService,
   ) {}
 
   @Get('models')
@@ -84,8 +87,20 @@ export class DataSchemaController {
     @CurrentUser() actor: AuthenticatedUser,
     @Param('applicationId', ParseUUIDPipe) applicationId: string,
     @Param('modelId', ParseUUIDPipe) modelId: string,
+    @Body() dto: ConfirmSchemaDeletionDto,
   ) {
-    return this.models.remove(lang, actor, applicationId, modelId);
+    return this.models.remove(lang, actor, applicationId, modelId, dto);
+  }
+
+  @Post('models/:modelId/deletion-impact')
+  @HttpCode(200)
+  previewModelDeletion(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('modelId', ParseUUIDPipe) modelId: string,
+  ) {
+    return this.impact.previewModel(lang, actor, applicationId, modelId);
   }
 
   @Post('models/:modelId/fields')
@@ -127,8 +142,34 @@ export class DataSchemaController {
     @Param('applicationId', ParseUUIDPipe) applicationId: string,
     @Param('modelId', ParseUUIDPipe) modelId: string,
     @Param('fieldId', ParseUUIDPipe) fieldId: string,
+    @Body() dto: ConfirmSchemaDeletionDto,
   ) {
-    return this.fields.remove(lang, actor, applicationId, modelId, fieldId);
+    return this.fields.remove(
+      lang,
+      actor,
+      applicationId,
+      modelId,
+      fieldId,
+      dto,
+    );
+  }
+
+  @Post('models/:modelId/fields/:fieldId/deletion-impact')
+  @HttpCode(200)
+  previewFieldDeletion(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('modelId', ParseUUIDPipe) modelId: string,
+    @Param('fieldId', ParseUUIDPipe) fieldId: string,
+  ) {
+    return this.impact.previewField(
+      lang,
+      actor,
+      applicationId,
+      modelId,
+      fieldId,
+    );
   }
 
   @Get('relations')
@@ -169,7 +210,19 @@ export class DataSchemaController {
     @CurrentUser() actor: AuthenticatedUser,
     @Param('applicationId', ParseUUIDPipe) applicationId: string,
     @Param('relationId', ParseUUIDPipe) relationId: string,
+    @Body() dto: ConfirmSchemaDeletionDto,
   ) {
-    return this.relations.remove(lang, actor, applicationId, relationId);
+    return this.relations.remove(lang, actor, applicationId, relationId, dto);
+  }
+
+  @Post('relations/:relationId/deletion-impact')
+  @HttpCode(200)
+  previewRelationDeletion(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('relationId', ParseUUIDPipe) relationId: string,
+  ) {
+    return this.impact.previewRelation(lang, actor, applicationId, relationId);
   }
 }

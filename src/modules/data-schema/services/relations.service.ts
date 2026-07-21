@@ -7,16 +7,19 @@ import { Prisma, RelationDeleteBehavior } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
+  ConfirmSchemaDeletionDto,
   CreateRelationDto,
   UpdateRelationDto,
 } from '@/modules/data-schema/dto/data-schema.dto';
 import { SchemaSupportService } from '@/modules/data-schema/services/schema-support.service';
+import { SchemaImpactService } from '@/modules/data-schema/services/schema-impact.service';
 
 @Injectable()
 export class RelationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly support: SchemaSupportService,
+    private readonly impact: SchemaImpactService,
   ) {}
 
   async list(lang: string, actor: AuthenticatedUser, applicationId: string) {
@@ -152,13 +155,19 @@ export class RelationsService {
     actor: AuthenticatedUser,
     applicationId: string,
     relationId: string,
+    dto: ConfirmSchemaDeletionDto,
   ) {
     const { application } = await this.support.write(actor, applicationId);
-    const relation = await this.prisma.dataRelation.findFirst({
-      where: { id: relationId, applicationId, deletedAt: null },
-    });
-    if (!relation) this.support.notFound('relation');
     await this.prisma.$transaction(async (tx) => {
+      const impact = await this.impact.verifyRelation(
+        tx,
+        applicationId,
+        relationId,
+        dto,
+      );
+      await tx.recordRelation.deleteMany({
+        where: { applicationId, relationId },
+      });
       await tx.dataRelation.update({
         where: { id: relationId },
         data: { deletedAt: new Date(), version: { increment: 1 } },
@@ -170,7 +179,7 @@ export class RelationsService {
         action: 'DELETED',
         resource: 'DataRelation',
         resourceId: relationId,
-        payload: { relationId },
+        payload: { relationId, impact },
       });
     });
     return this.support.response(lang, 'data.relation.deleted', {

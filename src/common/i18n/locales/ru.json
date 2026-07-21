@@ -189,6 +189,7 @@
   "data.relation.created": "Связь данных успешно создана.",
   "data.relation.updated": "Связь данных успешно обновлена.",
   "data.relation.deleted": "Связь данных успешно удалена.",
+  "data.schemaImpact.previewed": "Влияние изменения схемы успешно рассчитано.",
   "publishing.draft.retrieved": "Черновик приложения успешно получен.",
   "publishing.validation.completed": "Проверка публикации завершена.",
   "publishing.application.published": "Приложение успешно опубликовано.",

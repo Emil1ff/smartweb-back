@@ -128,6 +128,11 @@ Breaking change üçün:
 5. publish zamanı background migration;
 6. uğursuzluqda rollback.
 
+Model, field və relation deletion üçün impact preview artıq runtime contract-dır. Preview ilə DELETE arasında
+resource row-u lock olunur, optimistic version və dependency-lər yenidən hesablanır; köhnə impact token qəbul
+edilmir. Draft reference-lər blocker, immutable published snapshot reference-ləri isə warning-dir. Relation
+edge-lərinin silinməsi atomikdir; deprecated field-in record JSON dəyəri saxlanılır.
+
 Field dərhal hard delete edilmir; əvvəl deprecated/hidden olur. Published version köhnə field identity-sini tələb etdikcə metadata qorunur.
 
 ## File storage
@@ -141,4 +146,3 @@ Faylın özü object storage-da, metadata DB-də saxlanılır. Signed URL, MIME/
 - Record policy backend query-yə əlavə olunur.
 - Bulk mutation limitli, auditli və background job ola bilər.
 - Soft delete default-dur; permanent delete ayrıca retention/purge axınıdır.
-

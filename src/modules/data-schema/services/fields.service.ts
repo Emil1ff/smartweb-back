@@ -7,16 +7,19 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
+  ConfirmSchemaDeletionDto,
   CreateFieldDto,
   UpdateFieldDto,
 } from '@/modules/data-schema/dto/data-schema.dto';
 import { SchemaSupportService } from '@/modules/data-schema/services/schema-support.service';
+import { SchemaImpactService } from '@/modules/data-schema/services/schema-impact.service';
 
 @Injectable()
 export class FieldsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly support: SchemaSupportService,
+    private readonly impact: SchemaImpactService,
   ) {}
 
   async create(
@@ -129,6 +132,7 @@ export class FieldsService {
     applicationId: string,
     modelId: string,
     fieldId: string,
+    dto: ConfirmSchemaDeletionDto,
   ) {
     const { application } = await this.support.write(actor, applicationId);
     await this.model(applicationId, modelId);
@@ -138,24 +142,14 @@ export class FieldsService {
         code: 'SYSTEM_FIELD_DELETE_BLOCKED',
         message: 'System fields cannot be deleted.',
       });
-    const componentCount = await this.prisma.builderComponent.count({
-      where: {
-        applicationId,
-        deletedAt: null,
-        page: { deletedAt: null },
-        OR: [
-          { binding: { path: ['field'], equals: field.key } },
-          { binding: { path: ['fields'], array_contains: field.key } },
-          { binding: { path: ['columns'], array_contains: field.key } },
-        ],
-      },
-    });
-    if (componentCount > 0)
-      throw new ConflictException({
-        code: 'FIELD_HAS_COMPONENT_BINDINGS',
-        message: 'Remove active component bindings before deleting the field.',
-      });
     await this.prisma.$transaction(async (tx) => {
+      const impact = await this.impact.verifyField(
+        tx,
+        applicationId,
+        modelId,
+        fieldId,
+        dto,
+      );
       await tx.dataField.update({
         where: { id: fieldId },
         data: { isDeprecated: true, version: { increment: 1 } },
@@ -171,7 +165,7 @@ export class FieldsService {
         action: 'DEPRECATED',
         resource: 'DataField',
         resourceId: fieldId,
-        payload: { modelId, fieldId },
+        payload: { modelId, fieldId, impact },
       });
     });
     return this.support.response(lang, 'data.field.deleted', { id: fieldId });
