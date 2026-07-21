@@ -4,6 +4,51 @@ Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəy
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
 
+## 2026-07-21 — Dashboard builder backend foundation
+
+- İş ayrıca `feature/dashboard-builder-backend` branch-ində aparıldı; production serverə toxunulmadı.
+- Prisma sxeminə `Application`, `ApplicationPanel`, `BuilderPage`, `DataModel`, `DataField`,
+  `DataRelation`, `ApplicationDraft` və `PublishedVersion` aggregate-ləri, status/type enum-ları,
+  tenant indeksləri, optimistic version sahələri və cascade sərhədləri əlavə edildi.
+- `20260721114209_dashboard_builder_foundation` migration-u yaradıldı, lokal PostgreSQL-ə tətbiq edildi
+  və Prisma Client yenidən generasiya olundu.
+- Workspace OWNER/ADMIN üçün dashboard application CRUD-u quruldu. Landing type endpoint-dən qəsdən
+  açılmadı; bu mərhələ yalnız Dashboard məhsuludur.
+- Application yarananda revision-lı draft, default panel və beş sabit səhifə — Dashboard, Profile,
+  Notifications, Audit logs, Settings — eyni transaction daxilində yaradılır.
+- Single/multiple panel idarəsi, default/last-active invariant-ləri və yeni panel üçün ayrıca sabit
+  səhifə bootstrap-u əlavə edildi.
+- Page builder üçün list/get/create/update/delete/reorder API-ləri, 12-column structured layout,
+  data binding metadata-sı, system/home page qoruması və optimistic version conflict tətbiq edildi.
+- Data schema üçün model, field və relation API-ləri yaradıldı. Hər modelə `id`, `created_at`,
+  `updated_at`, `created_by`, `owner_id`, `version` system field-ləri avtomatik əlavə olunur və
+  dəyişdirilmədən qorunur.
+- Relation-lar yalnız eyni application daxilində qurulur; one-to-one, one-to-many və many-to-many
+  dəstəklənir, CASCADE yalnız explicit təsdiqlə qəbul olunur, əlaqəli modelin silinməsi bloklanır.
+- Bütün builder mutation-ları application version/draft revision artırır, əvvəlki validation nəticəsini
+  etibarsız edir və eyni transaction-da audit log + outbox event yazır.
+- Publish validation, revision conflict, paralel publish lock, immutable JSON snapshot və version history
+  əlavə edildi. `ACTIVE` statusu adi PATCH ilə verilə bilmir, yalnız uğurlu publish təyin edir.
+- Applications və Builder permission kataloqları seed registry-yə, AZ/EN/RU response mətnləri lokalizasiya
+  JSON-larına əlavə edildi.
+- Təkrar istifadə olunan `npm run audit:builder` real API audit skripti yaradıldı; audit sonunda yaratdığı
+  workspace, istifadəçilər və əlaqəli məlumatlar lokal bazadan təmizlənir.
+
+Yoxlama:
+
+- Prisma schema validate/generate — uğurlu.
+- Migration status — 14 migration, database schema up to date.
+- Permission seed — uğurlu.
+- Backend production build — uğurlu.
+- Yeni backend modullarında ESLint — uğurlu.
+- İki ayrı CUSTOMER ilə tenant isolation — owner üçün 200, kənar customer üçün 404.
+- Dashboard application, iki panel, 10 sabit səhifə, custom table səhifəsi, reorder — uğurlu.
+- İki model, avtomatik system field-lər, əlavə field CRUD-u və relation lifecycle — uğurlu.
+- System səhifəsinin silinmə qoruması — HTTP 400.
+- Aktiv relation olan modelin silinmə qoruması — HTTP 409.
+- Paralel eyni-revision publish — dəqiq bir HTTP 201 və bir HTTP 409; yalnız bir immutable version.
+- Tam real dashboard-builder API audit — 43/43 uğurlu.
+
 ## 2026-07-21 — Notification dropdown və ayrıca inbox səhifəsi
 
 - Header konteynerinin `overflow-hidden` davranışı aradan qaldırıldı; notification dropdown artıq navbar sərhədi

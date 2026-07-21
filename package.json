@@ -26,6 +26,7 @@
     "audit:system": "node scripts/system-api-audit.mjs",
     "audit:live": "node scripts/live-socket-audit.mjs",
     "audit:notifications": "node scripts/notification-api-audit.mjs",
+    "audit:builder": "node scripts/dashboard-builder-api-audit.mjs",
     "check:integrations": "node scripts/check-integrations.mjs",
     "dev:create-root": "node scripts/create-local-root.mjs"
   },

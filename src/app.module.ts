@@ -14,6 +14,10 @@ import { UsersModule } from '@/modules/users/users.module';
 import { WorkspacesModule } from '@/modules/workspaces/workspaces.module';
 import { LiveModule } from '@/modules/live/live.module';
 import { NotificationsModule } from '@/modules/notifications/notifications.module';
+import { ApplicationsModule } from '@/modules/applications/applications.module';
+import { BuilderModule } from '@/modules/builder/builder.module';
+import { DataSchemaModule } from '@/modules/data-schema/data-schema.module';
+import { PublishingModule } from '@/modules/publishing/publishing.module';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtAuthGuard } from '@/modules/auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '@/common/guards/permission.guard';
@@ -51,6 +55,10 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
     WorkspacesModule,
     LiveModule,
     NotificationsModule,
+    ApplicationsModule,
+    BuilderModule,
+    DataSchemaModule,
+    PublishingModule,
   ],
   controllers: [AppController],
   providers: [

@@ -30,6 +30,108 @@ enum NotificationAudience {
   ALL
 }
 
+enum ApplicationType {
+  DASHBOARD
+  LANDING_PAGE
+}
+
+enum ApplicationStatus {
+  DRAFT_ONLY
+  ACTIVE
+  MAINTENANCE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum ApplicationVisibility {
+  PRIVATE
+  PUBLIC
+}
+
+enum ApplicationAccessMode {
+  SIMPLE
+  RBAC
+}
+
+enum ApplicationPanelMode {
+  SINGLE
+  MULTIPLE
+}
+
+enum ApplicationRegistrationMode {
+  CLOSED
+  INVITE_ONLY
+  PUBLIC
+}
+
+enum PanelLayoutType {
+  SIDEBAR
+  TOPBAR
+  HYBRID
+}
+
+enum BuilderPageType {
+  CUSTOM
+  DATA_TABLE
+  FORM
+  DETAIL
+  DASHBOARD
+  SYSTEM
+}
+
+enum BuilderPageStatus {
+  DRAFT
+  ACTIVE
+  HIDDEN
+}
+
+enum DataModelStatus {
+  DRAFT
+  ACTIVE
+  DEPRECATED
+}
+
+enum DataOwnershipMode {
+  SHARED
+  OWNER
+  ASSIGNED
+}
+
+enum DataFieldType {
+  TEXT
+  LONG_TEXT
+  RICH_TEXT
+  INTEGER
+  DECIMAL
+  CURRENCY
+  PERCENT
+  BOOLEAN
+  DATE
+  DATETIME
+  TIME
+  EMAIL
+  PHONE
+  URL
+  SELECT
+  MULTI_SELECT
+  IMAGE
+  FILE
+  MULTIPLE_FILES
+  RELATION
+}
+
+enum DataRelationType {
+  ONE_TO_ONE
+  ONE_TO_MANY
+  MANY_TO_MANY
+}
+
+enum RelationDeleteBehavior {
+  RESTRICT
+  SET_NULL
+  CASCADE
+}
+
 model User {
   id                String    @id @default(uuid()) @db.Uuid
   username          String    @unique
@@ -71,6 +173,7 @@ model User {
   createdWorkspaces       Workspace[]              @relation("WorkspaceCreator")
   sentNotifications       Notification[]           @relation("NotificationCreator")
   notifications           UserNotification[]
+  createdApplications     Application[]            @relation("ApplicationCreator")
 
   @@index([deletedAt])
 }
@@ -211,12 +314,210 @@ model Workspace {
   deletedAt DateTime?
   deletedBy String?       @db.Uuid
 
-  creator     User                  @relation("WorkspaceCreator", fields: [createdBy], references: [id], onDelete: Restrict)
-  memberships WorkspaceMembership[]
-  auditLogs   AuditLog[]
+  creator      User                  @relation("WorkspaceCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  memberships  WorkspaceMembership[]
+  auditLogs    AuditLog[]
+  applications Application[]
 
   @@index([createdBy])
   @@index([deletedAt])
+}
+
+model Application {
+  id               String                      @id @default(uuid()) @db.Uuid
+  workspaceId      String                      @db.Uuid
+  name             String
+  slug             String
+  type             ApplicationType             @default(DASHBOARD)
+  status           ApplicationStatus           @default(DRAFT_ONLY)
+  visibility       ApplicationVisibility       @default(PRIVATE)
+  accessMode       ApplicationAccessMode       @default(SIMPLE)
+  panelMode        ApplicationPanelMode        @default(SINGLE)
+  registrationMode ApplicationRegistrationMode @default(CLOSED)
+  defaultLanguage  String                      @default("az")
+  templateKey      String                      @default("blank")
+  theme            Json?
+  version          Int                         @default(1)
+  publishedVersion Int                         @default(0)
+  createdBy        String                      @db.Uuid
+  createdAt        DateTime                    @default(now())
+  updatedAt        DateTime                    @updatedAt
+  deletedAt        DateTime?
+
+  workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  creator   User               @relation("ApplicationCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  panels    ApplicationPanel[]
+  pages     BuilderPage[]
+  models    DataModel[]
+  relations DataRelation[]
+  draft     ApplicationDraft?
+  versions  PublishedVersion[]
+
+  @@unique([workspaceId, slug])
+  @@index([workspaceId, status, deletedAt])
+  @@index([createdBy])
+}
+
+model ApplicationPanel {
+  id            String          @id @default(uuid()) @db.Uuid
+  applicationId String          @db.Uuid
+  key           String
+  name          String
+  slug          String
+  layoutType    PanelLayoutType @default(SIDEBAR)
+  order         Int             @default(0)
+  isDefault     Boolean         @default(false)
+  isActive      Boolean         @default(true)
+  isSystem      Boolean         @default(false)
+  themeOverride Json?
+  accessPolicy  Json?
+  version       Int             @default(1)
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+
+  application Application   @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  pages       BuilderPage[]
+
+  @@unique([applicationId, key])
+  @@unique([applicationId, slug])
+  @@index([applicationId, order])
+}
+
+model BuilderPage {
+  id            String            @id @default(uuid()) @db.Uuid
+  applicationId String            @db.Uuid
+  panelId       String            @db.Uuid
+  key           String
+  name          String
+  slug          String
+  icon          String?
+  type          BuilderPageType   @default(CUSTOM)
+  status        BuilderPageStatus @default(DRAFT)
+  layout        Json
+  dataBindings  Json?
+  accessPolicy  Json?
+  presentation  Json?
+  order         Int               @default(0)
+  isHome        Boolean           @default(false)
+  isSystem      Boolean           @default(false)
+  version       Int               @default(1)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  deletedAt     DateTime?
+
+  application Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  panel       ApplicationPanel @relation(fields: [panelId], references: [id], onDelete: Cascade)
+
+  @@unique([applicationId, key])
+  @@unique([panelId, slug])
+  @@index([applicationId, panelId, order])
+  @@index([deletedAt])
+}
+
+model DataModel {
+  id            String            @id @default(uuid()) @db.Uuid
+  applicationId String            @db.Uuid
+  key           String
+  name          String
+  pluralName    String
+  description   String?
+  status        DataModelStatus   @default(DRAFT)
+  ownershipMode DataOwnershipMode @default(SHARED)
+  icon          String?
+  version       Int               @default(1)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  deletedAt     DateTime?
+
+  application     Application    @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  fields          DataField[]
+  sourceRelations DataRelation[] @relation("RelationSourceModel")
+  targetRelations DataRelation[] @relation("RelationTargetModel")
+
+  @@unique([applicationId, key])
+  @@index([applicationId, status, deletedAt])
+}
+
+model DataField {
+  id           String        @id @default(uuid()) @db.Uuid
+  modelId      String        @db.Uuid
+  key          String
+  label        String
+  type         DataFieldType
+  required     Boolean       @default(false)
+  unique       Boolean       @default(false)
+  indexed      Boolean       @default(false)
+  searchable   Boolean       @default(false)
+  sortable     Boolean       @default(false)
+  isSystem     Boolean       @default(false)
+  isDeprecated Boolean       @default(false)
+  defaultValue Json?
+  validation   Json?
+  presentation Json?
+  order        Int           @default(0)
+  version      Int           @default(1)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  model DataModel @relation(fields: [modelId], references: [id], onDelete: Cascade)
+
+  @@unique([modelId, key])
+  @@index([modelId, order])
+}
+
+model DataRelation {
+  id            String                 @id @default(uuid()) @db.Uuid
+  applicationId String                 @db.Uuid
+  sourceModelId String                 @db.Uuid
+  targetModelId String                 @db.Uuid
+  name          String
+  sourceKey     String
+  targetKey     String
+  type          DataRelationType
+  onDelete      RelationDeleteBehavior @default(RESTRICT)
+  required      Boolean                @default(false)
+  version       Int                    @default(1)
+  createdAt     DateTime               @default(now())
+  updatedAt     DateTime               @updatedAt
+  deletedAt     DateTime?
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  sourceModel DataModel   @relation("RelationSourceModel", fields: [sourceModelId], references: [id], onDelete: Restrict)
+  targetModel DataModel   @relation("RelationTargetModel", fields: [targetModelId], references: [id], onDelete: Restrict)
+
+  @@unique([applicationId, sourceKey])
+  @@index([applicationId, deletedAt])
+  @@index([sourceModelId])
+  @@index([targetModelId])
+}
+
+model ApplicationDraft {
+  id                  String    @id @default(uuid()) @db.Uuid
+  applicationId       String    @unique @db.Uuid
+  revision            Int       @default(1)
+  lastValidation      Json?
+  lastValidatedAt     DateTime?
+  lastValidationValid Boolean?
+  updatedBy           String    @db.Uuid
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+}
+
+model PublishedVersion {
+  id            String   @id @default(uuid()) @db.Uuid
+  applicationId String   @db.Uuid
+  version       Int
+  draftRevision Int
+  snapshot      Json
+  publishedBy   String   @db.Uuid
+  publishedAt   DateTime @default(now())
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@unique([applicationId, version])
+  @@index([applicationId, publishedAt])
 }
 
 model WorkspaceMembership {

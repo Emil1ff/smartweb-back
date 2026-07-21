@@ -111,4 +111,32 @@ export const PERMISSION_REGISTRY: ModuleRegistryEntry[] = [
       group: 'Platform communication',
     })),
   },
+  {
+    code: 'Applications',
+    name: 'Applications',
+    icon: 'layout-template',
+    order: 70,
+    permissions: ['View', 'Create', 'Update', 'Delete', 'Publish'].map(
+      (action) => ({
+        code: `Applications.${action}`,
+        name: `${action} dashboard applications`,
+        action,
+        group: 'Dashboard builder',
+      }),
+    ),
+  },
+  {
+    code: 'Builder',
+    name: 'Builder',
+    icon: 'blocks',
+    order: 80,
+    permissions: ['View', 'EditPages', 'EditSchema', 'ManagePanels'].map(
+      (action) => ({
+        code: `Builder.${action}`,
+        name: `${action} application builder`,
+        action,
+        group: 'Dashboard builder',
+      }),
+    ),
+  },
 ];

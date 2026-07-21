@@ -21,40 +21,40 @@ Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, loca
 
 ## P2 — Application core
 
-- [ ] create wizard və lifecycle
+- [x] create wizard backend contract və lifecycle
 - [ ] template/theme registry
-- [ ] single/multiple panel
-- [ ] navigation və default route
-- [ ] SIMPLE/RBAC feature selection
-- [ ] system page registry bootstrap
+- [x] single/multiple panel
+- [x] navigation metadata və default home route
+- [x] SIMPLE/RBAC feature selection
+- [x] system page registry bootstrap
 
 ## P3 — Dynamic data engine
 
-- [ ] DataModel/DataField metadata
+- [x] DataModel/DataField metadata
 - [ ] JSONB record storage və validation
 - [ ] filter/sort/search AST
-- [ ] one-to-one/one-to-many relation
-- [ ] soft delete və record version
+- [x] one-to-one/one-to-many/many-to-many relation metadata
+- [x] schema soft delete və optimistic version
 - [ ] file asset integration
 - [ ] schema impact analysis
 
 ## P4 — Page builder MVP
 
-- [ ] 12-column responsive grid
+- [x] 12-column structured layout contract
 - [ ] page template-ləri
 - [ ] component registry/versioning
 - [ ] Table, Form, Detail və Stats
 - [ ] data binding və typed actions
 - [ ] autosave/optimistic conflict
-- [ ] builder validation
+- [x] builder publish validation
 
 ## P5 — Publishing
 
-- [ ] mutable draft
-- [ ] immutable snapshot compiler
+- [x] mutable revisioned draft
+- [x] immutable snapshot compiler
 - [ ] preview
-- [ ] publish lock/pipeline
-- [ ] history və rollback
+- [x] optimistic/concurrent publish lock və pipeline
+- [x] immutable version history
 - [ ] SmartWeb subdomain resolution
 
 ## P6 — Application users və access

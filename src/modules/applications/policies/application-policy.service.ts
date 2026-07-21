@@ -1,0 +1,76 @@
+import {
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
+import { WorkspaceMemberRole } from '@prisma/client';
+import { PrismaService } from '@/database/prisma.service';
+import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
+import { RequestContextService } from '@/common/interfaces/request-context.service';
+
+@Injectable()
+export class ApplicationPolicyService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly context: RequestContextService,
+  ) {}
+
+  async require(
+    actor: AuthenticatedUser,
+    applicationId: string,
+    roles?: WorkspaceMemberRole[],
+    includeDeleted = false,
+  ) {
+    const application = await this.prisma.application.findFirst({
+      where: {
+        id: applicationId,
+        ...(includeDeleted ? {} : { deletedAt: null }),
+        ...(actor.isRoot
+          ? {}
+          : {
+              workspace: {
+                memberships: {
+                  some: { userId: actor.id, isActive: true },
+                },
+              },
+            }),
+      },
+      include: {
+        workspace: {
+          select: {
+            id: true,
+            name: true,
+            memberships: {
+              where: { userId: actor.id, isActive: true },
+              select: { role: true },
+              take: 1,
+            },
+          },
+        },
+        panels: { orderBy: [{ order: 'asc' }, { id: 'asc' }] },
+        draft: true,
+        _count: { select: { pages: true, models: true, relations: true } },
+      },
+    });
+    if (!application)
+      throw new NotFoundException({
+        code: 'APPLICATION_NOT_FOUND',
+        message: 'Application was not found.',
+      });
+    const workspaceRole = application.workspace.memberships[0]?.role;
+    if (
+      !actor.isRoot &&
+      roles &&
+      (!workspaceRole || !roles.includes(workspaceRole))
+    )
+      throw new ForbiddenException({
+        code: 'APPLICATION_ROLE_REQUIRED',
+        message: 'Workspace owner or admin role is required.',
+      });
+    this.context.setScope({
+      workspaceId: application.workspaceId,
+      applicationId: application.id,
+    });
+    return { application, role: actor.isRoot ? 'ROOT' : workspaceRole };
+  }
+}
