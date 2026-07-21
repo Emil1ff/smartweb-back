@@ -4,6 +4,41 @@ Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəy
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
 
+# 2026-07-21 — SIMPLE/RBAC access-mode migration
+
+- `feature/application-access-mode-migration` branch-i açıldı; dəyişikliklər yalnız lokal backend-də
+  hazırlanıb yoxlanıldı.
+- Ümumi application update endpoint-indən `accessMode` dəyişmək qadağan edildi. Rejim dəyişikliyi artıq
+  migration təhlükəsizlik qaydalarını bypass edə bilmir.
+- `POST /applications/{id}/access-mode/preview` endpoint-i model, permission, system role, aktiv member
+  assignment, saxlanılan RBAC konfiqurasiyası və UI policy blocker-ləri üzrə deterministik impact qaytarır.
+- Preview nəticəsinə application version və opaque impact token bağlandı. Migration zamanı impact row lock
+  daxilində yenidən hesablanır; stale version/token, yanlış confirmation və eyni mode təkrarı `409` ilə
+  bloklanır. Impact hesablanması mutation orchestration-dan ayrıca service-ə ayrılıb.
+- `POST /applications/{id}/access-mode` yalnız application Owner/root və son 10 dəqiqədə autentifikasiya
+  olunmuş sessiya üçün işləyir. Application `FOR UPDATE` lock, optimistic version, draft revision, audit və
+  outbox eyni transaction-dadır.
+- SIMPLE → RBAC keçidi bütün aktiv modellər üçün `View/Create/Update/Delete/Export` permission-larını,
+  virtual Owner/default User system rollarını və rolsuz aktiv USER member-lər üçün default assignment-ları
+  idempotent yaradır. Əvvəlki inactive system permission/role-lar təhlükəsiz reaktivasiya olunur.
+- RBAC → SIMPLE keçidi permission, role və assignment məlumatlarını silmir; rollback üçün saxlayır. Draft və
+  son published snapshot-da permission əsaslı panel/page/component/action policy qalırsa keçid bloklanır.
+  İstifadəçi policy-ni təmizləyib clean version publish etdikdən sonra SIMPLE-a keçə bilir.
+- Published runtime application metadata-sı snapshot-dakı köhnə mode əvəzinə cari təhlükəsizlik mode-unu
+  qaytarır; content yenə immutable published snapshot-dan oxunur.
+- Yeni `npm run audit:access-mode` canlı audit ssenarisi bypass, outsider, stale token, confirmation,
+  bootstrap, default assignment, published blocker, retention, reverse migration, idempotent re-enable və
+  audit/outbox invariant-lərini real HTTP/PostgreSQL ilə yoxlayır.
+
+Yoxlama:
+
+- Application access-mode API audit — `29/29` uğurlu.
+- Application access regression audit — `51/51` uğurlu.
+- Application UI runtime regression audit — `30/30` uğurlu.
+- Record engine regression audit — `54/54` uğurlu.
+- Backend build — uğurlu.
+- Dəyişən backend scope-u üzrə ESLint — uğurlu.
+
 ## 2026-07-21 — Application runtime authorization və record permission enforcement
 
 - `feature/application-runtime-authorization` branch-ində ortaq `ApplicationRuntimePolicyService` yaradıldı; runtime application identity, aktiv membership, virtual owner access, effektiv rollar və permission code-lar üçün vahid source-of-truth oldu.

@@ -81,7 +81,8 @@ Uğursuz addımda application yarımçıq qalmır. Ağır template materializati
 | `GET /applications/{id}/runtime/bootstrap` | active app membership/root + published version | permission-filtered panels/pages, effective access context; draft data is never read |
 | `GET /applications/{id}/runtime/panels/{panelSlug}/pages/{pageSlug}` | panel → page → component/action access chain | immutable published page/schema payload; denied page is 404, denied components/actions are omitted |
 | `GET/PUT /applications/{id}/record-policies` | advanced RBAC | validate model permission and safe filter AST |
-| `POST /applications/{id}/access-mode` | Owner + recent auth | SIMPLE→RBAC bootstrap; reverse impact/confirmation/job |
+| `POST /applications/{id}/access-mode/preview` | Owner/root | deterministic counts, retained config, draft/published policy blockers, expected version + opaque impact token |
+| `POST /applications/{id}/access-mode` | Owner/root + recent auth | row lock + version/token/confirmation; SIMPLE→RBAC idempotent bootstrap, reverse retention; audit/outbox atomik |
 
 ## Settings və localization
 

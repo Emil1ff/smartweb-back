@@ -19,6 +19,11 @@ type ParsedPolicy = {
 
 @Injectable()
 export class ApplicationUiPolicyService {
+  requiresPermissions(value: unknown): boolean {
+    const policy = this.parse(value);
+    return Boolean(policy?.permissionCodes.length);
+  }
+
   allows(scope: RuntimeScope, value: unknown): boolean {
     if (scope.isOwner) return true;
     const policy = this.parse(value);

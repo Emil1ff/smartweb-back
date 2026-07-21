@@ -15,11 +15,14 @@ import { SupportedLanguagePipe } from '@/common/pipes/supported-language.pipe';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
   AcceptApplicationInvitationDto,
+  ChangeApplicationAccessModeDto,
   CreateApplicationInvitationDto,
+  PreviewApplicationAccessModeDto,
   UpdateApplicationMemberDto,
 } from '@/modules/application-access/dto/application-access.dto';
 import { ApplicationAccessService } from '@/modules/application-access/services/application-access.service';
 import { ApplicationRuntimePolicyService } from '@/modules/application-access/policies/application-runtime-policy.service';
+import { ApplicationAccessModeService } from '@/modules/application-access/services/application-access-mode.service';
 
 @ApiTags('Application users and access')
 @ApiBearerAuth()
@@ -29,7 +32,30 @@ export class ApplicationAccessController {
   constructor(
     private readonly access: ApplicationAccessService,
     private readonly runtime: ApplicationRuntimePolicyService,
+    private readonly accessMode: ApplicationAccessModeService,
   ) {}
+
+  @Post('applications/:applicationId/access-mode/preview')
+  @HttpCode(200)
+  previewAccessMode(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Body() dto: PreviewApplicationAccessModeDto,
+  ) {
+    return this.accessMode.preview(lang, actor, applicationId, dto);
+  }
+
+  @Post('applications/:applicationId/access-mode')
+  @HttpCode(200)
+  changeAccessMode(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Body() dto: ChangeApplicationAccessModeDto,
+  ) {
+    return this.accessMode.change(lang, actor, applicationId, dto);
+  }
 
   @Get('applications/:applicationId/access/me')
   async myAccess(
