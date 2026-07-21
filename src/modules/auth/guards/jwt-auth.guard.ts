@@ -6,7 +6,10 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
-import { IS_PUBLIC_KEY } from '@/common/constants/auth.constants';
+import {
+  IS_OPTIONAL_AUTH_KEY,
+  IS_PUBLIC_KEY,
+} from '@/modules/auth/constants/auth.constants';
 import { PrismaService } from '@/database/prisma.service';
 import { ConfigService } from '@nestjs/config';
 import { AuthzCacheService } from '@/modules/permissions/services/authz-cache.service';
@@ -31,6 +34,11 @@ export class JwtAuthGuard implements CanActivate {
 
     if (isPublic) return true;
 
+    const isOptional = this.reflector.getAllAndOverride<boolean>(
+      IS_OPTIONAL_AUTH_KEY,
+      [context.getHandler(), context.getClass()],
+    );
+
     const request = context.switchToHttp().getRequest<{
       headers: { authorization?: string };
       user?: AuthenticatedUser;
@@ -38,6 +46,7 @@ export class JwtAuthGuard implements CanActivate {
     const [type, token] = request.headers.authorization?.split(' ') ?? [];
 
     if (type !== 'Bearer' || !token) {
+      if (isOptional) return true;
       throw new UnauthorizedException({
         code: 'AUTH_REQUIRED',
         message: 'Authentication is required.',

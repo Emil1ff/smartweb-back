@@ -7,6 +7,7 @@ import {
   ApplicationAccessMode,
   ApplicationMemberRole,
   ApplicationMembershipStatus,
+  ApplicationVisibility,
 } from '@prisma/client';
 import { RequestContextService } from '@/common/interfaces/request-context.service';
 import { PrismaService } from '@/database/prisma.service';
@@ -19,7 +20,7 @@ export class ApplicationRuntimePolicyService {
     private readonly context: RequestContextService,
   ) {}
 
-  async resolve(actor: AuthenticatedUser, applicationId: string) {
+  async resolve(actor: AuthenticatedUser | undefined, applicationId: string) {
     const application = await this.prisma.application.findFirst({
       where: { id: applicationId, deletedAt: null },
       select: {
@@ -34,7 +35,7 @@ export class ApplicationRuntimePolicyService {
         registrationMode: true,
         memberships: {
           where: {
-            userId: actor.id,
+            userId: actor?.id ?? '00000000-0000-0000-0000-000000000000',
             status: ApplicationMembershipStatus.ACTIVE,
             deletedAt: null,
           },
@@ -84,13 +85,18 @@ export class ApplicationRuntimePolicyService {
         message: 'Application was not found.',
       });
     const membership = application.memberships[0];
-    if (!actor.isRoot && !membership)
+    if (
+      application.visibility !== ApplicationVisibility.PUBLIC &&
+      !actor?.isRoot &&
+      !membership
+    )
       throw new NotFoundException({
         code: 'APPLICATION_RUNTIME_ACCESS_NOT_FOUND',
         message: 'Application runtime access was not found.',
       });
     const isOwner =
-      actor.isRoot || membership?.role === ApplicationMemberRole.OWNER;
+      actor?.isRoot === true ||
+      membership?.role === ApplicationMemberRole.OWNER;
     const roles =
       membership?.roles.map(({ role }) => ({
         ...role,

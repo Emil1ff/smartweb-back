@@ -23,6 +23,17 @@ enum WorkspaceInvitationStatus {
   REVOKED
 }
 
+enum DomainMappingType {
+  PLATFORM
+  CUSTOM
+}
+
+enum DomainMappingStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+}
+
 enum NotificationType {
   INFO
   SUCCESS
@@ -424,10 +435,30 @@ model Application {
   notifications      Notification[]
   auditLogs          AuditLog[]
   fileAssets         FileAsset[]
+  domains            DomainMapping[]
 
   @@unique([workspaceId, slug])
   @@index([workspaceId, status, deletedAt])
   @@index([createdBy])
+}
+
+model DomainMapping {
+  id                String              @id @default(uuid()) @db.Uuid
+  applicationId     String              @db.Uuid
+  hostname          String              @unique
+  type              DomainMappingType
+  status            DomainMappingStatus @default(PENDING_VERIFICATION)
+  isPrimary         Boolean             @default(false)
+  redirectToPrimary Boolean             @default(false)
+  verifiedAt        DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  deletedAt         DateTime?
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, status, deletedAt])
+  @@index([hostname, status, deletedAt])
 }
 
 model ApplicationTemplate {

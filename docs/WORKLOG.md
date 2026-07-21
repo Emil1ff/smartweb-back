@@ -4,6 +4,22 @@ Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəy
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
 
+# 2026-07-22 — Platform subdomain və hosted runtime routing
+
+- Application yaradılması ilə eyni transaction-da `{slug}.{PLATFORM_BASE_DOMAIN}` platform mapping-i global unique,
+  ACTIVE və primary olaraq rezerv edilir. Domain registry üçün owner/admin read endpoint-i əlavə edildi.
+- `Host → DomainMapping → ACTIVE Application → PublishedVersion` resolution-u quruldu. Runtime application ID-ni
+  header/body-dən qəbul etmir; unknown, poisoned, suspended və publish edilməmiş Host default tenant-a düşmür.
+- Optional-auth guard davranışı əlavə edildi: PUBLIC hosted runtime anonim və ya etibarlı session ilə açılır; PRIVATE
+  runtime aktiv application membership olmadan eyni təhlükəsiz `404` qaytarır, invalid token isə `401` qalır.
+- Application soft-delete zamanı mapping-lər suspend edilir. Platform base domain production env contract-ına və
+  startup validation-a daxil edildi.
+
+Yoxlama:
+
+- Hosted runtime real HTTP/PostgreSQL auditi — `23/23` uğurlu; global hostname collision, Host port normalization,
+  comma/poison rejection, PUBLIC/PRIVATE access, invalid token, suspend və canonical domain response daxildir.
+
 # 2026-07-21 — Workspace membership və ownership lifecycle
 
 - PERSONAL workspace `personalOwnerId` unique invariant-i ilə idempotent edildi; eyni user və paralel sorğular ikinci

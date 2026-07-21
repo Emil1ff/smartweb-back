@@ -9,9 +9,12 @@ import {
   ApplicationStatus,
   BuilderPageStatus,
   BuilderPageType,
+  DomainMappingStatus,
+  DomainMappingType,
   Prisma,
   WorkspaceMemberRole,
 } from '@prisma/client';
+import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { WorkspacePolicyService } from '@/modules/workspaces/services/workspace-policy.service';
@@ -80,6 +83,7 @@ export class ApplicationsService {
     private readonly mutation: ApplicationMutationService,
     private readonly catalog: ApplicationCatalogService,
     private readonly materializer: ApplicationTemplateMaterializerService,
+    private readonly config: ConfigService,
   ) {}
 
   async list(lang: string, actor: AuthenticatedUser, workspaceId: string) {
@@ -105,6 +109,29 @@ export class ApplicationsService {
       application,
       membershipRole: role,
     });
+  }
+
+  async domains(lang: string, actor: AuthenticatedUser, applicationId: string) {
+    await this.policy.require(actor, applicationId, [
+      WorkspaceMemberRole.OWNER,
+      WorkspaceMemberRole.ADMIN,
+    ]);
+    const domains = await this.prisma.domainMapping.findMany({
+      where: { applicationId, deletedAt: null },
+      select: {
+        id: true,
+        hostname: true,
+        type: true,
+        status: true,
+        isPrimary: true,
+        redirectToPrimary: true,
+        verifiedAt: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+      orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
+    });
+    return this.response(lang, 'applications.domains.retrieved', { domains });
   }
 
   async create(
@@ -150,6 +177,15 @@ export class ApplicationsService {
               },
             },
             systemSettings: { create: { updatedBy: actor.id } },
+            domains: {
+              create: {
+                hostname: `${slug}.${this.config.get<string>('domain.platformBaseDomain', 'localhost')}`,
+                type: DomainMappingType.PLATFORM,
+                status: DomainMappingStatus.ACTIVE,
+                isPrimary: true,
+                verifiedAt: new Date(),
+              },
+            },
           },
         });
         if (dto.accessMode === ApplicationAccessMode.RBAC)
@@ -362,6 +398,10 @@ export class ApplicationsService {
       await tx.application.update({
         where: { id: applicationId },
         data: { deletedAt: new Date(), status: ApplicationStatus.ARCHIVED },
+      });
+      await tx.domainMapping.updateMany({
+        where: { applicationId, deletedAt: null },
+        data: { status: DomainMappingStatus.SUSPENDED },
       });
       await this.mutation.audit(tx, {
         actorId: actor.id,

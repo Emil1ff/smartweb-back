@@ -20,7 +20,7 @@ export class ApplicationRuntimeService {
 
   async bootstrap(
     lang: string,
-    actor: AuthenticatedUser,
+    actor: AuthenticatedUser | undefined,
     applicationId: string,
   ) {
     const { scope, snapshot, publishedVersion } = await this.resolve(
@@ -78,7 +78,7 @@ export class ApplicationRuntimeService {
 
   async page(
     lang: string,
-    actor: AuthenticatedUser,
+    actor: AuthenticatedUser | undefined,
     applicationId: string,
     panelSlug: string,
     pageSlug: string,

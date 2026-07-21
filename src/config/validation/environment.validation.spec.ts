@@ -7,9 +7,7 @@ describe('validateEnvironment', () => {
     expect(env.DEFAULT_LANGUAGE).toBe('az');
     expect(env.JWT_ACCESS_EXPIRES_IN).toBe('15m');
     expect(env.FILE_MAX_SIZE_BYTES).toBe(String(10 * 1024 * 1024));
-    expect(env.FILE_APPLICATION_QUOTA_BYTES).toBe(
-      String(1024 * 1024 * 1024),
-    );
+    expect(env.FILE_APPLICATION_QUOTA_BYTES).toBe(String(1024 * 1024 * 1024));
   });
 
   it('rejects an application file quota below the upload limit', () => {
@@ -26,6 +24,20 @@ describe('validateEnvironment', () => {
     expect(() =>
       validateEnvironment({ NODE_ENV: 'test', DEFAULT_LANGUAGE: 'de' }),
     ).toThrow('DEFAULT_LANGUAGE');
+  });
+
+  it('normalizes and validates the platform base domain', () => {
+    const env = validateEnvironment({
+      NODE_ENV: 'test',
+      PLATFORM_BASE_DOMAIN: 'Apps.Example.COM.',
+    });
+    expect(env.PLATFORM_BASE_DOMAIN).toBe('apps.example.com');
+    expect(() =>
+      validateEnvironment({
+        NODE_ENV: 'test',
+        PLATFORM_BASE_DOMAIN: 'https://apps.example.com/path',
+      }),
+    ).toThrow('PLATFORM_BASE_DOMAIN');
   });
 
   it('requires production secrets', () => {

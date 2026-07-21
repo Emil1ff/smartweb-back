@@ -34,6 +34,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { storageConfig } from '@/config/storage.config';
 import { FilesModule } from '@/modules/files/files.module';
+import { domainConfig } from '@/config/domain.config';
 
 @Module({
   imports: [
@@ -41,7 +42,14 @@ import { FilesModule } from '@/modules/files/files.module';
       isGlobal: true,
       cache: true,
       validate: validateEnvironment,
-      load: [appConfig, authConfig, databaseConfig, jwtConfig, storageConfig],
+      load: [
+        appConfig,
+        authConfig,
+        databaseConfig,
+        jwtConfig,
+        storageConfig,
+        domainConfig,
+      ],
     }),
     RequestContextModule,
     BullModule.forRoot({
