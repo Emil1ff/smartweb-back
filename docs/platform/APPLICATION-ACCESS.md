@@ -105,8 +105,11 @@ RBAC → SIMPLE keçidi permission itirə biləcəyi üçün impact preview, exp
 
 - Eyni user/application üçün bir membership.
 - Membership bir neçə application role ala bilər.
-- Invite token hash/purpose/expiry daşıyır.
+- Invite token 256-bit random secret-dir; yalnız SHA-256 hash/purpose/expiry bazada saxlanır, raw token create response-da bir dəfə qaytarılır.
+- Invite yalnız giriş etmiş və e-poçtu dəvətdəki ünvanla eyni olan user tərəfindən qəbul edilir; replay, revoke, expiry və superseded token bloklanır. Membership reaktivasiya ediləndə köhnə role assignment-ları silinir.
+- Application creator atomik OWNER membership alır; son aktiv owner paralel əməliyyatlarda belə suspend və ya silinə bilməz.
 - Membership disable olunanda bütün application session/access dərhal bloklanır.
 - Application user builder membership qazanmır.
 - Application-scoped user export/delete privacy və retention siyasətinə tabedir.
 
+Hazırkı implementasiya member list, suspend/reactivate, soft remove, invitation create/list/revoke/accept və RBAC default role assignment axınlarını əhatə edir. Public self-registration, app role CRUD/assignment UI/API, runtime panel/action enforcement və invitation mail adapteri ayrıca mərhələlərdir.

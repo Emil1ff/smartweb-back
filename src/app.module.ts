@@ -19,6 +19,7 @@ import { BuilderModule } from '@/modules/builder/builder.module';
 import { DataSchemaModule } from '@/modules/data-schema/data-schema.module';
 import { PublishingModule } from '@/modules/publishing/publishing.module';
 import { RecordsModule } from '@/modules/records/records.module';
+import { ApplicationAccessModule } from '@/modules/application-access/application-access.module';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtAuthGuard } from '@/modules/auth/guards/jwt-auth.guard';
 import { PermissionGuard } from '@/common/guards/permission.guard';
@@ -61,6 +62,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
     DataSchemaModule,
     PublishingModule,
     RecordsModule,
+    ApplicationAccessModule,
   ],
   controllers: [AppController],
   providers: [

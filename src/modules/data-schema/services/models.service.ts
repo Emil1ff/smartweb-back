@@ -1,5 +1,5 @@
 import { ConflictException, Injectable } from '@nestjs/common';
-import { DataFieldType, Prisma } from '@prisma/client';
+import { ApplicationAccessMode, DataFieldType, Prisma } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
@@ -150,6 +150,19 @@ export class ModelsService {
             })),
           ],
         });
+        if (application.accessMode === ApplicationAccessMode.RBAC)
+          await tx.applicationPermission.createMany({
+            data: ['View', 'Create', 'Update', 'Delete', 'Export'].map(
+              (action) => ({
+                applicationId,
+                code: `${created.key}.${action}`,
+                name: `${created.pluralName} ${action}`,
+                description: `${action} access for the ${created.pluralName} model.`,
+                isSystem: true,
+              }),
+            ),
+            skipDuplicates: true,
+          });
         await this.support.changed(tx, {
           actorId: actor.id,
           applicationId,
@@ -264,6 +277,11 @@ export class ModelsService {
         where: { id: modelId },
         data: { deletedAt: new Date() },
       });
+      if (application.accessMode === ApplicationAccessMode.RBAC)
+        await tx.applicationPermission.updateMany({
+          where: { applicationId, code: { startsWith: `${model.key}.` } },
+          data: { isActive: false, version: { increment: 1 } },
+        });
       await this.support.changed(tx, {
         actorId: actor.id,
         applicationId,

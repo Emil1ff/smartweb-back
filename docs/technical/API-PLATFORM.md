@@ -65,11 +65,13 @@ Uğursuz addımda application yarımçıq qalmır. Ağır template materializati
 
 | Endpoint | Mode | Cədvəllər və davranış |
 |---|---|---|
-| `GET /applications/{id}/members` | Owner/admin access | memberships/users/roles cursor |
-| `POST /applications/{id}/invitations` | member limit | invitation + optional app role IDs + mail outbox |
-| `POST /application-invitations/accept` | invited user | membership + roles + consume invite atomik |
-| `PATCH /applications/{id}/members/{mid}` | SIMPLE owner / RBAC permission | status/profile-safe fields |
-| `DELETE /applications/{id}/members/{mid}` | hierarchy | last owner/self rules; app sessions revoke |
+| `GET /applications/{id}/members` | root və ya aktiv app Owner | aktiv/soft-deleted membership, safe user profile və app roles |
+| `GET /applications/{id}/invitations` | root və ya aktiv app Owner | invitation metadata; raw token və hash qaytarılmır |
+| `POST /applications/{id}/invitations` | root və ya aktiv app Owner | əvvəlki pending invite supersede; SHA-256 hash persistence; raw token yalnız bir dəfə response-da |
+| `DELETE /applications/{id}/invitations/{iid}` | root və ya aktiv app Owner | pending invitation revoke; audit/outbox |
+| `POST /application-invitations/accept` | invited authenticated email | row lock; membership upsert/reactivate; RBAC default role; invite consume atomik |
+| `PATCH /applications/{id}/members/{mid}` | root və ya aktiv app Owner | ACTIVE/SUSPENDED və optimistic version; paralel last-owner lock |
+| `DELETE /applications/{id}/members/{mid}` | root və ya aktiv app Owner | soft delete/suspend; paralel last-owner lock |
 | `GET /applications/{id}/roles` | RBAC enabled | application_roles/counts |
 | `POST/PATCH/DELETE /applications/{id}/roles...` | app Owner/access admin | app-scoped invariants; owner role immutable |
 | `PUT /applications/{id}/roles/{rid}/permissions` | app Owner/access admin | app-only permission IDs; atomic diff/cache |
@@ -109,4 +111,3 @@ Gateway runtime `Host → domain_mappings(ACTIVE) → applications(ACTIVE) → p
 - Notifications: notifications scoped user/application.
 - Audit: audit_logs scoped application; SIMPLE owner/all, user/own; RBAC permission.
 - Settings: personal user settings və application settings ayrı endpoint/policy.
-
