@@ -170,7 +170,10 @@ export class ApplicationRuntimeService {
     });
   }
 
-  private async resolve(actor: AuthenticatedUser, applicationId: string) {
+  private async resolve(
+    actor: AuthenticatedUser | undefined,
+    applicationId: string,
+  ) {
     const scope = await this.runtimePolicy.resolve(actor, applicationId);
     if (
       scope.application.status !== ApplicationStatus.ACTIVE ||

@@ -19,22 +19,37 @@ export class FileAssetReferenceService {
       if (
         field.type === DataFieldType.IMAGE ||
         field.type === DataFieldType.FILE
-      )
+      ) {
+        if (typeof value !== 'string')
+          this.invalid(
+            'FILE_ASSET_ID_INVALID',
+            'Single file fields must contain one asset UUID.',
+          );
         return [
           {
-            assetId: String(value),
+            assetId: value,
             fieldId: field.id,
             position: 0,
             type: field.type,
           },
         ];
-      if (field.type === DataFieldType.MULTIPLE_FILES)
-        return (value as string[]).map((assetId, position) => ({
+      }
+      if (field.type === DataFieldType.MULTIPLE_FILES) {
+        if (
+          !Array.isArray(value) ||
+          value.some((assetId) => typeof assetId !== 'string')
+        )
+          this.invalid(
+            'FILE_ASSET_ID_INVALID',
+            'Multiple file fields must contain an array of asset UUIDs.',
+          );
+        return value.map((assetId, position) => ({
           assetId,
           fieldId: field.id,
           position,
           type: field.type,
         }));
+      }
       return [];
     });
     if (!references.length) return [];
@@ -76,7 +91,11 @@ export class FileAssetReferenceService {
           'IMAGE fields accept image assets only.',
         );
     }
-    return references.map(({ type: _type, ...reference }) => reference);
+    return references.map(({ assetId, fieldId, position }) => ({
+      assetId,
+      fieldId,
+      position,
+    }));
   }
 
   async sync(

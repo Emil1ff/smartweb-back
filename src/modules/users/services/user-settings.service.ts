@@ -87,9 +87,12 @@ export class UserSettingsService {
         code: 'LANGUAGE_NOT_FOUND',
         message: 'Language was not found.',
       });
-    const { language: _language, ...rest } = dto;
     const data = {
-      ...rest,
+      theme: dto.theme,
+      timezone: dto.timezone,
+      dateFormat: dto.dateFormat,
+      timeFormat: dto.timeFormat,
+      currency: dto.currency,
       ...(languageRecord ? { languageId: languageRecord.id } : {}),
     };
     const settings = await this.prisma.$transaction(async (tx) => {

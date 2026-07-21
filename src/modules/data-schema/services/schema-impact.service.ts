@@ -393,7 +393,8 @@ export class SchemaImpactService {
     return Boolean(
       serialized &&
       ((state.modelId && serialized.includes(state.modelId)) ||
-        (state.modelKey && serialized.includes(`\"${state.modelKey}\"`))),
+        (state.modelKey &&
+          serialized.includes(JSON.stringify(state.modelKey)))),
     );
   }
 

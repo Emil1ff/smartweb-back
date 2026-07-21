@@ -14,6 +14,7 @@ Bu qovluq kod yazılmadan əvvəl sistemin icra kontraktıdır. Məhsul qərarla
 | [API-BUILDER-RUNTIME.md](API-BUILDER-RUNTIME.md) | data schema, record, relation, page builder, publish və runtime API |
 | [STATE-TRANSACTIONS-EVENTS.md](STATE-TRANSACTIONS-EVENTS.md) | state machine, kritik transaction, lock, audit, outbox və cache invalidation |
 | [TRACEABILITY.md](TRACEABILITY.md) | endpoint/table/event/test coverage matrisi və implementasiya qapıları |
+| [PRODUCTION-FOUNDATION.md](PRODUCTION-FOUNDATION.md) | health/readiness, durable outbox, retry/dead-letter və data retention kontraktı |
 
 ## Oxuma ardıcıllığı
 

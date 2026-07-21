@@ -116,8 +116,8 @@ export class LiveGateway implements OnGatewayConnection, OnGatewayDisconnect {
     };
   }
 
-  publish(event: OutboxEvent): void {
-    if (!this.server) return;
+  publish(event: OutboxEvent): boolean {
+    if (!this.server) return false;
     const message: LiveDomainEvent = {
       id: event.id,
       type: event.eventType,
@@ -163,6 +163,7 @@ export class LiveGateway implements OnGatewayConnection, OnGatewayDisconnect {
     ) {
       this.server.in(`user:${event.aggregateId}`).disconnectSockets(true);
     }
+    return true;
   }
 
   private async authenticate(

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import { ConflictException, ForbiddenException } from '@nestjs/common';
 import type { AuthenticatedUser } from '@/common/guards/jwt-auth.guard';
 import { UserPolicyService } from '@/modules/users/services/user-policy.service';

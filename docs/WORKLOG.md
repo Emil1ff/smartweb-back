@@ -1178,3 +1178,21 @@ Yoxlama:
 - Application access regression audit — `51/51` uğurlu.
 - Backend build — uğurlu.
 - Dəyişən application-access/publishing scope-u üzrə ESLint — uğurlu.
+
+## 2026-07-22 — Production foundation
+
+- `GET /api/health/live` və `GET /api/health/ready` endpoint-ləri əlavə edildi; readiness PostgreSQL və Redis-i timeout ilə yoxlayır və dependency problemi zamanı `503` qaytarır.
+- Production compose app container-i readiness probe ilə izləyir, Nginx yalnız healthy backend-dən sonra başlayır.
+- Live outbox publisher RAM cursor-dan durable database claim modelinə keçirildi: `FOR UPDATE SKIP LOCKED`, instance lock, stale lock recovery, `availableAt`, exponential retry və dead-letter state əlavə edildi.
+- Gateway hazır olmayanda event artıq ack edilmir. Çatdırılma `at-least-once`, consumer deduplication açarı isə stabil outbox `id`-dir.
+- Ayrı auth cleanup mərkəzləşdirilmiş `DataRetentionService` ilə əvəz edildi. Auth token/session, blacklist, preview, invitation, outbox, login history, audit log və deleted file metadata retention qaydaları əlavə edildi.
+- Cleanup multi-instance yarışına PostgreSQL advisory transaction lock ilə bağlandı; aktiv məlumatı silməyən retention predicate-ləri environment ilə idarə olunur.
+- `20260722013000_production_foundation` migration-u və production foundation texniki sənədi əlavə edildi.
+- Audit retention hissəsi əsas database-də işləyə bilməz; ayrıca, adında `audit` olan database məcburidir.
+
+Yoxlama:
+
+- Prisma migration deploy və schema validation — uğurlu.
+- Backend build və bütün `src/test` scope-u üzrə ESLint (0 xəta) — uğurlu.
+- Unit test suite — `16/16`, `41/41` uğurlu.
+- Real PostgreSQL + Redis production foundation audit — `36/36` uğurlu.
