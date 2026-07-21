@@ -68,6 +68,21 @@ describe('validateEnvironment', () => {
     expect(env.SMTP_REQUIRE_TLS).toBe('true');
   });
 
+  it('allows SMTP to be explicitly disabled when host settings are present', () => {
+    const env = validateEnvironment({
+      NODE_ENV: 'test',
+      SMTP_ENABLED: 'false',
+      SMTP_HOST: 'smtp.example.com',
+    });
+    expect(env.SMTP_ENABLED).toBe('false');
+  });
+
+  it('rejects invalid SMTP boolean settings', () => {
+    expect(() =>
+      validateEnvironment({ NODE_ENV: 'test', SMTP_ENABLED: 'yes' }),
+    ).toThrow('SMTP_ENABLED must be true or false.');
+  });
+
   it('rejects implicit TLS on the STARTTLS port', () => {
     expect(() =>
       validateEnvironment({

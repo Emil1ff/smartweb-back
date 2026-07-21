@@ -1,0 +1,101 @@
+const baseUrl = (
+  process.env.OPENAPI_AUDIT_BASE_URL ?? 'http://127.0.0.1:3000'
+).replace(/\/$/, '');
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+function operation(document, method, path) {
+  const value = document.paths?.[path]?.[method.toLowerCase()];
+  assert(value, `${method.toUpperCase()} ${path} is missing from OpenAPI.`);
+  return value;
+}
+
+function resolvedSecurity(document, value) {
+  return value.security ?? document.security ?? [];
+}
+
+function isBearerRequirement(value) {
+  return (
+    Array.isArray(value) &&
+    value.some((requirement) => Array.isArray(requirement?.bearer))
+  );
+}
+
+async function main() {
+  const response = await fetch(`${baseUrl}/docs-json`);
+  assert(response.ok, `OpenAPI endpoint returned HTTP ${response.status}.`);
+  const document = await response.json();
+  const methods = new Set([
+    'get',
+    'post',
+    'put',
+    'patch',
+    'delete',
+    'options',
+    'head',
+  ]);
+  const operations = Object.values(document.paths ?? {}).flatMap((path) =>
+    Object.entries(path ?? {})
+      .filter(([method]) => methods.has(method))
+      .map(([, value]) => value),
+  );
+  const schemas = Object.keys(document.components?.schemas ?? {});
+
+  assert(document.openapi === '3.0.0', 'Unexpected OpenAPI version.');
+  assert(operations.length === 194, 'OpenAPI operation count drifted.');
+  assert(schemas.length === 91, 'OpenAPI schema count drifted.');
+  assert(
+    operations.every((value) => value.operationId && value.tags?.length),
+    'Every operation must have operationId and at least one tag.',
+  );
+  assert(
+    operations.every((value) => value['x-auth-mode'] === undefined),
+    'Internal auth-mode extension leaked into the public contract.',
+  );
+  assert(
+    document.components?.securitySchemes?.bearer,
+    'Bearer security scheme is missing.',
+  );
+
+  const register = operation(document, 'post', '/api/{lang}/auth/register');
+  assert(register.security?.length === 0, 'Register must be public.');
+  const currentUser = operation(document, 'get', '/api/{lang}/auth/me');
+  assert(
+    isBearerRequirement(resolvedSecurity(document, currentUser)),
+    'Current-user endpoint must require bearer auth.',
+  );
+  const signedFile = operation(
+    document,
+    'get',
+    '/api/{lang}/applications/{applicationId}/assets/content',
+  );
+  assert(
+    signedFile.security?.length === 0,
+    'Signed file content must be public.',
+  );
+  const hostedRuntime = operation(
+    document,
+    'get',
+    '/api/{lang}/runtime/bootstrap',
+  );
+  const hostedSecurity = resolvedSecurity(document, hostedRuntime);
+  assert(
+    hostedSecurity.some(
+      (requirement) => Object.keys(requirement ?? {}).length === 0,
+    ) && isBearerRequirement(hostedSecurity),
+    'Hosted runtime must document optional bearer authentication.',
+  );
+
+  console.log(
+    `OpenAPI contract audit passed: ${operations.length} operations, ${schemas.length} schemas.`,
+  );
+}
+
+try {
+  await main();
+} catch (error) {
+  console.error(`OpenAPI contract audit failed: ${error.stack ?? error}`);
+  process.exitCode = 1;
+}

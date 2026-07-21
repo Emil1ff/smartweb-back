@@ -41,6 +41,8 @@
     "audit:workspace-lifecycle": "node scripts/workspace-lifecycle-api-audit.mjs",
     "audit:hosted-runtime": "node scripts/hosted-runtime-api-audit.mjs",
     "audit:production-foundation": "node scripts/production-foundation-audit.mjs",
+    "audit:mvp": "node scripts/backend-mvp-audit.mjs",
+    "audit:openapi": "node scripts/openapi-contract-audit.mjs",
     "check:integrations": "node scripts/check-integrations.mjs",
     "dev:create-root": "node scripts/create-local-root.mjs"
   },

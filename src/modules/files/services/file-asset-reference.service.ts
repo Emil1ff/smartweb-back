@@ -3,6 +3,8 @@ import { DataFieldType, FileAssetStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 
 type Field = Prisma.DataFieldGetPayload<Record<string, never>>;
+type FileReference = { assetId: string; fieldId: string; position: number };
+type ValidatedFileReference = FileReference & { type: DataFieldType };
 
 @Injectable()
 export class FileAssetReferenceService {
@@ -12,22 +14,20 @@ export class FileAssetReferenceService {
     applicationId: string,
     data: Record<string, Prisma.JsonValue>,
     fields: Field[],
-  ) {
-    const references = fields.flatMap((field) => {
+  ): Promise<FileReference[]> {
+    const references = fields.flatMap<ValidatedFileReference>((field) => {
       const value = data[field.key];
       if (value === null || value === undefined) return [];
       if (
         field.type === DataFieldType.IMAGE ||
         field.type === DataFieldType.FILE
       ) {
-        if (typeof value !== 'string')
-          this.invalid(
-            'FILE_ASSET_ID_INVALID',
-            'Single file fields must contain one asset UUID.',
-          );
         return [
           {
-            assetId: value,
+            assetId: this.assetId(
+              value,
+              'Single file fields must contain one asset UUID.',
+            ),
             fieldId: field.id,
             position: 0,
             type: field.type,
@@ -35,16 +35,16 @@ export class FileAssetReferenceService {
         ];
       }
       if (field.type === DataFieldType.MULTIPLE_FILES) {
-        if (
-          !Array.isArray(value) ||
-          value.some((assetId) => typeof assetId !== 'string')
-        )
+        if (!Array.isArray(value))
           this.invalid(
             'FILE_ASSET_ID_INVALID',
             'Multiple file fields must contain an array of asset UUIDs.',
           );
         return value.map((assetId, position) => ({
-          assetId,
+          assetId: this.assetId(
+            assetId,
+            'Multiple file fields must contain an array of asset UUIDs.',
+          ),
           fieldId: field.id,
           position,
           type: field.type,
@@ -138,5 +138,11 @@ export class FileAssetReferenceService {
 
   private invalid(code: string, message: string): never {
     throw new BadRequestException({ code, message });
+  }
+
+  private assetId(value: Prisma.JsonValue, message: string): string {
+    if (typeof value !== 'string')
+      this.invalid('FILE_ASSET_ID_INVALID', message);
+    return value;
   }
 }
