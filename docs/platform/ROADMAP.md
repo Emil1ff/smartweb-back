@@ -71,11 +71,11 @@ Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, loca
 
 ## P7 — System pages
 
-- [ ] Profile və application profile
-- [ ] Notifications və preferences
-- [ ] append-only Audit səhifəsi
-- [ ] Personal/Application Settings ayrılığı
-- [ ] panel bindings və localization
+- [x] Profile və application profile
+- [x] Notifications və preferences
+- [x] append-only Audit səhifəsi
+- [x] Personal/Application Settings ayrılığı
+- [x] panel bindings və localization
 
 ## P8 — Commercial və production
 

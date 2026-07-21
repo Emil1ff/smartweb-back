@@ -32,6 +32,7 @@ export class ApplicationMutationService {
     input: {
       actorId: string;
       workspaceId: string;
+      applicationId?: string;
       action: string;
       resource: string;
       resourceId: string;
@@ -43,6 +44,8 @@ export class ApplicationMutationService {
       data: {
         userId: input.actorId,
         workspaceId: input.workspaceId,
+        applicationId:
+          input.applicationId ?? this.context.get()?.applicationId ?? null,
         action: input.action,
         resource: input.resource,
         resourceId: input.resourceId,

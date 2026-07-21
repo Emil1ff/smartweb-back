@@ -27,6 +27,7 @@ import {
 } from '@/modules/application-access/services/application-access-mode-impact.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { ApplicationMutationService } from '@/modules/applications/services/application-mutation.service';
+import { APPLICATION_SYSTEM_PERMISSIONS } from '@/modules/application-system/constants/application-system.constants';
 
 @Injectable()
 export class ApplicationAccessModeService {
@@ -185,15 +186,22 @@ export class ApplicationAccessModeService {
       where: { applicationId: state.id, deletedAt: null },
       select: { key: true, pluralName: true },
     });
-    const permissionData = models.flatMap(({ key, pluralName }) =>
-      ['View', 'Create', 'Update', 'Delete', 'Export'].map((action) => ({
+    const permissionData = [
+      {
         applicationId: state.id,
-        code: `${key}.${action}`,
-        name: `${pluralName} ${action}`,
-        description: `${action} access for the ${pluralName} model.`,
+        ...APPLICATION_SYSTEM_PERMISSIONS.AUDIT_VIEW,
         isSystem: true,
-      })),
-    );
+      },
+      ...models.flatMap(({ key, pluralName }) =>
+        ['View', 'Create', 'Update', 'Delete', 'Export'].map((action) => ({
+          applicationId: state.id,
+          code: `${key}.${action}`,
+          name: `${pluralName} ${action}`,
+          description: `${action} access for the ${pluralName} model.`,
+          isSystem: true,
+        })),
+      ),
+    ];
     const permissionReactivation = await tx.applicationPermission.updateMany({
       where: {
         applicationId: state.id,

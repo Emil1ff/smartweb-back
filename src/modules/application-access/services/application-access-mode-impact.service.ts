@@ -8,6 +8,7 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import { ApplicationUiPolicyService } from '@/modules/application-access/policies/application-ui-policy.service';
+import { APPLICATION_SYSTEM_PERMISSIONS } from '@/modules/application-system/constants/application-system.constants';
 
 export type ApplicationAccessModeState = {
   id: string;
@@ -97,11 +98,14 @@ export class ApplicationAccessModeImpactService {
     const existingPermissions = new Map(
       permissions.map(({ code, isActive }) => [code, isActive]),
     );
-    const expectedPermissions = models.flatMap(({ key }) =>
-      ['View', 'Create', 'Update', 'Delete', 'Export'].map(
-        (action) => `${key}.${action}`,
+    const expectedPermissions = [
+      APPLICATION_SYSTEM_PERMISSIONS.AUDIT_VIEW.code,
+      ...models.flatMap(({ key }) =>
+        ['View', 'Create', 'Update', 'Delete', 'Export'].map(
+          (action) => `${key}.${action}`,
+        ),
       ),
-    );
+    ];
     const roleByName = new Map(
       roles.map((role) => [role.normalizedName, role]),
     );

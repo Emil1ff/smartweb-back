@@ -188,7 +188,7 @@ async function main() {
   const initialImpact = enablePreview.payload.data.impact;
   assert(initialImpact.currentMode === 'SIMPLE', 'Initial mode must be SIMPLE');
   assert(
-    initialImpact.permissionsToCreate === 5,
+    initialImpact.permissionsToCreate === 6,
     'Five model permissions must be generated',
   );
   assert(
@@ -227,7 +227,7 @@ async function main() {
     'RBAC migration did not complete',
   );
   assert(
-    enabled.payload.data.bootstrap.permissionsCreated === 5,
+    enabled.payload.data.bootstrap.permissionsCreated === 6,
     'Permission bootstrap count is wrong',
   );
   assert(
@@ -258,7 +258,10 @@ async function main() {
     },
   );
   assert(
-    permissions.payload.data.permissions.length === 5,
+    permissions.payload.data.permissions.length === 6 &&
+      permissions.payload.data.permissions.some(
+        ({ code }) => code === 'system.audit.View',
+      ),
     'RBAC permission catalog is incomplete',
   );
 

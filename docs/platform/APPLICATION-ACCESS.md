@@ -122,7 +122,8 @@ təmizlənib yeni clean version publish edildikdən sonra keçid açılır.
 - Application-scoped user export/delete privacy və retention siyasətinə tabedir.
 
 Hazırkı implementasiya member list, suspend/reactivate, soft remove, invitation create/list/revoke/accept,
-public self-registration və verified-user self-join,
+public self-registration və verified-user self-join, application member profile/preferences, owner-only
+application settings, application-scoped notification və append-only audit,
 permission catalog, app role CRUD, role-permission replacement, membership multi-role assignment, model
 record CRUD, published panel/page/component/action runtime enforcement və SIMPLE ↔ RBAC təhlükəsiz
 migration axınlarını əhatə edir. Public anonymous read runtime, export runtime və

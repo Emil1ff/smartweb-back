@@ -432,7 +432,10 @@ async function main() {
     { token: owner.token },
   );
   assert(
-    permissionCatalog.payload.data.permissions.length === 5,
+    permissionCatalog.payload.data.permissions.length === 6 &&
+      permissionCatalog.payload.data.permissions.some(
+        ({ code }) => code === 'system.audit.View',
+      ),
     'Application permission catalog did not expose generated permissions',
   );
   const roleList = await request('GET', `/az/applications/${rbacId}/roles`, {
