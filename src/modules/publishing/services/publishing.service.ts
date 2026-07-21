@@ -10,6 +10,11 @@ import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { ApplicationPolicyService } from '@/modules/applications/policies/application-policy.service';
 import { ApplicationMutationService } from '@/modules/applications/services/application-mutation.service';
+import {
+  ComponentGridService,
+  type NormalizedGrid,
+} from '@/modules/builder/services/component-grid.service';
+import { ComponentRegistryService } from '@/modules/builder/services/component-registry.service';
 import { PublishApplicationDto } from '@/modules/publishing/dto/publish.dto';
 import {
   buildLocalizedResponse,
@@ -28,6 +33,8 @@ export class PublishingService {
     private readonly prisma: PrismaService,
     private readonly policy: ApplicationPolicyService,
     private readonly mutation: ApplicationMutationService,
+    private readonly componentRegistry: ComponentRegistryService,
+    private readonly componentGrid: ComponentGridService,
   ) {}
 
   async draft(lang: string, actor: AuthenticatedUser, applicationId: string) {
@@ -188,6 +195,12 @@ export class PublishingService {
         pages: {
           where: { deletedAt: null },
           orderBy: [{ panelId: 'asc' }, { order: 'asc' }, { id: 'asc' }],
+          include: {
+            components: {
+              where: { deletedAt: null },
+              orderBy: [{ order: 'asc' }, { id: 'asc' }],
+            },
+          },
         },
         models: {
           where: { deletedAt: null },
@@ -234,12 +247,14 @@ export class PublishingService {
         });
       for (const page of pages) {
         const layout = this.record(page.layout);
-        if (!Array.isArray(layout.components))
+        const grid = this.record(layout.grid);
+        if (layout.version !== 1 || grid.columns !== 12)
           issues.push({
             code: 'PAGE_LAYOUT_INVALID',
-            path: `pages.${page.id}.layout.components`,
-            message: 'Page layout components must be an array.',
+            path: `pages.${page.id}.layout`,
+            message: 'Page layout must use version 1 and a 12-column grid.',
           });
+        this.validateComponents(snapshot, page, issues);
       }
     }
     const modelIds = new Set(snapshot.models.map(({ id }) => id));
@@ -255,6 +270,105 @@ export class PublishingService {
         });
     }
     return issues;
+  }
+
+  private validateComponents(
+    snapshot: Awaited<ReturnType<PublishingService['snapshot']>>,
+    page: Awaited<ReturnType<PublishingService['snapshot']>>['pages'][number],
+    issues: ValidationIssue[],
+  ) {
+    const activePageIds = new Set(snapshot.pages.map(({ id }) => id));
+    const models = new Map(snapshot.models.map((model) => [model.id, model]));
+    const grids: { id: string; grid: NormalizedGrid }[] = [];
+    for (const component of page.components) {
+      try {
+        this.componentRegistry.resolve(
+          component.type,
+          component.componentVersion,
+        );
+      } catch {
+        issues.push({
+          code: 'COMPONENT_VERSION_UNSUPPORTED',
+          path: `pages.${page.id}.components.${component.id}.componentVersion`,
+          message: 'Component type/version is not supported by the registry.',
+        });
+      }
+      const grid = this.record(component.grid);
+      if (!grid.desktop || !grid.tablet || !grid.mobile) {
+        issues.push({
+          code: 'COMPONENT_GRID_INVALID',
+          path: `pages.${page.id}.components.${component.id}.grid`,
+          message: 'Desktop, tablet and mobile placements are required.',
+        });
+      } else {
+        grids.push({
+          id: component.id,
+          grid: component.grid as unknown as NormalizedGrid,
+        });
+      }
+      const binding = this.record(component.binding);
+      const modelId =
+        typeof binding.modelId === 'string' ? binding.modelId : undefined;
+      const model = modelId ? models.get(modelId) : undefined;
+      if (!model) {
+        issues.push({
+          code: 'COMPONENT_MODEL_MISSING',
+          path: `pages.${page.id}.components.${component.id}.binding.modelId`,
+          message: 'Component references a missing or deleted model.',
+        });
+      } else {
+        const fieldKeys = new Set(model.fields.map(({ key }) => key));
+        const references = [
+          ...(Array.isArray(binding.columns) ? binding.columns : []),
+          ...(Array.isArray(binding.fields) ? binding.fields : []),
+          ...(typeof binding.field === 'string' ? [binding.field] : []),
+        ];
+        const missing = references.find(
+          (key) => typeof key !== 'string' || !fieldKeys.has(key),
+        );
+        if (missing !== undefined)
+          issues.push({
+            code: 'COMPONENT_FIELD_MISSING',
+            path: `pages.${page.id}.components.${component.id}.binding`,
+            message: `Component references missing field ${
+              typeof missing === 'string' ? missing : 'unknown'
+            }.`,
+          });
+      }
+      for (const targetPageId of this.actionTargets(component.config)) {
+        if (!activePageIds.has(targetPageId))
+          issues.push({
+            code: 'COMPONENT_ACTION_TARGET_MISSING',
+            path: `pages.${page.id}.components.${component.id}.config`,
+            message: 'Component action references a missing page.',
+          });
+      }
+    }
+    try {
+      this.componentGrid.validate(grids);
+    } catch {
+      issues.push({
+        code: 'COMPONENT_GRID_OVERLAP',
+        path: `pages.${page.id}.components`,
+        message: 'Components overlap at one or more responsive breakpoints.',
+      });
+    }
+  }
+
+  private actionTargets(value: Prisma.JsonValue) {
+    const config = this.record(value);
+    const candidates = [
+      ...(Array.isArray(config.rowActions) ? config.rowActions : []),
+      ...(Array.isArray(config.actions) ? config.actions : []),
+      config.successAction,
+      config.action,
+    ];
+    return candidates.flatMap((candidate) => {
+      const action = this.record(candidate ?? null);
+      return typeof action.targetPageId === 'string'
+        ? [action.targetPageId]
+        : [];
+    });
   }
 
   private record(value: Prisma.JsonValue): Record<string, Prisma.JsonValue> {

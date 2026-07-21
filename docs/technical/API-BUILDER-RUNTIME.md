@@ -56,10 +56,13 @@ Default `RESTRICT`. `CASCADE` explicit confirmation + impact token tələb edir;
 | `PATCH /applications/{id}/pages/{pid}` | Editor | expected page/draft version; config schema validation |
 | `DELETE /applications/{id}/pages/{pid}` | Editor | system/default/navigation/reference impact; soft delete |
 | `POST /applications/{id}/pages/{pid}/duplicate` | Editor+idempotency | deep copy components, new IDs/key/slug |
-| `POST /pages/{pid}/components` | Editor | registry type/version/config + grid validation |
-| `PATCH /pages/{pid}/components/{cid}` | Editor | optimistic version; typed config/binding/access validation |
-| `DELETE /pages/{pid}/components/{cid}` | Editor | subtree policy explicit; soft delete |
-| `PUT /pages/{pid}/components/layout` | Editor | full-set positions; no duplicate/missing IDs; breakpoint collision validation |
+| `GET /applications/{id}/component-registry` | builder read | implemented type/version/data-source/action/minimum-grid contract |
+| `GET /applications/{id}/pages/{pid}/components` | builder read | active components ordered by page layout order |
+| `POST /applications/{id}/pages/{pid}/components` | Owner/Admin | registry type/version/config + typed binding + responsive grid validation |
+| `GET /applications/{id}/pages/{pid}/components/{cid}` | builder read | tenant/page-scoped component |
+| `PATCH /applications/{id}/pages/{pid}/components/{cid}` | Owner/Admin | optimistic version; typed config/binding/access/grid validation |
+| `DELETE /applications/{id}/pages/{pid}/components/{cid}?version={v}` | Owner/Admin | optimistic soft delete |
+| `PUT /applications/{id}/pages/{pid}/components/layout` | Owner/Admin | full-set positions/versions; row lock; no duplicate/missing IDs; breakpoint collision validation |
 | `POST /applications/{id}/draft/validate` | builder | compile validation only; results no mutation except cached validation |
 
 Hər builder mutation `application_drafts.revision++`, aggregate version və audit yazır. Autosave command-ləri `clientMutationId` ilə idempotentdir. Conflict səssiz overwrite etmir.
@@ -102,6 +105,7 @@ OWNER/ADMIN və member ownership qaydaları ilə təmin edilir.
 |---|---|---|
 | `GET /{lang}/applications/{applicationId}/data/{modelKey}` | workspace + model ownership scope | scoped records; default pagination |
 | `POST /{lang}/applications/{applicationId}/data/{modelKey}/query` | workspace + model ownership scope | typed AND filters, search, sort, page/limit |
+| `POST /{lang}/applications/{applicationId}/data/{modelKey}/aggregate` | workspace + model ownership scope | COUNT və indexed numeric SUM/AVG/MIN/MAX; typed filters |
 | `POST /{lang}/applications/{applicationId}/data/{modelKey}` | workspace member | validate schema/relations; record + index/unique + audit/outbox atomik |
 | `GET /{lang}/applications/{applicationId}/data/{modelKey}/{recordId}` | workspace + model ownership scope | scoped record; unauthorized `404` |
 | `PATCH /{lang}/applications/{applicationId}/data/{modelKey}/{recordId}` | workspace + model ownership scope | expected version; validate field/relation diff; audit/outbox |

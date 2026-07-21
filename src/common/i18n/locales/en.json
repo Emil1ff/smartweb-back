@@ -137,6 +137,12 @@
   "builder.page.created": "Page created successfully.",
   "builder.page.updated": "Page updated successfully.",
   "builder.page.deleted": "Page deleted successfully.",
+  "builder.components.registry.retrieved": "Component registry retrieved successfully.",
+  "builder.components.retrieved": "Components retrieved successfully.",
+  "builder.component.retrieved": "Component retrieved successfully.",
+  "builder.component.created": "Component created successfully.",
+  "builder.component.updated": "Component updated successfully.",
+  "builder.component.deleted": "Component deleted successfully.",
   "data.models.retrieved": "Data models retrieved successfully.",
   "data.model.retrieved": "Data model retrieved successfully.",
   "data.model.created": "Data model and system fields created successfully.",
@@ -158,5 +164,6 @@
   "records.created": "Record created successfully.",
   "records.updated": "Record updated successfully.",
   "records.deleted": "Record deleted successfully.",
-  "records.relations.retrieved": "Related records retrieved successfully."
+  "records.relations.retrieved": "Related records retrieved successfully.",
+  "records.aggregate.retrieved": "Record aggregate retrieved successfully."
 }

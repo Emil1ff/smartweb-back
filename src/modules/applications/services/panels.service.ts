@@ -99,7 +99,7 @@ export class PanelsService {
             slug,
             type,
             status: BuilderPageStatus.DRAFT,
-            layout: { version: 1, grid: { columns: 12 }, components: [] },
+            layout: { version: 1, grid: { columns: 12 } },
             order: index,
             isHome,
             isSystem: type === BuilderPageType.SYSTEM,

@@ -85,6 +85,13 @@ enum BuilderPageStatus {
   HIDDEN
 }
 
+enum BuilderComponentType {
+  TABLE
+  FORM
+  DETAIL
+  STATISTIC
+}
+
 enum DataModelStatus {
   DRAFT
   ACTIVE
@@ -348,6 +355,7 @@ model Application {
   creator            User                @relation("ApplicationCreator", fields: [createdBy], references: [id], onDelete: Restrict)
   panels             ApplicationPanel[]
   pages              BuilderPage[]
+  components         BuilderComponent[]
   models             DataModel[]
   relations          DataRelation[]
   records            ApplicationRecord[]
@@ -409,13 +417,42 @@ model BuilderPage {
   updatedAt     DateTime          @updatedAt
   deletedAt     DateTime?
 
-  application Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  panel       ApplicationPanel @relation(fields: [panelId], references: [id], onDelete: Cascade)
+  application Application        @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  panel       ApplicationPanel   @relation(fields: [panelId], references: [id], onDelete: Cascade)
+  components  BuilderComponent[]
 
   @@unique([applicationId, key])
   @@unique([panelId, slug])
   @@index([applicationId, panelId, order])
   @@index([deletedAt])
+}
+
+model BuilderComponent {
+  id               String               @id @default(uuid()) @db.Uuid
+  applicationId    String               @db.Uuid
+  pageId           String               @db.Uuid
+  key              String
+  type             BuilderComponentType
+  componentVersion Int                  @default(1)
+  grid             Json
+  config           Json
+  binding          Json
+  accessPolicy     Json?
+  order            Int                  @default(0)
+  version          Int                  @default(1)
+  createdBy        String               @db.Uuid
+  updatedBy        String               @db.Uuid
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  deletedAt        DateTime?
+  deletedBy        String?              @db.Uuid
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  page        BuilderPage @relation(fields: [pageId], references: [id], onDelete: Cascade)
+
+  @@unique([pageId, key])
+  @@index([applicationId, pageId, deletedAt, order])
+  @@index([applicationId, type, deletedAt])
 }
 
 model DataModel {

@@ -43,7 +43,20 @@ export class PagesService {
     pageId: string,
   ) {
     await this.policy.require(actor, applicationId);
-    const page = await this.find(applicationId, pageId);
+    const page = await this.prisma.builderPage.findFirst({
+      where: { id: pageId, applicationId, deletedAt: null },
+      include: {
+        components: {
+          where: { deletedAt: null },
+          orderBy: [{ order: 'asc' }, { id: 'asc' }],
+        },
+      },
+    });
+    if (!page)
+      throw new NotFoundException({
+        code: 'PAGE_NOT_FOUND',
+        message: 'Page was not found.',
+      });
     return this.response(lang, 'builder.page.retrieved', { page });
   }
 
@@ -86,11 +99,7 @@ export class PagesService {
             slug,
             icon: dto.icon,
             type: dto.type,
-            layout: (dto.layout ?? {
-              version: 1,
-              grid: { columns: 12 },
-              components: [],
-            }) as Prisma.InputJsonValue,
+            layout: this.layout(dto.layout),
             dataBindings: dto.dataBindings as Prisma.InputJsonValue | undefined,
             order,
             isHome: dto.isHome,
@@ -158,7 +167,7 @@ export class PagesService {
           where: { id: pageId, applicationId, version, deletedAt: null },
           data: {
             ...changes,
-            layout: changes.layout as Prisma.InputJsonValue | undefined,
+            layout: changes.layout ? this.layout(changes.layout) : undefined,
             dataBindings: changes.dataBindings as
               Prisma.InputJsonValue | undefined,
             accessPolicy: changes.accessPolicy as
@@ -221,6 +230,15 @@ export class PagesService {
       await tx.builderPage.update({
         where: { id: pageId },
         data: { deletedAt: new Date() },
+      });
+      await tx.builderComponent.updateMany({
+        where: { pageId, applicationId, deletedAt: null },
+        data: {
+          deletedAt: new Date(),
+          deletedBy: actor.id,
+          updatedBy: actor.id,
+          version: { increment: 1 },
+        },
       });
       await this.mutation.touchDraft(tx, applicationId, actor.id);
       await this.mutation.audit(tx, {
@@ -310,6 +328,35 @@ export class PagesService {
       data,
       domain: 'dashboard-builder',
     });
+  }
+
+  private layout(value?: Record<string, unknown>): Prisma.InputJsonValue {
+    const layout = value ?? { version: 1, grid: { columns: 12 } };
+    if ('components' in layout)
+      throw new BadRequestException({
+        code: 'PAGE_LAYOUT_COMPONENTS_FORBIDDEN',
+        message: 'Components must be managed through component endpoints.',
+      });
+    const allowed = new Set(['version', 'grid']);
+    const unknown = Object.keys(layout).filter((key) => !allowed.has(key));
+    if (unknown.length)
+      throw new BadRequestException({
+        code: 'PAGE_LAYOUT_INVALID',
+        message: `Unsupported page layout keys: ${unknown.join(', ')}.`,
+      });
+    const grid = layout.grid;
+    if (!grid || typeof grid !== 'object' || Array.isArray(grid))
+      throw new BadRequestException({
+        code: 'PAGE_LAYOUT_INVALID',
+        message: 'Page layout grid is required.',
+      });
+    const columns = (grid as Record<string, unknown>).columns;
+    if (columns !== 12)
+      throw new BadRequestException({
+        code: 'PAGE_LAYOUT_INVALID',
+        message: 'Page layout must use exactly 12 columns.',
+      });
+    return layout as Prisma.InputJsonValue;
   }
 
   private slug(value: string) {

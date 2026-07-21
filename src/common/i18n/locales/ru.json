@@ -137,6 +137,12 @@
   "builder.page.created": "Страница успешно создана.",
   "builder.page.updated": "Страница успешно обновлена.",
   "builder.page.deleted": "Страница успешно удалена.",
+  "builder.components.registry.retrieved": "Реестр компонентов успешно получен.",
+  "builder.components.retrieved": "Компоненты успешно получены.",
+  "builder.component.retrieved": "Компонент успешно получен.",
+  "builder.component.created": "Компонент успешно создан.",
+  "builder.component.updated": "Компонент успешно обновлен.",
+  "builder.component.deleted": "Компонент успешно удален.",
   "data.models.retrieved": "Модели данных успешно получены.",
   "data.model.retrieved": "Модель данных успешно получена.",
   "data.model.created": "Модель данных и системные поля успешно созданы.",
@@ -158,5 +164,6 @@
   "records.created": "Запись успешно создана.",
   "records.updated": "Запись успешно обновлена.",
   "records.deleted": "Запись успешно удалена.",
-  "records.relations.retrieved": "Связанные записи успешно получены."
+  "records.relations.retrieved": "Связанные записи успешно получены.",
+  "records.aggregate.retrieved": "Агрегация записей успешно получена."
 }

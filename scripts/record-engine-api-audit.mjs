@@ -250,6 +250,18 @@ async function main() {
     'IN filter returned an invalid result',
   )
 
+  const memberCount = await request('POST', `/az/applications/${applicationId}/data/customer/aggregate`, {
+    token: member.token,
+    body: { aggregation: 'COUNT' },
+  })
+  assert(memberCount.payload.data.value === 1, 'COUNT aggregate leaked records outside OWNER scope')
+
+  const ageSum = await request('POST', `/az/applications/${applicationId}/data/customer/aggregate`, {
+    token: owner.token,
+    body: { aggregation: 'SUM', field: 'age' },
+  })
+  assert(ageSum.payload.data.value === '55', 'SUM aggregate returned an invalid value')
+
   const query = await request('POST', `/az/applications/${applicationId}/data/customer/query`, {
     token: owner.token,
     body: {

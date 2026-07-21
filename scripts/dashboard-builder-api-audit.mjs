@@ -172,7 +172,6 @@ async function main() {
       layout: {
         version: 1,
         grid: { columns: 12 },
-        components: [{ id: 'orders-table', type: 'table', x: 0, y: 0, w: 12, h: 8 }],
       },
     },
   })

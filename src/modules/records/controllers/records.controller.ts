@@ -14,6 +14,7 @@ import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SupportedLanguagePipe } from '@/common/pipes/supported-language.pipe';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
+  AggregateRecordsDto,
   CreateRecordDto,
   QueryRecordsDto,
   UpdateRecordDto,
@@ -57,6 +58,18 @@ export class RecordsController {
     @Body() dto: QueryRecordsDto,
   ) {
     return this.query.query(lang, actor, applicationId, modelKey, dto);
+  }
+
+  @Post('aggregate')
+  @HttpCode(200)
+  aggregate(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('modelKey') modelKey: string,
+    @Body() dto: AggregateRecordsDto,
+  ) {
+    return this.query.aggregate(lang, actor, applicationId, modelKey, dto);
   }
 
   @Post()

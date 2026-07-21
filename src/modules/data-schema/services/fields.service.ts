@@ -138,6 +138,23 @@ export class FieldsService {
         code: 'SYSTEM_FIELD_DELETE_BLOCKED',
         message: 'System fields cannot be deleted.',
       });
+    const componentCount = await this.prisma.builderComponent.count({
+      where: {
+        applicationId,
+        deletedAt: null,
+        page: { deletedAt: null },
+        OR: [
+          { binding: { path: ['field'], equals: field.key } },
+          { binding: { path: ['fields'], array_contains: field.key } },
+          { binding: { path: ['columns'], array_contains: field.key } },
+        ],
+      },
+    });
+    if (componentCount > 0)
+      throw new ConflictException({
+        code: 'FIELD_HAS_COMPONENT_BINDINGS',
+        message: 'Remove active component bindings before deleting the field.',
+      });
     await this.prisma.$transaction(async (tx) => {
       await tx.dataField.update({
         where: { id: fieldId },

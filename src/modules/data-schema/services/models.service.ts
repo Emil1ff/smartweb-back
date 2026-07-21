@@ -236,6 +236,29 @@ export class ModelsService {
         code: 'MODEL_HAS_RELATIONS',
         message: 'Remove active model relations before deleting the model.',
       });
+    const [recordCount, componentCount] = await Promise.all([
+      this.prisma.applicationRecord.count({
+        where: { applicationId, modelId, deletedAt: null },
+      }),
+      this.prisma.builderComponent.count({
+        where: {
+          applicationId,
+          deletedAt: null,
+          page: { deletedAt: null },
+          binding: { path: ['modelId'], equals: modelId },
+        },
+      }),
+    ]);
+    if (recordCount > 0)
+      throw new ConflictException({
+        code: 'MODEL_HAS_RECORDS',
+        message: 'Archive or migrate active records before deleting the model.',
+      });
+    if (componentCount > 0)
+      throw new ConflictException({
+        code: 'MODEL_HAS_COMPONENT_BINDINGS',
+        message: 'Remove active component bindings before deleting the model.',
+      });
     await this.prisma.$transaction(async (tx) => {
       await tx.dataModel.update({
         where: { id: modelId },
