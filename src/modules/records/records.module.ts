@@ -7,9 +7,10 @@ import { RecordQueryService } from '@/modules/records/services/record-query.serv
 import { RecordRelationService } from '@/modules/records/services/record-relation.service';
 import { RecordSchemaService } from '@/modules/records/services/record-schema.service';
 import { RecordsService } from '@/modules/records/services/records.service';
+import { FilesModule } from '@/modules/files/files.module';
 
 @Module({
-  imports: [ApplicationsModule, ApplicationAccessModule],
+  imports: [ApplicationsModule, ApplicationAccessModule, FilesModule],
   controllers: [RecordsController],
   providers: [
     RecordSchemaService,

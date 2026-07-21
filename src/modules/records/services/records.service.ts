@@ -14,6 +14,7 @@ import {
   buildLocalizedResponse,
   resolveLanguage,
 } from '@/common/i18n/translations';
+import { FileAssetReferenceService } from '@/modules/files/services/file-asset-reference.service';
 
 @Injectable()
 export class RecordsService {
@@ -23,6 +24,7 @@ export class RecordsService {
     private readonly access: RecordAccessService,
     private readonly relations: RecordRelationService,
     private readonly mutation: ApplicationMutationService,
+    private readonly fileReferences: FileAssetReferenceService,
   ) {}
 
   async create(
@@ -39,6 +41,11 @@ export class RecordsService {
       'Create',
     );
     const data = this.schema.normalize(dto.data, model.fields);
+    const fileReferences = await this.fileReferences.validate(
+      applicationId,
+      data,
+      model.fields,
+    );
     const manager = this.access.isManager(actor, role);
     const ownerId = manager && dto.ownerId ? dto.ownerId : actor.id;
     const assignedTo = manager && dto.assignedTo ? dto.assignedTo : actor.id;
@@ -65,6 +72,7 @@ export class RecordsService {
           data,
           model.fields,
         );
+        await this.fileReferences.sync(tx, record.id, fileReferences);
         await this.relations.replace(tx, {
           actor,
           applicationId,
@@ -154,6 +162,11 @@ export class RecordsService {
       ? this.schema.normalize(dto.data, model.fields, true)
       : {};
     const data = { ...currentData, ...patch } as Prisma.InputJsonValue;
+    const fileReferences = await this.fileReferences.validate(
+      applicationId,
+      data as Record<string, Prisma.JsonValue>,
+      model.fields,
+    );
     const manager = this.access.isManager(actor, role);
     await this.principals(
       applicationId,
@@ -197,6 +210,7 @@ export class RecordsService {
           data as Record<string, Prisma.JsonValue>,
           model.fields,
         );
+        await this.fileReferences.sync(tx, recordId, fileReferences);
         if (dto.relations)
           await this.relations.replace(tx, {
             actor,

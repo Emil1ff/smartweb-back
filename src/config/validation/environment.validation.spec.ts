@@ -6,6 +6,20 @@ describe('validateEnvironment', () => {
     expect(env.API_PREFIX).toBe('api');
     expect(env.DEFAULT_LANGUAGE).toBe('az');
     expect(env.JWT_ACCESS_EXPIRES_IN).toBe('15m');
+    expect(env.FILE_MAX_SIZE_BYTES).toBe(String(10 * 1024 * 1024));
+    expect(env.FILE_APPLICATION_QUOTA_BYTES).toBe(
+      String(1024 * 1024 * 1024),
+    );
+  });
+
+  it('rejects an application file quota below the upload limit', () => {
+    expect(() =>
+      validateEnvironment({
+        NODE_ENV: 'test',
+        FILE_MAX_SIZE_BYTES: '2048',
+        FILE_APPLICATION_QUOTA_BYTES: '1024',
+      }),
+    ).toThrow('FILE_APPLICATION_QUOTA_BYTES');
   });
 
   it('rejects an unsupported language', () => {

@@ -148,12 +148,17 @@ JSONB unique field yalnız application/model scope-da DB-backed unique registry/
 
 | Endpoint | Davranış |
 |---|---|
-| `POST /api/files/upload-intents` | entitlement/MIME/size; pending file_asset + signed upload |
-| `POST /api/files/{id}/complete` | object HEAD/checksum; scan queue; status PROCESSING |
-| `GET /api/files/{id}` | record/application access; signed download/redirect |
-| `DELETE /api/files/{id}` | reference count; soft delete/orphan cleanup |
+| `POST /api/{lang}/applications/{id}/assets` | multipart upload; model/field context, MIME/magic-byte/malware marker, size/quota və tenant yoxlaması |
+| `GET /api/{lang}/applications/{id}/assets` | Owner bütün asset-ləri; member yalnız öz PRIVATE və application-public asset-ləri görür |
+| `GET /api/{lang}/applications/{id}/assets/{assetId}` | eyni visibility policy ilə təhlükəsiz metadata |
+| `POST /api/{lang}/applications/{id}/assets/{assetId}/access-url` | HMAC-li, application-bound, 30–3600 saniyəlik content URL |
+| `GET /api/{lang}/applications/{id}/assets/content?token=...` | public bearer-link content stream; token, expiry, application və READY status yoxlanır |
+| `DELETE /api/{lang}/applications/{id}/assets/{assetId}` | uploader/Owner + optimistic version; active record reference varsa bloklanır |
 
-File `READY` olmadan record field-ə bağlana bilməz (policy ilə temporary processing state istisna). Storage key client-dən qəbul edilmir.
+Binary local object-storage adapter-də, metadata PostgreSQL-də saxlanılır. Storage key client-dən qəbul edilmir.
+Application row lock altında quota atomik hesablanır. `IMAGE`, `FILE`, `MULTIPLE_FILES` record field-ləri yalnız
+həmin application-a məxsus `READY` asset UUID-lərini qəbul edir; reference registry record transaction-ı ilə
+birlikdə yenilənir. Production-da local adapter S3-compatible adapter ilə əvəz edilə bilər, API contract dəyişmir.
 
 ## Notifications/system runtime
 

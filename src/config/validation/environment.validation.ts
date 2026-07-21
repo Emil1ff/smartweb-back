@@ -79,6 +79,31 @@ export function validateEnvironment(input: Environment): Environment {
   env.REDIS_HOST ??= '127.0.0.1';
   env.REDIS_PORT = String(redisPort);
   env.AUTHZ_CACHE_TTL_SECONDS = String(authzCacheTtl);
+  const fileMaxSize = Number(env.FILE_MAX_SIZE_BYTES ?? 10 * 1024 * 1024);
+  const fileUrlTtl = Number(env.FILE_SIGNED_URL_TTL_SECONDS ?? 300);
+  const fileApplicationQuota = Number(
+    env.FILE_APPLICATION_QUOTA_BYTES ?? 1024 * 1024 * 1024,
+  );
+  if (
+    !Number.isInteger(fileMaxSize) ||
+    fileMaxSize < 1024 ||
+    fileMaxSize > 100 * 1024 * 1024
+  )
+    throw new Error('FILE_MAX_SIZE_BYTES must be between 1 KiB and 100 MiB.');
+  if (!Number.isInteger(fileUrlTtl) || fileUrlTtl < 30 || fileUrlTtl > 3600)
+    throw new Error('FILE_SIGNED_URL_TTL_SECONDS must be between 30 and 3600.');
+  if (
+    !Number.isSafeInteger(fileApplicationQuota) ||
+    fileApplicationQuota < fileMaxSize ||
+    fileApplicationQuota > 1024 * 1024 * 1024 * 1024
+  )
+    throw new Error(
+      'FILE_APPLICATION_QUOTA_BYTES must be at least FILE_MAX_SIZE_BYTES and at most 1 TiB.',
+    );
+  env.FILE_STORAGE_ROOT ??= '.storage/files';
+  env.FILE_MAX_SIZE_BYTES = String(fileMaxSize);
+  env.FILE_APPLICATION_QUOTA_BYTES = String(fileApplicationQuota);
+  env.FILE_SIGNED_URL_TTL_SECONDS = String(fileUrlTtl);
   env.APP_FRONTEND_URL ??= 'http://localhost:3001';
   const passwordResetMinutes = Number(
     env.AUTH_PASSWORD_RESET_EXPIRES_MINUTES ?? 15,
@@ -207,6 +232,14 @@ export function validateEnvironment(input: Environment): Environment {
     );
     if (!input.TWO_FACTOR_ENCRYPTION_KEY)
       throw new Error('TWO_FACTOR_ENCRYPTION_KEY is required in production.');
+    env.FILE_SIGNING_SECRET = requireValue(
+      env.FILE_SIGNING_SECRET,
+      'FILE_SIGNING_SECRET',
+    );
+    if (env.FILE_SIGNING_SECRET.length < 32)
+      throw new Error(
+        'FILE_SIGNING_SECRET must contain at least 32 characters.',
+      );
     if (env.JWT_ACCESS_SECRET.length < 32 || env.JWT_REFRESH_SECRET.length < 32)
       throw new Error(
         'Production JWT secrets must contain at least 32 characters.',
@@ -215,6 +248,7 @@ export function validateEnvironment(input: Environment): Environment {
     env.DATABASE_URL ??= 'postgresql://postgres:1234@127.0.0.1:5433/smart_back';
     env.JWT_ACCESS_SECRET ??= 'development-access-secret-do-not-use';
     env.JWT_REFRESH_SECRET ??= 'development-refresh-secret-do-not-use';
+    env.FILE_SIGNING_SECRET ??= 'development-file-signing-secret-do-not-use';
   }
   return env;
 }

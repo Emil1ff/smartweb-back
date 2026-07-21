@@ -139,6 +139,12 @@ Field dərhal hard delete edilmir; əvvəl deprecated/hidden olur. Published ver
 
 Faylın özü object storage-da, metadata DB-də saxlanılır. Signed URL, MIME/size validation, checksum, virus scan, tenant scope, quota və orphan cleanup məcburidir.
 
+MVP implementasiyasında storage adapter local filesystem-dir və key yalnız server tərəfindən generasiya olunur.
+Upload MIME allow-list, magic-byte, JSON/text integrity və EICAR marker yoxlamasından keçir; SHA-256 checksum
+saxlanılır. Application quota-sı paralel upload-larda row lock ilə qorunur. Download application-bound HMAC token
+ilə vaxt-limitlidir. Record reference registry asset-in istifadədəykən silinməsini bloklayır. S3-compatible adapter
+production scale mərhələsində eyni service contract arxasında qoşulur.
+
 ## Data təhlükəsizliyi
 
 - RLS və service scope cross-tenant sızmanı bloklayır.
