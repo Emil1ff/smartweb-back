@@ -147,6 +147,15 @@ transaction daxilində fiziki silir; field isə deprecated edilir və mövcud re
 
 Gateway runtime `Host → domain_mappings(ACTIVE) → applications(ACTIVE) → published_version`; unknown Host default tenant-a düşmür.
 
+Platform subdomain runtime endpoint-ləri:
+
+- `GET /{lang}/runtime/bootstrap`
+- `GET /{lang}/runtime/panels/{panelSlug}/pages/{pageSlug}`
+
+Bu endpoint-lərdə `applicationId` client-dən alınmır; tenant yalnız normalize edilmiş HTTP `Host` və aktiv
+`DomainMapping` ilə müəyyən edilir. PUBLIC application anonim oxuna bilər, PRIVATE application isə aktiv application
+membership tələb edir. Naməlum, suspend, publish edilməmiş və silinmiş mapping eyni təhlükəsiz `404` cavabını qaytarır.
+
 ## Record runtime authorization
 
 - Workspace membership application runtime membership-i əvəz etmir; authenticated runtime request üçün aktiv `ApplicationMembership` tələb olunur.

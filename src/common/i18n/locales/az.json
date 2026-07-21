@@ -145,6 +145,7 @@
   "notifications.sent_list.success": "Göndərilmiş bildirişlər uğurla alındı.",
   "applications.list.retrieved": "Tətbiqlər uğurla əldə edildi.",
   "applications.detail.retrieved": "Tətbiq uğurla əldə edildi.",
+  "applications.domains.retrieved": "Tətbiqin domain-ləri uğurla əldə edildi.",
   "applications.created": "Dashboard tətbiqi uğurla yaradıldı.",
   "applications.updated": "Tətbiq uğurla yeniləndi.",
   "applications.deleted": "Tətbiq uğurla silindi.",

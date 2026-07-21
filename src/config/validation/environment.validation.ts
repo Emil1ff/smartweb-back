@@ -29,6 +29,19 @@ export function validateEnvironment(input: Environment): Environment {
   env.PORT = String(port);
   env.API_PREFIX = (env.API_PREFIX ?? 'api').replace(/^\/+|\/+$/g, '');
   env.DEFAULT_LANGUAGE = language;
+  const platformBaseDomain = (env.PLATFORM_BASE_DOMAIN ?? 'localhost')
+    .trim()
+    .toLowerCase()
+    .replace(/\.$/, '');
+  if (
+    platformBaseDomain.length > 253 ||
+    (platformBaseDomain !== 'localhost' &&
+      !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/.test(
+        platformBaseDomain,
+      ))
+  )
+    throw new Error('PLATFORM_BASE_DOMAIN must be a valid hostname.');
+  env.PLATFORM_BASE_DOMAIN = platformBaseDomain;
   env.JWT_ACCESS_EXPIRES_IN = validateDuration(
     env.JWT_ACCESS_EXPIRES_IN ?? '15m',
     'JWT_ACCESS_EXPIRES_IN',

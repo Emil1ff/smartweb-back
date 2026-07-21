@@ -91,7 +91,7 @@ Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, loca
 ### Domain V1
 
 - [ ] wildcard `*.smartweb.app` DNS/TLS və slug reservation
-- [ ] Host → DomainMapping → Application edge resolution
+- [x] Host → DomainMapping → Application edge resolution
 - [ ] same-origin `/api` gateway
 - [ ] branded login/register/recovery pages
 - [ ] host-only application-scoped session cookie

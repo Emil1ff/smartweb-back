@@ -39,6 +39,7 @@
     "audit:schema-impact": "node scripts/schema-impact-api-audit.mjs",
     "audit:files": "node scripts/file-assets-api-audit.mjs",
     "audit:workspace-lifecycle": "node scripts/workspace-lifecycle-api-audit.mjs",
+    "audit:hosted-runtime": "node scripts/hosted-runtime-api-audit.mjs",
     "check:integrations": "node scripts/check-integrations.mjs",
     "dev:create-root": "node scripts/create-local-root.mjs"
   },

@@ -145,6 +145,7 @@
   "notifications.sent_list.success": "Sent notifications retrieved successfully.",
   "applications.list.retrieved": "Applications retrieved successfully.",
   "applications.detail.retrieved": "Application retrieved successfully.",
+  "applications.domains.retrieved": "Application domains retrieved successfully.",
   "applications.created": "Dashboard application created successfully.",
   "applications.updated": "Application updated successfully.",
   "applications.deleted": "Application deleted successfully.",

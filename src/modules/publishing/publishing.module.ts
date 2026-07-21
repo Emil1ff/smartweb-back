@@ -11,6 +11,9 @@ import { PublishingCompilerService } from '@/modules/publishing/services/publish
 import { PublishingService } from '@/modules/publishing/services/publishing.service';
 import { ApplicationRuntimeController } from '@/modules/publishing/controllers/application-runtime.controller';
 import { ApplicationRuntimeService } from '@/modules/publishing/services/application-runtime.service';
+import { HostedRuntimeController } from '@/modules/publishing/controllers/hosted-runtime.controller';
+import { DomainRoutingService } from '@/modules/publishing/services/domain-routing.service';
+import { HostedRuntimeService } from '@/modules/publishing/services/hosted-runtime.service';
 
 @Module({
   imports: [ApplicationsModule, BuilderModule, ApplicationAccessModule],
@@ -19,6 +22,7 @@ import { ApplicationRuntimeService } from '@/modules/publishing/services/applica
     PreviewTokensController,
     PreviewRuntimeController,
     ApplicationRuntimeController,
+    HostedRuntimeController,
   ],
   providers: [
     PublishingCompilerService,
@@ -26,6 +30,8 @@ import { ApplicationRuntimeService } from '@/modules/publishing/services/applica
     PreviewTokensService,
     PreviewRuntimeService,
     ApplicationRuntimeService,
+    DomainRoutingService,
+    HostedRuntimeService,
   ],
 })
 export class PublishingModule {}

@@ -145,6 +145,7 @@
   "notifications.sent_list.success": "Отправленные уведомления успешно получены.",
   "applications.list.retrieved": "Приложения успешно получены.",
   "applications.detail.retrieved": "Приложение успешно получено.",
+  "applications.domains.retrieved": "Домены приложения успешно получены.",
   "applications.created": "Dashboard-приложение успешно создано.",
   "applications.updated": "Приложение успешно обновлено.",
   "applications.deleted": "Приложение успешно удалено.",
