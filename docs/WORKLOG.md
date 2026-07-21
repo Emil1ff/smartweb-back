@@ -4,6 +4,14 @@ Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəy
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
 
+## 2026-07-21 — Backend feature branch-lərinin main inteqrasiyası
+
+- `feature/dynamic-record-engine-backend`, `feature/builder-components-backend` və
+  `feature/page-templates-preview-runtime` branch-ləri ayrıca GitHub remote-a push edildi.
+- Branch-lər asılılıq ardıcıllığı ilə `main`-ə ayrıca merge commit-lər vasitəsilə birləşdirildi:
+  Dynamic Record Engine → Builder Components → Page Templates/Preview Runtime.
+- Merge conflicts yaranmadı; production/Azure deploy bu əməliyyatın scope-una daxil edilmədi.
+
 ## 2026-07-21 — Page templates və təhlükəsiz draft preview runtime
 
 - Builder Components mərhələsi `a0142bc` (`feat(builder): add versioned components and typed bindings`)
