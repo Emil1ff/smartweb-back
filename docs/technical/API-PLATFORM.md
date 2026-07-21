@@ -72,10 +72,11 @@ Uğursuz addımda application yarımçıq qalmır. Ağır template materializati
 | `POST /application-invitations/accept` | invited authenticated email | row lock; membership upsert/reactivate; RBAC default role; invite consume atomik |
 | `PATCH /applications/{id}/members/{mid}` | root və ya aktiv app Owner | ACTIVE/SUSPENDED və optimistic version; paralel last-owner lock |
 | `DELETE /applications/{id}/members/{mid}` | root və ya aktiv app Owner | soft delete/suspend; paralel last-owner lock |
-| `GET /applications/{id}/roles` | RBAC enabled | application_roles/counts |
-| `POST/PATCH/DELETE /applications/{id}/roles...` | app Owner/access admin | app-scoped invariants; owner role immutable |
-| `PUT /applications/{id}/roles/{rid}/permissions` | app Owner/access admin | app-only permission IDs; atomic diff/cache |
-| `PUT /applications/{id}/members/{mid}/roles` | app Owner/access admin | priority/last owner; atomic diff |
+| `GET /applications/{id}/permissions` | RBAC + root/app Owner | active application permission catalog |
+| `GET /applications/{id}/roles` | RBAC + root/app Owner | roles, permission detail və assignment counts |
+| `POST/PATCH/DELETE /applications/{id}/roles...` | RBAC + root/app Owner | normalized app-scoped identity; optimistic version; system/default/owner immutable; in-use delete guard |
+| `PUT /applications/{id}/roles/{rid}/permissions` | RBAC + root/app Owner | yalnız həmin app-in aktiv permission ID-ləri; atomic full replacement və version lock |
+| `PUT /applications/{id}/members/{mid}/roles` | RBAC + root/app Owner | yalnız active USER membership və non-owner app roles; atomic full replacement və version lock |
 | `GET/PUT /applications/{id}/record-policies` | advanced RBAC | validate model permission and safe filter AST |
 | `POST /applications/{id}/access-mode` | Owner + recent auth | SIMPLE→RBAC bootstrap; reverse impact/confirmation/job |
 

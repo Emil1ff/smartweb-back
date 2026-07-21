@@ -112,4 +112,4 @@ RBAC → SIMPLE keçidi permission itirə biləcəyi üçün impact preview, exp
 - Application user builder membership qazanmır.
 - Application-scoped user export/delete privacy və retention siyasətinə tabedir.
 
-Hazırkı implementasiya member list, suspend/reactivate, soft remove, invitation create/list/revoke/accept və RBAC default role assignment axınlarını əhatə edir. Public self-registration, app role CRUD/assignment UI/API, runtime panel/action enforcement və invitation mail adapteri ayrıca mərhələlərdir.
+Hazırkı implementasiya member list, suspend/reactivate, soft remove, invitation create/list/revoke/accept, permission catalog, app role CRUD, role-permission replacement və membership multi-role assignment axınlarını əhatə edir. Public self-registration, runtime panel/action enforcement, access-mode migration və invitation mail adapteri ayrıca mərhələlərdir.
