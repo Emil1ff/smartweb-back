@@ -6,6 +6,16 @@ import { AppModule } from '@/app.module';
 import { HttpExceptionFilter } from '@/common/filters/http-exception.filter';
 import helmet from 'helmet';
 
+type DocumentedOperation = {
+  responses: unknown;
+  security?: Array<Record<string, string[]>>;
+  'x-auth-mode'?: unknown;
+};
+
+function isDocumentedOperation(value: unknown): value is DocumentedOperation {
+  return typeof value === 'object' && value !== null && 'responses' in value;
+}
+
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const configService = app.get(ConfigService);
@@ -60,6 +70,27 @@ async function bootstrap() {
     .build();
 
   const document = SwaggerModule.createDocument(app, swaggerConfig);
+  document.security = [{ bearer: [] }];
+  const methods = [
+    'get',
+    'post',
+    'put',
+    'patch',
+    'delete',
+    'options',
+    'head',
+  ] as const;
+  for (const path of Object.values(document.paths)) {
+    for (const method of methods) {
+      const documentedOperation: unknown = path?.[method];
+      if (!isDocumentedOperation(documentedOperation)) continue;
+      if (documentedOperation['x-auth-mode'] === 'public')
+        documentedOperation.security = [];
+      if (documentedOperation['x-auth-mode'] === 'optional')
+        documentedOperation.security = [{}, { bearer: [] }];
+      delete documentedOperation['x-auth-mode'];
+    }
+  }
   SwaggerModule.setup('docs', app, document, {
     swaggerOptions: {
       persistAuthorization: true,

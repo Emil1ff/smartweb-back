@@ -1,0 +1,73 @@
+# Frontend üçün backend handoff
+
+Bu sənəd root/admin paneli və Studio frontend-inin backend ilə inteqrasiyası üçün başlanğıc kontraktdır.
+
+## Source of truth
+
+- Swagger UI: `/docs`
+- OpenAPI JSON: `/docs-json`
+- API prefix: `/api`
+- Lokal backend: `http://127.0.0.1:3000`
+- Dəstəklənən dillər: `az`, `en`, `ru`
+- Lokalizasiya olunan endpoint forması: `/api/{lang}/...`
+
+2026-07-22 dondurulmuş kontrakt `143 path`, `194 operation` və `91 schema` ehtiva edir. `npm run audit:openapi` bu sayları, operation ID/tag əhatəsini və auth metadata-sını yoxlayır.
+
+## Authentication
+
+- Protected request: `Authorization: Bearer <accessToken>`.
+- Refresh token rotation yalnız `POST /api/{lang}/auth/refresh` vasitəsilə aparılır; köhnə token təkrar istifadə edilməməlidir.
+- `401` alındıqda frontend bir dəfə refresh cəhdi edib orijinal sorğunu təkrarlaya bilər; refresh də uğursuzdursa local auth state tam təmizlənməlidir.
+- OpenAPI security kontraktı üç rejim göstərir: bearer tələb olunan, public (`security: []`) və optional bearer (`security: [{}, { bearer: [] }]`).
+- Hosted runtime optional bearer-dir: public application anonim işləyir, private application member token-i tələb edir.
+- Signed file content endpoint-i URL token ilə public-dir; digər file endpoint-ləri bearer tələb edir.
+
+## Request və xəta qaydaları
+
+- JSON request-lərdə `Content-Type: application/json` istifadə edilir.
+- Fayl upload-u `multipart/form-data`-dır.
+- Client istəsə `x-request-id` göndərə bilər; backend hər cavabda `x-request-id` qaytarır.
+- DTO-da olmayan field göndərildikdə request `400` ilə rədd olunur.
+- Xəta envelope-u sabitdir:
+
+```json
+{
+  "success": false,
+  "statusCode": 409,
+  "code": "DOMAIN_ERROR_CODE",
+  "message": "Localized message",
+  "errors": [],
+  "path": "/api/az/...",
+  "requestId": "uuid",
+  "timestamp": "ISO-8601"
+}
+```
+
+Frontend qərarları yalnız `message` mətninə görə verməməlidir; status və stabil `code` istifadə olunmalıdır.
+
+## Multi-tenant scope
+
+- Platform IAM endpoint-ləri root/admin panelinə aiddir.
+- Workspace və application endpoint-lərində URL-dəki `workspaceId`/`applicationId` scope-un mənbəyidir.
+- Request body-də göndərilən ID authorization sübutu deyil.
+- Eyni user bir neçə platform roluna və bir neçə workspace/application membership-ə malik ola bilər.
+- Application `SIMPLE` və `RBAC` access mode-ları frontend-də fərqli idarə olunur; effektiv hüquqlar `/applications/{id}/access/me` ilə alınır.
+
+## Live connection
+
+- Socket.IO namespace: `/live`
+- Socket.IO path: `/api/socket.io`
+- Access token handshake auth-da göndərilir.
+- Uğurlu bağlantıda `live:ready`, auth problemi zamanı `live:error` gəlir.
+- Domain event-lərin deduplication açarı event `id`-dir; çatdırılma modeli `at-least-once`-dır.
+- Session revoke olduqda həmin sessiyanın socket-i server tərəfindən disconnect edilir.
+
+## Frontend implementasiya sırası
+
+1. OpenAPI-dən typed API client yaratmaq.
+2. Access/refresh lifecycle və tək-flight refresh mexanizmi qurmaq.
+3. `/auth/me` nəticəsindən root/admin/customer panel seçimlərini çıxarmaq.
+4. Workspace və application context store-larını ID scope ilə qurmaq.
+5. Live socket-i yalnız valid access token-dən sonra qoşmaq.
+6. Builder draft, optimistic `revision` və `409` conflict axınını tətbiq etmək.
+7. Published/hosted runtime-ı draft builder state-dən ayrı saxlamaq.

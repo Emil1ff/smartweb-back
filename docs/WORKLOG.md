@@ -1196,3 +1196,23 @@ Yoxlama:
 - Backend build və bütün `src/test` scope-u üzrə ESLint (0 xəta) — uğurlu.
 - Unit test suite — `16/16`, `41/41` uğurlu.
 - Real PostgreSQL + Redis production foundation audit — `36/36` uğurlu.
+
+## 2026-07-22 — Backend MVP clean-database verification
+
+- Bütün backend sistem auditlərini vahid ardıcıllıqla işlədən `npm run audit:mvp` runner-i əlavə edildi.
+- Runner əsas və retention database-lərinin ayrı və audit üçün ayrılmış olmasını, deterministik file quota-nı və hosted-runtime base domain-ini başlamazdan əvvəl yoxlayır.
+- SMTP config davranışı düzəldildi: explicit `SMTP_ENABLED=false` artıq mövcud `SMTP_HOST` tərəfindən yenidən aktiv edilmir; yanlış boolean dəyər rədd olunur.
+- File record reference validator-u yalnız yoxlanmış string UUID-ləri typed nəticə kimi qaytarır; Prisma `JsonValue` artıq repository qatına sübutsuz ötürülmür.
+- Üçüncü, tam yeni əsas və retention database-lərinə 25 migration sıfırdan tətbiq edildi, catalog seed və ROOT bootstrap tamamlandı.
+- Auth, IAM, live socket, notifications, builder, preview, application access, records, runtime, files, workspace lifecycle, subdomain routing və production foundation daxil olmaqla bütün 19 suite ardıcıl keçdi.
+- Yekun audit qaydaları və nəticələri `docs/technical/BACKEND-MVP-AUDIT.md` sənədində donduruldu.
+- `@Public` və `@OptionalAuth` metadata-sı OpenAPI security kontraktına avtomatik ötürülür; qalan endpoint-lər global bearer auth tələb edir.
+- OpenAPI contract audit-i `194 operation`, `91 schema`, operation ID/tag və public/protected/optional auth nümunələrini yoxlayır.
+- Frontend inteqrasiyası üçün auth lifecycle, tenant scope, Socket.IO və conflict qaydaları `docs/technical/FRONTEND-HANDOFF.md` sənədində verildi.
+
+Yoxlama:
+
+- Clean-database backend MVP audit — `19/19` suite uğurlu (`67s`).
+- Auth API — `28/28`; platform API — `105/105`; hosted runtime — `23/23`.
+- File assets — `32/32`; workspace lifecycle — `30/30`; production foundation — `36/36`.
+- OpenAPI contract audit — `194 operation`, `91 schema` uğurlu.

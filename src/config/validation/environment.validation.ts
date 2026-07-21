@@ -158,7 +158,9 @@ export function validateEnvironment(input: Environment): Environment {
   env.AUTH_PASSWORD_RESET_RESEND_SECONDS = String(passwordResetResendSeconds);
 
   const smtpEnabled =
-    env.SMTP_ENABLED === 'true' || Boolean(env.SMTP_HOST?.trim());
+    env.SMTP_ENABLED === undefined
+      ? Boolean(env.SMTP_HOST?.trim())
+      : env.SMTP_ENABLED === 'true';
   const smtpPort = Number(env.SMTP_PORT ?? 587);
   const smtpSecure = env.SMTP_SECURE === 'true';
   const smtpRequireTls = env.SMTP_REQUIRE_TLS === 'true';
@@ -166,6 +168,7 @@ export function validateEnvironment(input: Environment): Environment {
   if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535)
     throw new Error('SMTP_PORT must be a valid port.');
   for (const [name, value] of [
+    ['SMTP_ENABLED', env.SMTP_ENABLED],
     ['SMTP_SECURE', env.SMTP_SECURE],
     ['SMTP_REQUIRE_TLS', env.SMTP_REQUIRE_TLS],
     ['SMTP_VERIFY_ON_START', env.SMTP_VERIFY_ON_START],

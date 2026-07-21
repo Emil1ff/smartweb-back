@@ -4,17 +4,19 @@ Bu qovluq kod yazılmadan əvvəl sistemin icra kontraktıdır. Məhsul qərarla
 
 ## Sənəd xəritəsi
 
-| Sənəd | Əhatə |
-|---|---|
-| [CONVENTIONS.md](CONVENTIONS.md) | API, ID, zaman, localization, pagination, transaction və response qaydaları |
-| [FOLDER-STRUCTURE.md](FOLDER-STRUCTURE.md) | real backend qovluqları, modul sərhədləri və dependency qaydaları |
-| [DATABASE.md](DATABASE.md) | bütün cədvəllər, sütunlar, relation, unique/index və retention |
-| [API-IAM.md](API-IAM.md) | Auth, Users, Roles, Permissions endpoint → cədvəl → transaction axını |
-| [API-PLATFORM.md](API-PLATFORM.md) | Workspace, Application, Panel, Domain, membership və settings |
-| [API-BUILDER-RUNTIME.md](API-BUILDER-RUNTIME.md) | data schema, record, relation, page builder, publish və runtime API |
-| [STATE-TRANSACTIONS-EVENTS.md](STATE-TRANSACTIONS-EVENTS.md) | state machine, kritik transaction, lock, audit, outbox və cache invalidation |
-| [TRACEABILITY.md](TRACEABILITY.md) | endpoint/table/event/test coverage matrisi və implementasiya qapıları |
-| [PRODUCTION-FOUNDATION.md](PRODUCTION-FOUNDATION.md) | health/readiness, durable outbox, retry/dead-letter və data retention kontraktı |
+| Sənəd                                                        | Əhatə                                                                           |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| [CONVENTIONS.md](CONVENTIONS.md)                             | API, ID, zaman, localization, pagination, transaction və response qaydaları     |
+| [FOLDER-STRUCTURE.md](FOLDER-STRUCTURE.md)                   | real backend qovluqları, modul sərhədləri və dependency qaydaları               |
+| [DATABASE.md](DATABASE.md)                                   | bütün cədvəllər, sütunlar, relation, unique/index və retention                  |
+| [API-IAM.md](API-IAM.md)                                     | Auth, Users, Roles, Permissions endpoint → cədvəl → transaction axını           |
+| [API-PLATFORM.md](API-PLATFORM.md)                           | Workspace, Application, Panel, Domain, membership və settings                   |
+| [API-BUILDER-RUNTIME.md](API-BUILDER-RUNTIME.md)             | data schema, record, relation, page builder, publish və runtime API             |
+| [STATE-TRANSACTIONS-EVENTS.md](STATE-TRANSACTIONS-EVENTS.md) | state machine, kritik transaction, lock, audit, outbox və cache invalidation    |
+| [TRACEABILITY.md](TRACEABILITY.md)                           | endpoint/table/event/test coverage matrisi və implementasiya qapıları           |
+| [PRODUCTION-FOUNDATION.md](PRODUCTION-FOUNDATION.md)         | health/readiness, durable outbox, retry/dead-letter və data retention kontraktı |
+| [BACKEND-MVP-AUDIT.md](BACKEND-MVP-AUDIT.md)                 | təmiz database üzərində yekun 19-suite backend buraxılış qapısı                 |
+| [FRONTEND-HANDOFF.md](FRONTEND-HANDOFF.md)                   | OpenAPI, auth, tenant scope, live socket və frontend inteqrasiya qaydaları      |
 
 ## Oxuma ardıcıllığı
 
