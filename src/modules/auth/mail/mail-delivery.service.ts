@@ -42,8 +42,17 @@ export class MailDeliveryService implements OnApplicationBootstrap {
       this.configService.get<string>('SMTP_VERIFY_ON_START', 'false') !== 'true'
     )
       return;
-    await this.transporter.verify();
-    this.logger.log('SMTP transport connection verified.');
+    try {
+      await this.transporter.verify();
+      this.logger.log('SMTP transport connection verified.');
+    } catch (error) {
+      this.logger.error(
+        JSON.stringify({
+          event: 'SMTP_STARTUP_VERIFY_FAILED',
+          ...this.errorDetails(error),
+        }),
+      );
+    }
   }
 
   async send(input: {
@@ -64,15 +73,45 @@ export class MailDeliveryService implements OnApplicationBootstrap {
       return;
     }
 
-    await this.transporter.sendMail({
-      from: this.configService.get<string>(
-        'SMTP_FROM',
-        'no-reply@smartweb.local',
-      ),
-      to: input.to,
-      subject: input.subject,
-      text: input.text,
-      html: input.html,
-    });
+    try {
+      await this.transporter.sendMail({
+        from: this.configService.get<string>(
+          'SMTP_FROM',
+          'no-reply@smartweb.local',
+        ),
+        to: input.to,
+        subject: input.subject,
+        text: input.text,
+        html: input.html,
+      });
+    } catch (error) {
+      this.logger.error(
+        JSON.stringify({
+          event: 'SMTP_SEND_FAILED',
+          to: input.to,
+          ...this.errorDetails(error),
+        }),
+      );
+      throw error;
+    }
+  }
+
+  private errorDetails(error: unknown): Record<string, unknown> {
+    if (!(error instanceof Error)) return { message: 'Unknown SMTP error.' };
+    const smtpError = error as Error & {
+      code?: unknown;
+      responseCode?: unknown;
+      command?: unknown;
+    };
+    return {
+      message: smtpError.message,
+      ...(typeof smtpError.code === 'string' ? { code: smtpError.code } : {}),
+      ...(typeof smtpError.responseCode === 'number'
+        ? { responseCode: smtpError.responseCode }
+        : {}),
+      ...(typeof smtpError.command === 'string'
+        ? { command: smtpError.command }
+        : {}),
+    };
   }
 }
