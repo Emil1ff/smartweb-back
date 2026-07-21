@@ -32,6 +32,8 @@ import { RequestContextMiddleware } from '@/common/middlewares/request-context.m
 import { RequestContextModule } from '@/common/request-context.module';
 import { BullModule } from '@nestjs/bullmq';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { storageConfig } from '@/config/storage.config';
+import { FilesModule } from '@/modules/files/files.module';
 
 @Module({
   imports: [
@@ -39,7 +41,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
       isGlobal: true,
       cache: true,
       validate: validateEnvironment,
-      load: [appConfig, authConfig, databaseConfig, jwtConfig],
+      load: [appConfig, authConfig, databaseConfig, jwtConfig, storageConfig],
     }),
     RequestContextModule,
     BullModule.forRoot({
@@ -65,6 +67,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
     RecordsModule,
     ApplicationAccessModule,
     ApplicationSystemModule,
+    FilesModule,
   ],
   controllers: [AppController],
   providers: [

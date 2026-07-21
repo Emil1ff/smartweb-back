@@ -156,6 +156,18 @@ enum RelationDeleteBehavior {
   CASCADE
 }
 
+enum FileAssetStatus {
+  PENDING
+  READY
+  QUARANTINED
+  DELETED
+}
+
+enum FileAssetAccess {
+  PRIVATE
+  APPLICATION_PUBLIC
+}
+
 model User {
   id                String    @id @default(uuid()) @db.Uuid
   username          String    @unique
@@ -201,6 +213,7 @@ model User {
   previewTokens           PreviewToken[]
   applicationMemberships  ApplicationMembership[]
   acceptedAppInvitations  ApplicationInvitation[]  @relation("ApplicationInvitationAcceptor")
+  createdFileAssets       FileAsset[]              @relation("FileAssetCreator")
 
   @@index([deletedAt])
 }
@@ -348,6 +361,7 @@ model Workspace {
   memberships  WorkspaceMembership[]
   auditLogs    AuditLog[]
   applications Application[]
+  fileAssets   FileAsset[]
 
   @@index([createdBy])
   @@index([deletedAt])
@@ -398,6 +412,7 @@ model Application {
   systemSettings     ApplicationSystemSetting?
   notifications      Notification[]
   auditLogs          AuditLog[]
+  fileAssets         FileAsset[]
 
   @@unique([workspaceId, slug])
   @@index([workspaceId, status, deletedAt])
@@ -575,9 +590,10 @@ model DataField {
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
-  model              DataModel           @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  model              DataModel            @relation(fields: [modelId], references: [id], onDelete: Cascade)
   recordIndexValues  RecordIndexValue[]
   recordUniqueValues RecordUniqueValue[]
+  fileReferences     FileAssetReference[]
 
   @@unique([modelId, key])
   @@index([modelId, order])
@@ -626,12 +642,13 @@ model ApplicationRecord {
   deletedAt     DateTime?
   deletedBy     String?   @db.Uuid
 
-  application   Application         @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  model         DataModel           @relation(fields: [modelId], references: [id], onDelete: Restrict)
-  outgoingEdges RecordRelation[]    @relation("RecordRelationSource")
-  incomingEdges RecordRelation[]    @relation("RecordRelationTarget")
-  indexValues   RecordIndexValue[]
-  uniqueValues  RecordUniqueValue[]
+  application         Application          @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  model               DataModel            @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  outgoingEdges       RecordRelation[]     @relation("RecordRelationSource")
+  incomingEdges       RecordRelation[]     @relation("RecordRelationTarget")
+  indexValues         RecordIndexValue[]
+  uniqueValues        RecordUniqueValue[]
+  fileAssetReferences FileAssetReference[]
 
   @@index([applicationId, modelId, deletedAt, createdAt])
   @@index([applicationId, modelId, ownerId, deletedAt])
@@ -701,6 +718,53 @@ model RecordUniqueValue {
 
   @@unique([applicationId, modelId, fieldId, valueHash])
   @@unique([recordId, fieldId])
+  @@index([recordId])
+}
+
+model FileAsset {
+  id               String          @id @default(uuid()) @db.Uuid
+  workspaceId      String          @db.Uuid
+  applicationId    String          @db.Uuid
+  storageKey       String          @unique
+  originalName     String
+  mimeType         String
+  sizeBytes        BigInt
+  checksum         String
+  status           FileAssetStatus @default(PENDING)
+  access           FileAssetAccess @default(PRIVATE)
+  scanProvider     String?
+  scanResult       String?
+  version          Int             @default(1)
+  createdBy        String          @db.Uuid
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  deletedAt        DateTime?
+  lastReferencedAt DateTime?
+
+  workspace   Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  application Application          @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  creator     User                 @relation("FileAssetCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  references  FileAssetReference[]
+
+  @@index([applicationId, status, deletedAt, createdAt])
+  @@index([workspaceId, createdAt])
+  @@index([checksum])
+}
+
+model FileAssetReference {
+  id        String   @id @default(uuid()) @db.Uuid
+  assetId   String   @db.Uuid
+  recordId  String   @db.Uuid
+  fieldId   String   @db.Uuid
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+
+  asset  FileAsset         @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  record ApplicationRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  field  DataField         @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@unique([recordId, fieldId, position])
+  @@index([assetId])
   @@index([recordId])
 }
 

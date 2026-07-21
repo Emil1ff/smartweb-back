@@ -37,6 +37,7 @@
     "audit:application-system": "node scripts/application-system-pages-api-audit.mjs",
     "audit:application-catalog": "node scripts/application-catalog-api-audit.mjs",
     "audit:schema-impact": "node scripts/schema-impact-api-audit.mjs",
+    "audit:files": "node scripts/file-assets-api-audit.mjs",
     "check:integrations": "node scripts/check-integrations.mjs",
     "dev:create-root": "node scripts/create-local-root.mjs"
   },
@@ -61,6 +62,7 @@
     "google-auth-library": "^10.9.0",
     "helmet": "^8.3.0",
     "ioredis": "^5.11.1",
+    "multer": "^2.2.0",
     "nodemailer": "^9.0.3",
     "otplib": "^12.0.1",
     "pg": "^8.22.0",
@@ -78,6 +80,7 @@
     "@nestjs/testing": "^11.0.1",
     "@types/express": "^5.0.0",
     "@types/jest": "^30.0.0",
+    "@types/multer": "^2.2.0",
     "@types/node": "^24.0.0",
     "@types/nodemailer": "^8.0.1",
     "@types/qrcode": "^1.5.6",

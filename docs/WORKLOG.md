@@ -4,6 +4,37 @@ Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəy
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
 
+# 2026-07-21 — Application file asset integration
+
+- `feature/file-asset-integration` branch-ində `FileAsset` və `FileAssetReference` persistence modelləri,
+  `FileAssetStatus`/`FileAssetAccess` enum-ları və local object-storage adapter-i quruldu. Binary DB-yə deyil,
+  server-generated tenant path-də saxlanılır; metadata SHA-256 checksum və scan nəticəsini daşıyır.
+- Multipart upload üçün ölçü və MIME allow-list, image/PDF/Office magic-byte, JSON/text integrity və EICAR marker
+  yoxlamaları tətbiq edildi. Application storage quota-sı application row lock altında hesablanır və paralel
+  upload-la limit aşılması bloklanır.
+- HMAC-SHA256 signed access URL asset/application/expiry-yə bağlandı. Token başqa application-da və ya müddəti
+  bitdikdən sonra işləmir. PRIVATE asset metadata-sı yalnız uploader və application Owner-a görünür;
+  `APPLICATION_PUBLIC` application üzvlərinə açıla bilər.
+- `IMAGE`, `FILE`, `MULTIPLE_FILES` record sahələri artıq sərbəst URL/string deyil, yalnız eyni application-un
+  active `READY` asset UUID-lərini qəbul edir. Reference-lər record create/update transaction-ında lock altında
+  sinxronlaşdırılır; active reference olan asset silinə bilmir. IMAGE sahəsində qeyri-image MIME bloklanır.
+- Asset create/delete audit və transactional outbox hadisələri, optimistic delete version-u, AZ/EN/RU response,
+  Swagger multipart contract, production env validation və `.storage` git ignore əlavə edildi.
+
+Endpoint-lər:
+
+- `POST/GET /applications/{id}/assets`
+- `GET/DELETE /applications/{id}/assets/{assetId}`
+- `POST /applications/{id}/assets/{assetId}/access-url`
+- `GET /applications/{id}/assets/content?token=...`
+
+Yoxlama:
+
+- File asset real HTTP/PostgreSQL/filesystem auditi — `32/32` uğurlu; multipart, signature/malware rejection,
+  quota rejection, signed content, cross-tenant token, PRIVATE visibility, record reference və safe deletion daxildir.
+- Record engine regression auditi — `54/54` uğurlu.
+- Backend build, files/records/config ESLint və migration status — uğurlu (`22` migration).
+
 # 2026-07-21 — Dynamic schema impact analysis
 
 - `feature/schema-impact-analysis` branch-ində model, field və relation deletion üçün ayrıca impact-preview

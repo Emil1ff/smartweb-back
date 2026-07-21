@@ -87,6 +87,7 @@ Unique: normalized username/email, phone when non-null. Index: `(status,deleted_
 - `record_relations`: id/application_id/relation_id/source_record_id/target_record_id/created metadata; unique relation+source+target; relation-specific cardinality unique indexes.
 - `record_index_values`: id/application/model/record/field/value_text/value_numeric/value_time/value_bool; only configured indexed fields, typed indexes.
 - `file_assets`: id/workspace/application/storage_key/original_name/mime/size/checksum/status/access/createdBy/timestamps/deletedAt; unique storageKey.
+- `file_asset_references`: id/asset_id/record_id/field_id/position/created_at; unique `(record_id,field_id,position)`, asset usage və təhlükəsiz delete invariant-i.
 
 ## Builder və publishing
 
@@ -115,4 +116,3 @@ Unique: normalized username/email, phone when non-null. Index: `(status,deleted_
 - Audit/outbox normal user CRUD ilə silinmir.
 - Expired token/challenge/idempotency/preview background cleanup ilə purge olunur.
 - Application purge scope üzrə record, relation, page, version, file və cache cleanup job-ları yaradır.
-
