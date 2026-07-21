@@ -4,6 +4,45 @@ Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəy
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
 
+# 2026-07-21 — Application system pages runtime
+
+- `feature/application-system-pages` branch-ində platform profil/settings/notification qatından ayrı
+  application-scoped system-page runtime quruldu.
+- `ApplicationMemberProfile`, `ApplicationMemberPreference` və `ApplicationSystemSetting` modelləri əlavə
+  edildi. Profile və preferences membership-ə, settings isə application-a məxsusdur; bütün update-lər
+  optimistic version ilə qorunur.
+- Application Owner üçün settings idarəsi və application üzvlərinə `ALL`/`SELECTED` bildiriş göndərilməsi
+  əlavə edildi. Recipient seçimi global user ID ilə deyil, həmin application-un aktiv membership ID-si ilə
+  aparılır; bildirişi deaktiv etmiş üzv recipient siyahısına daxil edilmir.
+- Platform və application inbox-ları persistence səviyyəsində `Notification.applicationId` ilə ayrıldı.
+  Platform list/read/read-all/sent endpoint-ləri application bildirişini görə və dəyişə bilmir.
+- `AuditLog.applicationId` birbaşa tenant scope kimi əlavə edildi. SIMPLE member yalnız öz hadisələrini,
+  Owner hamısını görür; RBAC-da `system.audit.View` system permission-u digər üzvlərin auditini açır.
+  Audit endpoint-i yalnız read contract verir və `appendOnly: true` qaytarır.
+- Profile, Notifications, Audit və Settings system səhifələrinə konkret runtime API binding metadata-sı
+  yazılır; migration mövcud system səhifələri, settings row-ları, audit permission-u və birbaşa application
+  audit qeydlərini backfill edir.
+- AZ/EN/RU localization, Swagger contract və ayrıca `application-system` modulu əlavə edildi.
+
+Endpoint-lər:
+
+- `GET/PATCH /applications/{id}/system/profile`
+- `GET/PATCH /applications/{id}/system/preferences`
+- `GET/PATCH /applications/{id}/system/settings`
+- `GET /applications/{id}/system/notifications`
+- `PATCH /applications/{id}/system/notifications/{recipientId}/read`
+- `POST /applications/{id}/system/notifications/read-all`
+- `POST /applications/{id}/system/notifications/send`
+- `GET /applications/{id}/system/audit`
+
+Yoxlama:
+
+- Application system real HTTP/PostgreSQL auditi — `30/30` uğurlu; SIMPLE və RBAC audit visibility-si də daxildir.
+- Application access regression auditi — `51/51` uğurlu.
+- Access-mode regression auditi — `29/29` uğurlu.
+- Prisma format/validate, migration apply/status — uğurlu (`20` migration, schema aktualdır).
+- Backend build və dəyişən scope üzrə ESLint — uğurlu.
+
 # 2026-07-21 — Application public self-registration
 
 - `feature/application-public-registration` branch-ində application-scoped açıq qeydiyyat axını quruldu.

@@ -26,6 +26,10 @@ import {
   resolveLanguage,
   type TranslationKey,
 } from '@/common/i18n/translations';
+import {
+  APPLICATION_SYSTEM_PAGE_BINDINGS,
+  APPLICATION_SYSTEM_PERMISSIONS,
+} from '@/modules/application-system/constants/application-system.constants';
 
 const systemPages = [
   {
@@ -40,24 +44,28 @@ const systemPages = [
     name: 'Profile',
     slug: 'profile',
     type: BuilderPageType.SYSTEM,
+    binding: APPLICATION_SYSTEM_PAGE_BINDINGS.profile,
   },
   {
     key: 'system-notifications',
     name: 'Notifications',
     slug: 'notifications',
     type: BuilderPageType.SYSTEM,
+    binding: APPLICATION_SYSTEM_PAGE_BINDINGS.notifications,
   },
   {
     key: 'system-audit',
     name: 'Audit logs',
     slug: 'audit',
     type: BuilderPageType.SYSTEM,
+    binding: APPLICATION_SYSTEM_PAGE_BINDINGS.audit,
   },
   {
     key: 'system-settings',
     name: 'Settings',
     slug: 'settings',
     type: BuilderPageType.SYSTEM,
+    binding: APPLICATION_SYSTEM_PAGE_BINDINGS.settings,
   },
 ] as const;
 
@@ -128,30 +136,41 @@ export class ApplicationsService {
                 role: ApplicationMemberRole.OWNER,
               },
             },
+            systemSettings: { create: { updatedBy: actor.id } },
           },
         });
         if (dto.accessMode === ApplicationAccessMode.RBAC)
-          await tx.applicationRole.createMany({
-            data: [
-              {
+          await Promise.all([
+            tx.applicationRole.createMany({
+              data: [
+                {
+                  applicationId: application.id,
+                  name: 'Application Owner',
+                  normalizedName: 'APPLICATION_OWNER',
+                  description:
+                    'Virtual owner role with application-wide access.',
+                  priority: 1000,
+                  isSystem: true,
+                  isOwner: true,
+                },
+                {
+                  applicationId: application.id,
+                  name: 'Application User',
+                  normalizedName: 'APPLICATION_USER',
+                  description: 'Default role assigned to application users.',
+                  isSystem: true,
+                  isDefault: true,
+                },
+              ],
+            }),
+            tx.applicationPermission.create({
+              data: {
                 applicationId: application.id,
-                name: 'Application Owner',
-                normalizedName: 'APPLICATION_OWNER',
-                description: 'Virtual owner role with application-wide access.',
-                priority: 1000,
+                ...APPLICATION_SYSTEM_PERMISSIONS.AUDIT_VIEW,
                 isSystem: true,
-                isOwner: true,
               },
-              {
-                applicationId: application.id,
-                name: 'Application User',
-                normalizedName: 'APPLICATION_USER',
-                description: 'Default role assigned to application users.',
-                isSystem: true,
-                isDefault: true,
-              },
-            ],
-          });
+            }),
+          ]);
         const panel = await tx.applicationPanel.create({
           data: {
             applicationId: application.id,
@@ -173,6 +192,10 @@ export class ApplicationsService {
             type: page.type,
             status: BuilderPageStatus.DRAFT,
             layout: { version: 1, grid: { columns: 12 } },
+            presentation:
+              'binding' in page
+                ? { version: 1, systemBinding: page.binding }
+                : undefined,
             order,
             isHome: 'isHome' in page ? page.isHome : false,
             isSystem: page.type === BuilderPageType.SYSTEM,

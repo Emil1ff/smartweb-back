@@ -124,7 +124,19 @@ Gateway runtime `Host → domain_mappings(ACTIVE) → applications(ACTIVE) → p
 
 ## System pages runtime ownership
 
-- Profile: users/user_profiles/user_settings + application_memberships.application_profile.
-- Notifications: notifications scoped user/application.
-- Audit: audit_logs scoped application; SIMPLE owner/all, user/own; RBAC permission.
-- Settings: personal user settings və application settings ayrı endpoint/policy.
+- Profile: platform `UserProfile` dəyişmir; application görünüşü `ApplicationMemberProfile` ilə membership-ə bağlanır.
+- Preferences: `ApplicationMemberPreference` locale/timezone və notification seçimlərini application üzrə saxlayır.
+- Notifications: `Notification.applicationId` platform inbox-u ilə application inbox-unu sərt ayırır.
+- Audit: `AuditLog.applicationId` tenant scope-dur; SIMPLE Owner/all, member/own; RBAC-da `system.audit.View`.
+- Settings: personal user settings və owner-only `ApplicationSystemSetting` ayrı endpoint/policy-dir.
+
+| Endpoint | Policy | Davranış |
+|---|---|---|
+| `GET/PATCH /applications/{id}/system/profile` | aktiv application member | self profile; application setting edit-i söndürə bilər; version `0` create contract-dır |
+| `GET/PATCH /applications/{id}/system/preferences` | aktiv application member | self locale/timezone/notification preferences; optimistic version |
+| `GET/PATCH /applications/{id}/system/settings` | application Owner/root | application operational defaults; optimistic version + audit/outbox |
+| `GET /applications/{id}/system/notifications` | aktiv application member | yalnız həmin application və cari user recipient row-ları |
+| `PATCH /applications/{id}/system/notifications/{recipientId}/read` | recipient | application + user scope birlikdə yoxlanır |
+| `POST /applications/{id}/system/notifications/read-all` | aktiv application member | yalnız cari application inbox-u dəyişir |
+| `POST /applications/{id}/system/notifications/send` | application Owner/root | `ALL` və ya membership ID əsaslı `SELECTED`; audit/outbox atomik |
+| `GET /applications/{id}/system/audit` | aktiv member | Owner/all, SIMPLE member/own, RBAC permission/all; append-only read projection |

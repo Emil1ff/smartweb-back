@@ -26,7 +26,10 @@ export class NotificationsService {
     const where: Prisma.UserNotificationWhereInput = {
       userId: actor.id,
       ...(query.unreadOnly ? { readAt: null } : {}),
-      notification: { OR: [{ expiresAt: null }, { expiresAt: { gt: now } }] },
+      notification: {
+        applicationId: null,
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      },
     };
     const [items, unreadCount] = await Promise.all([
       this.prisma.userNotification.findMany({
@@ -40,6 +43,7 @@ export class NotificationsService {
           userId: actor.id,
           readAt: null,
           notification: {
+            applicationId: null,
             OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
           },
         },
@@ -58,12 +62,17 @@ export class NotificationsService {
   async markRead(lang: string, actor: AuthenticatedUser, id: string) {
     const readAt = new Date();
     const result = await this.prisma.userNotification.updateMany({
-      where: { id, userId: actor.id, readAt: null },
+      where: {
+        id,
+        userId: actor.id,
+        readAt: null,
+        notification: { applicationId: null },
+      },
       data: { readAt },
     });
     if (!result.count) {
       const exists = await this.prisma.userNotification.findFirst({
-        where: { id, userId: actor.id },
+        where: { id, userId: actor.id, notification: { applicationId: null } },
       });
       if (!exists)
         throw new NotFoundException({
@@ -80,7 +89,11 @@ export class NotificationsService {
 
   async markAllRead(lang: string, actor: AuthenticatedUser) {
     const result = await this.prisma.userNotification.updateMany({
-      where: { userId: actor.id, readAt: null },
+      where: {
+        userId: actor.id,
+        readAt: null,
+        notification: { applicationId: null },
+      },
       data: { readAt: new Date() },
     });
     return buildLocalizedResponse(resolveLanguage(lang), {
@@ -154,6 +167,7 @@ export class NotificationsService {
 
   async sent(lang: string, query: ListNotificationsDto) {
     const notifications = await this.prisma.notification.findMany({
+      where: { applicationId: null },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: query.limit,
       include: {

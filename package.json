@@ -34,6 +34,7 @@
     "audit:ui-runtime": "node scripts/application-ui-runtime-api-audit.mjs",
     "audit:access-mode": "node scripts/application-access-mode-api-audit.mjs",
     "audit:public-registration": "node scripts/application-public-registration-api-audit.mjs",
+    "audit:application-system": "node scripts/application-system-pages-api-audit.mjs",
     "check:integrations": "node scripts/check-integrations.mjs",
     "dev:create-root": "node scripts/create-local-root.mjs"
   },

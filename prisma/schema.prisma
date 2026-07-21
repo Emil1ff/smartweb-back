@@ -296,21 +296,24 @@ model OutboxEvent {
 }
 
 model Notification {
-  id        String               @id @default(uuid()) @db.Uuid
-  title     String
-  message   String
-  type      NotificationType     @default(INFO)
-  audience  NotificationAudience @default(SELECTED)
-  actionUrl String?
-  createdBy String               @db.Uuid
-  createdAt DateTime             @default(now())
-  expiresAt DateTime?
+  id            String               @id @default(uuid()) @db.Uuid
+  title         String
+  message       String
+  type          NotificationType     @default(INFO)
+  audience      NotificationAudience @default(SELECTED)
+  actionUrl     String?
+  createdBy     String               @db.Uuid
+  createdAt     DateTime             @default(now())
+  expiresAt     DateTime?
+  applicationId String?              @db.Uuid
 
-  creator    User               @relation("NotificationCreator", fields: [createdBy], references: [id], onDelete: Restrict)
-  recipients UserNotification[]
+  creator     User               @relation("NotificationCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  application Application?       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  recipients  UserNotification[]
 
   @@index([createdBy, createdAt])
   @@index([createdAt])
+  @@index([applicationId, createdAt])
 }
 
 model UserNotification {
@@ -371,8 +374,8 @@ model Application {
   updatedAt        DateTime                    @updatedAt
   deletedAt        DateTime?
 
-  workspace          Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  creator            User                    @relation("ApplicationCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  workspace          Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  creator            User                      @relation("ApplicationCreator", fields: [createdBy], references: [id], onDelete: Restrict)
   panels             ApplicationPanel[]
   pages              BuilderPage[]
   components         BuilderComponent[]
@@ -389,6 +392,9 @@ model Application {
   invitations        ApplicationInvitation[]
   accessRoles        ApplicationRole[]
   accessPermissions  ApplicationPermission[]
+  systemSettings     ApplicationSystemSetting?
+  notifications      Notification[]
+  auditLogs          AuditLog[]
 
   @@unique([workspaceId, slug])
   @@index([workspaceId, status, deletedAt])
@@ -716,13 +722,63 @@ model ApplicationMembership {
   updatedAt     DateTime                    @updatedAt
   deletedAt     DateTime?
 
-  application Application                 @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  user        User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  application Application                  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  user        User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
   roles       ApplicationRoleAssignment[]
+  profile     ApplicationMemberProfile?
+  preferences ApplicationMemberPreference?
 
   @@unique([applicationId, userId])
   @@index([userId, status, deletedAt])
   @@index([applicationId, role, status, deletedAt])
+}
+
+model ApplicationMemberProfile {
+  id           String   @id @default(uuid()) @db.Uuid
+  membershipId String   @unique @db.Uuid
+  displayName  String?
+  jobTitle     String?
+  avatar       String?
+  bio          String?
+  metadata     Json?
+  version      Int      @default(1)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  membership ApplicationMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+}
+
+model ApplicationMemberPreference {
+  id                   String   @id @default(uuid()) @db.Uuid
+  membershipId         String   @unique @db.Uuid
+  locale               String?
+  timezone             String?
+  notificationsEnabled Boolean  @default(true)
+  emailNotifications   Boolean  @default(true)
+  pushNotifications    Boolean  @default(false)
+  version              Int      @default(1)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  membership ApplicationMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+}
+
+model ApplicationSystemSetting {
+  id                        String   @id @default(uuid()) @db.Uuid
+  applicationId             String   @unique @db.Uuid
+  supportEmail              String?
+  defaultTimezone           String?
+  dateFormat                String?
+  timeFormat                String?
+  currency                  String?
+  allowMemberProfileEditing Boolean  @default(true)
+  notificationRetentionDays Int      @default(90)
+  version                   Int      @default(1)
+  updatedBy                 String   @db.Uuid
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 }
 
 model ApplicationInvitation {
@@ -1039,27 +1095,30 @@ model LoginHistory {
 }
 
 model AuditLog {
-  id          String   @id @default(uuid()) @db.Uuid
-  userId      String?  @db.Uuid
-  workspaceId String?  @db.Uuid
-  action      String
-  resource    String?
-  resourceId  String?
-  oldValue    Json?
-  newValue    Json?
-  ipAddress   String?
-  browser     String?
-  os          String?
-  device      String?
-  status      String?
-  description String?
-  createdAt   DateTime @default(now())
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String?  @db.Uuid
+  workspaceId   String?  @db.Uuid
+  applicationId String?  @db.Uuid
+  action        String
+  resource      String?
+  resourceId    String?
+  oldValue      Json?
+  newValue      Json?
+  ipAddress     String?
+  browser       String?
+  os            String?
+  device        String?
+  status        String?
+  description   String?
+  createdAt     DateTime @default(now())
 
-  user      User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
-  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  user        User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+  workspace   Workspace?   @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+  application Application? @relation(fields: [applicationId], references: [id], onDelete: SetNull)
 
   @@index([userId])
   @@index([workspaceId, createdAt])
+  @@index([applicationId, createdAt])
 }
 
 model Language {

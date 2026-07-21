@@ -22,6 +22,7 @@ import {
   buildLocalizedResponse,
   resolveLanguage,
 } from '@/common/i18n/translations';
+import { APPLICATION_SYSTEM_PAGE_BINDINGS } from '@/modules/application-system/constants/application-system.constants';
 
 @Injectable()
 export class PanelsService {
@@ -78,32 +79,59 @@ export class PanelsService {
           },
         });
         const templates = [
-          ['home', 'Dashboard', 'home', BuilderPageType.DASHBOARD, true],
-          ['profile', 'Profile', 'profile', BuilderPageType.SYSTEM, false],
+          ['home', 'Dashboard', 'home', BuilderPageType.DASHBOARD, true, null],
+          [
+            'profile',
+            'Profile',
+            'profile',
+            BuilderPageType.SYSTEM,
+            false,
+            APPLICATION_SYSTEM_PAGE_BINDINGS.profile,
+          ],
           [
             'notifications',
             'Notifications',
             'notifications',
             BuilderPageType.SYSTEM,
             false,
+            APPLICATION_SYSTEM_PAGE_BINDINGS.notifications,
           ],
-          ['audit', 'Audit logs', 'audit', BuilderPageType.SYSTEM, false],
-          ['settings', 'Settings', 'settings', BuilderPageType.SYSTEM, false],
+          [
+            'audit',
+            'Audit logs',
+            'audit',
+            BuilderPageType.SYSTEM,
+            false,
+            APPLICATION_SYSTEM_PAGE_BINDINGS.audit,
+          ],
+          [
+            'settings',
+            'Settings',
+            'settings',
+            BuilderPageType.SYSTEM,
+            false,
+            APPLICATION_SYSTEM_PAGE_BINDINGS.settings,
+          ],
         ] as const;
         await tx.builderPage.createMany({
-          data: templates.map(([key, name, slug, type, isHome], index) => ({
-            applicationId,
-            panelId: created.id,
-            key: `${dto.key}_${key}`,
-            name,
-            slug,
-            type,
-            status: BuilderPageStatus.DRAFT,
-            layout: { version: 1, grid: { columns: 12 } },
-            order: index,
-            isHome,
-            isSystem: type === BuilderPageType.SYSTEM,
-          })),
+          data: templates.map(
+            ([key, name, slug, type, isHome, binding], index) => ({
+              applicationId,
+              panelId: created.id,
+              key: `${dto.key}_${key}`,
+              name,
+              slug,
+              type,
+              status: BuilderPageStatus.DRAFT,
+              layout: { version: 1, grid: { columns: 12 } },
+              presentation: binding
+                ? { version: 1, systemBinding: binding }
+                : undefined,
+              order: index,
+              isHome,
+              isSystem: type === BuilderPageType.SYSTEM,
+            }),
+          ),
         });
         await tx.application.update({
           where: { id: applicationId },
