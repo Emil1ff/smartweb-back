@@ -26,6 +26,7 @@ import { SessionService } from '@/modules/auth/services/sessions/session.service
 import { TokenService } from '@/modules/auth/services/tokens/token.service';
 import { RefreshTokenService } from '@/modules/auth/services/tokens/refresh-token.service';
 import { TokenRevocationService } from '@/modules/auth/services/tokens/token-revocation.service';
+import { UserRegistrationService } from '@/modules/auth/services/user-registration.service';
 
 @Module({
   imports: [
@@ -74,7 +75,14 @@ import { TokenRevocationService } from '@/modules/auth/services/tokens/token-rev
     TokenService,
     RefreshTokenService,
     TokenRevocationService,
+    UserRegistrationService,
   ],
-  exports: [AuthService, JwtModule],
+  exports: [
+    AuthService,
+    JwtModule,
+    TokenService,
+    AuthOutboxService,
+    UserRegistrationService,
+  ],
 })
 export class AuthModule {}

@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { ApplicationMembershipStatus } from '@prisma/client';
 import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
@@ -181,6 +182,65 @@ export class EmailVerificationService {
         where: { id: token.userId },
         data: { emailVerified: true },
       });
+      const pendingMemberships = await tx.applicationMembership.findMany({
+        where: {
+          userId: token.userId,
+          status: ApplicationMembershipStatus.PENDING_VERIFICATION,
+          deletedAt: null,
+        },
+        select: {
+          id: true,
+          applicationId: true,
+          application: { select: { workspaceId: true } },
+        },
+      });
+      if (pendingMemberships.length) {
+        for (const membership of pendingMemberships) {
+          const activated = await tx.applicationMembership.updateMany({
+            where: {
+              id: membership.id,
+              status: ApplicationMembershipStatus.PENDING_VERIFICATION,
+              deletedAt: null,
+            },
+            data: {
+              status: ApplicationMembershipStatus.ACTIVE,
+              joinedAt: now,
+              version: { increment: 1 },
+            },
+          });
+          if (!activated.count) continue;
+          await tx.auditLog.create({
+            data: {
+              userId: token.userId,
+              workspaceId: membership.application.workspaceId,
+              action: 'APPLICATION_SELF_REGISTRATION_COMPLETED',
+              resource: 'ApplicationMembership',
+              resourceId: membership.id,
+              newValue: {
+                applicationId: membership.applicationId,
+                userId: token.userId,
+                status: ApplicationMembershipStatus.ACTIVE,
+              },
+              ipAddress: this.requestContext.get()?.ip,
+              status: 'SUCCESS',
+            },
+          });
+          await tx.outboxEvent.create({
+            data: {
+              eventType: 'application.self_registration.completed.v1',
+              aggregateType: 'ApplicationMembership',
+              aggregateId: membership.id,
+              payload: {
+                eventVersion: 1,
+                applicationId: membership.applicationId,
+                workspaceId: membership.application.workspaceId,
+                userId: token.userId,
+                status: ApplicationMembershipStatus.ACTIVE,
+              },
+            },
+          });
+        }
+      }
       await tx.auditLog.create({
         data: {
           userId: token.userId,

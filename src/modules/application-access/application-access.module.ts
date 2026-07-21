@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ApplicationsModule } from '@/modules/applications/applications.module';
+import { AuthModule } from '@/modules/auth/auth.module';
 import { ApplicationAccessController } from '@/modules/application-access/controllers/application-access.controller';
 import { ApplicationRbacController } from '@/modules/application-access/controllers/application-rbac.controller';
 import { ApplicationAccessPolicyService } from '@/modules/application-access/policies/application-access-policy.service';
@@ -9,10 +10,16 @@ import { ApplicationAccessService } from '@/modules/application-access/services/
 import { ApplicationRbacService } from '@/modules/application-access/services/application-rbac.service';
 import { ApplicationAccessModeService } from '@/modules/application-access/services/application-access-mode.service';
 import { ApplicationAccessModeImpactService } from '@/modules/application-access/services/application-access-mode-impact.service';
+import { ApplicationRegistrationController } from '@/modules/application-access/controllers/application-registration.controller';
+import { ApplicationRegistrationService } from '@/modules/application-access/services/application-registration.service';
 
 @Module({
-  imports: [ApplicationsModule],
-  controllers: [ApplicationAccessController, ApplicationRbacController],
+  imports: [ApplicationsModule, AuthModule],
+  controllers: [
+    ApplicationAccessController,
+    ApplicationRbacController,
+    ApplicationRegistrationController,
+  ],
   providers: [
     ApplicationAccessPolicyService,
     ApplicationRuntimePolicyService,
@@ -21,6 +28,7 @@ import { ApplicationAccessModeImpactService } from '@/modules/application-access
     ApplicationRbacService,
     ApplicationAccessModeService,
     ApplicationAccessModeImpactService,
+    ApplicationRegistrationService,
   ],
   exports: [
     ApplicationAccessPolicyService,

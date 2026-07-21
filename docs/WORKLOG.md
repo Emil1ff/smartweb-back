@@ -4,6 +4,34 @@ Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəy
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
 
+# 2026-07-21 — Application public self-registration
+
+- `feature/application-public-registration` branch-ində application-scoped açıq qeydiyyat axını quruldu.
+- `GET/POST /applications/{id}/registration` yalnız publish olunmuş, `ACTIVE` və `PUBLIC` registration
+  mode-da olan application üçün public işləyir; `CLOSED`, `INVITE_ONLY`, unpublished və silinmiş tətbiqlər
+  resurs mövcudluğunu sızdırmayan `404` qaytarır.
+- Yeni account və application membership eyni transaction-da yaradılır. Membership e-poçt təsdiqlənənə
+  qədər `PENDING_VERIFICATION` qalır və runtime-a buraxılmır; email verification confirm onu atomik `ACTIVE`
+  edir. RBAC application-da default role pending mərhələdə idempotent təyin olunur.
+- Təsdiqlənmiş mövcud SmartWeb istifadəçisi `POST /applications/{id}/registration/join` ilə PUBLIC
+  application-a qoşula bilir. Admin tərəfindən suspend/remove edilmiş membership öz-özünə reaktivasiya
+  edilmir; owner müdaxiləsi tələb olunur.
+- Registration mode ümumi application PATCH-dən çıxarıldı. Yalnız application Owner/root üçün optimistic
+  version, draft revision, audit və outbox ilə qorunan `PATCH /applications/{id}/registration` endpoint-i
+  yaradıldı.
+- Platform və application qeydiyyatının user creation qaydaları `UserRegistrationService` daxilində
+  birləşdirildi; iki fərqli password/profile/role bootstrap implementasiyası saxlanılmır.
+- Public endpoint-lərə ayrıca rate limit, AZ/EN/RU cavabları, Swagger contract və
+  `20260721160823_application_public_registration` migration-u əlavə edildi.
+
+Yoxlama:
+
+- Application public-registration real HTTP auditi — `17/17` uğurlu.
+- Application access regression auditi — `51/51` uğurlu.
+- Access-mode regression auditi — `29/29` uğurlu.
+- Prisma format/validate/generate və migration apply — uğurlu.
+- Backend build və dəyişən scope üzrə ESLint — uğurlu.
+
 # 2026-07-21 — SIMPLE/RBAC access-mode migration
 
 - `feature/application-access-mode-migration` branch-i açıldı; dəyişikliklər yalnız lokal backend-də

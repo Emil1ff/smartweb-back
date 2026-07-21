@@ -24,6 +24,7 @@ import { AUTH_EVENTS } from '@/modules/auth/constants/auth-events.constants';
 import { TokenService } from '@/modules/auth/services/tokens/token.service';
 import { RefreshTokenService } from '@/modules/auth/services/tokens/refresh-token.service';
 import { TokenRevocationService } from '@/modules/auth/services/tokens/token-revocation.service';
+import { UserRegistrationService } from '@/modules/auth/services/user-registration.service';
 
 type AuthActionResponse = {
   success: boolean;
@@ -52,6 +53,7 @@ export class AuthService {
     private readonly tokens: TokenService,
     private readonly refreshTokens: RefreshTokenService,
     private readonly revocations: TokenRevocationService,
+    private readonly userRegistration: UserRegistrationService,
   ) {}
 
   async register(
@@ -59,46 +61,11 @@ export class AuthService {
     registerDto: RegisterDto,
   ): Promise<AuthActionResponse> {
     const language = resolveLanguage(lang);
-    const username = registerDto.username.trim().toLowerCase();
-    const email = registerDto.email.trim().toLowerCase();
-    const passwordHash = await bcrypt.hash(registerDto.password, 12);
+    const prepared = await this.userRegistration.prepare(registerDto);
 
     try {
       const result = await this.prisma.$transaction(async (tx) => {
-        const languageRecord = await tx.language.findUnique({
-          where: { code: language },
-        });
-        const defaultRole = await tx.role.findFirst({
-          where: { isDefault: true },
-        });
-        if (!defaultRole) throw new Error('Default role is not configured.');
-
-        const user = await tx.user.create({
-          data: {
-            username,
-            email,
-            phoneNumber: registerDto.phoneNumber,
-            passwordHash,
-            defaultLanguageId: languageRecord?.id,
-            profile: {
-              create: {
-                firstName: registerDto.firstName?.trim(),
-                lastName: registerDto.lastName?.trim(),
-              },
-            },
-            roles: {
-              create: { roleId: defaultRole.id },
-            },
-            settings: {
-              create: {
-                languageId: languageRecord?.id,
-              },
-            },
-            notificationPreferences: {
-              create: {},
-            },
-          },
-        });
+        const user = await this.userRegistration.create(tx, language, prepared);
 
         const issued = await this.tokens.issue(tx, user, language);
         const context = this.requestContext.get();

@@ -94,11 +94,6 @@ export class UpdateApplicationDto {
   @IsEnum(ApplicationVisibility)
   visibility?: ApplicationVisibility;
 
-  @ApiPropertyOptional({ enum: ApplicationRegistrationMode })
-  @IsOptional()
-  @IsEnum(ApplicationRegistrationMode)
-  registrationMode?: ApplicationRegistrationMode;
-
   @ApiPropertyOptional({
     enum: [
       ApplicationStatus.DRAFT_ONLY,

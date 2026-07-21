@@ -60,7 +60,7 @@ Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, loca
 ## P6 — Application users və access
 
 - [x] application membership və invitation lifecycle
-- [ ] public self-registration
+- [x] public self-registration
 - [x] SIMPLE owner/member lifecycle
 - [x] application-scoped RBAC management
 - [x] model permission generation
