@@ -1,0 +1,99 @@
+import 'dotenv/config';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from '@prisma/client';
+import { PERMISSION_REGISTRY } from './permission.registry';
+
+const databaseUrl =
+  process.env.DATABASE_URL ??
+  'postgresql://postgres:1234@127.0.0.1:5433/smart_back';
+const prisma = new PrismaClient({
+  adapter: new PrismaPg({ connectionString: databaseUrl }),
+});
+
+async function main(): Promise<void> {
+  const languages = [
+    { code: 'az', name: 'Azərbaycan', isDefault: true },
+    { code: 'en', name: 'English', isDefault: false },
+    { code: 'ru', name: 'Русский', isDefault: false },
+  ];
+  for (const language of languages) {
+    await prisma.language.upsert({
+      where: { code: language.code },
+      update: language,
+      create: language,
+    });
+  }
+
+  const roles = [
+    {
+      name: 'Root',
+      normalizedName: 'ROOT',
+      priority: 1000,
+      isSystem: true,
+      isRoot: true,
+      isDefault: false,
+    },
+    {
+      name: 'Admin',
+      normalizedName: 'ADMIN',
+      priority: 900,
+      isSystem: true,
+      isRoot: false,
+      isDefault: false,
+    },
+    {
+      name: 'Customer',
+      normalizedName: 'CUSTOMER',
+      priority: 100,
+      isSystem: true,
+      isRoot: false,
+      isDefault: true,
+    },
+  ];
+  for (const role of roles) {
+    await prisma.role.upsert({
+      where: { normalizedName: role.normalizedName },
+      update: role,
+      create: role,
+    });
+  }
+
+  const registryCodes: string[] = [];
+  for (const entry of PERMISSION_REGISTRY) {
+    const moduleRecord = await prisma.module.upsert({
+      where: { code: entry.code },
+      update: { name: entry.name, icon: entry.icon, order: entry.order, isSystem: true, isActive: true },
+      create: { code: entry.code, name: entry.name, icon: entry.icon, order: entry.order, isSystem: true },
+    });
+    for (const permission of entry.permissions) {
+      registryCodes.push(permission.code);
+      await prisma.permission.upsert({
+        where: { code: permission.code },
+        update: { moduleId: moduleRecord.id, name: permission.name, action: permission.action, group: permission.group, isSystem: true, isActive: true, deprecatedAt: null },
+        create: { moduleId: moduleRecord.id, code: permission.code, name: permission.name, action: permission.action, group: permission.group, isSystem: true },
+      });
+    }
+  }
+
+  await prisma.permission.updateMany({
+    where: { isSystem: true, code: { notIn: registryCodes } },
+    data: { isActive: false, deprecatedAt: new Date() },
+  });
+
+  const adminRole = await prisma.role.findUnique({ where: { normalizedName: 'ADMIN' } });
+  const systemPermissions = await prisma.permission.findMany({ where: { code: { in: registryCodes }, isActive: true }, select: { id: true } });
+  if (adminRole) {
+    await prisma.rolePermission.createMany({
+      data: systemPermissions.map(({ id }) => ({ roleId: adminRole.id, permissionId: id })),
+      skipDuplicates: true,
+    });
+  }
+}
+
+main()
+  .then(() => prisma.$disconnect())
+  .catch(async (error: unknown) => {
+    console.error(error);
+    await prisma.$disconnect();
+    process.exit(1);
+  });

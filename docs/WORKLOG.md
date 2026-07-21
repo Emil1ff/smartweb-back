@@ -1,0 +1,673 @@
+# Smart Back iş jurnalı
+
+Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəyişiklik,
+qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
+saxlanılır; əvvəlki qeydlər silinmir.
+
+## 2026-07-21 — Notification dropdown və ayrıca inbox səhifəsi
+
+- Header konteynerinin `overflow-hidden` davranışı aradan qaldırıldı; notification dropdown artıq navbar sərhədi
+  tərəfindən kəsilmir və tam görünür.
+- Dropdown yalnız son 5 bildirişi göstərən sürətli preview formasına keçirildi.
+- Dropdown footer-inə `Daha çox` action-u əlavə edildi.
+- `Daha çox` admin panelində `/admin/notification-center`, Owner Studio-da isə `/studio/notifications`
+  ünvanına yönləndirir.
+- Hər iki panel üçün sidebar-da görünməyən, amma route sistemində qorunan ortaq notification inbox səhifəsi yaradıldı.
+- Inbox səhifəsinə 100 bildirişin yüklənməsi, unread göstəricisi, hamısını oxu, mətn axtarışı, status/type filterləri,
+  tək bildirişi oxuma və təhlükəsiz daxili action route-a keçid əlavə edildi.
+
+Yoxlama:
+
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+- In-app vizual yoxlama mühitdə aktiv brauzer olmadığı üçün avtomatlaşdırıla bilmədi.
+
+## İş qaydası
+
+- Hər material kod, schema, config və sənəd dəyişikliyi ayrıca qeyd olunur.
+- Qeyddə tarix, sahə, dəyişiklik, səbəb və yoxlama nəticəsi göstərilir.
+- Tam tamamlanmayan məsələ `Açıq məsələ` kimi saxlanılır.
+- Lokal iş production/Azure mühitinə avtomatik tətbiq edilmir.
+- Yeni testlərin yazılması hazırda prioritet deyil; mövcud testlər regressiya
+  yoxlaması üçün qorunur.
+
+## 2026-07-17 — Platform IAM və application IAM sərhədi auditi
+
+Sahə: Prisma schema, Users/Roles/Permissions/Auth modulları və platform access
+sənədləri
+
+- Hazırkı kodun platformanın kök IAM sistemini idarə etdiyi təsdiqləndi:
+  platform user, platform role, platform permission, permission module, session
+  və authorization cache.
+- `APPLICATION-ACCESS.md` sənədində hər yaradılan sistem üçün `SIMPLE | RBAC`
+  modeli nəzərdə tutulub.
+- Prisma schema və runtime modullarında application-scoped member, role,
+  permission və assignment modellərinin hələ implementasiya edilmədiyi təsdiqləndi.
+- Nəticə: platforma-kök IAM əsasları işləkdir, amma hər sistemin öz ayrıca auth/RBAC
+  sistemi hələ kod səviyyəsində tamamlanmayıb.
+- Kök `Role`/`Permission` cədvəllərinə sadəcə `applicationId` əlavə edib iki IAM
+  sərhədini qarışdırmamaq qərarı qorundu; application IAM ayrıca bounded context
+  kimi qurulmalıdır.
+
+Yoxlama: read-only schema və sənəd auditi aparıldı; kod və production dəyişmədi.
+
+## 2026-07-17 — Authorization cache Redis-ə keçirildi
+
+Sahə: `AuthzCacheService`, JWT guard, Roles/Users/Permissions invalidation axını
+
+- Proses yaddaşındakı `Map` əsaslı authorization cache Redis əsaslı paylaşılan
+  cache ilə əvəz edildi.
+- Cache key formatı `iam:authz:user:{userId}` olaraq sabitləndi.
+- Permission kodları deduplicate edilərək JSON formasında TTL ilə saxlanılır.
+- JWT guard cache əməliyyatlarını async gözləyəcək şəkildə yeniləndi.
+- Permission, module, role-permission və user-role dəyişikliklərindən sonrakı
+  invalidation əməliyyatları async Redis invalidation-a keçirildi.
+- Redis read/write/invalidation xətasında authorization allow edilmir: cache miss
+  qaytarılır və JWT guard permission-ları source-of-truth database-dən hesablayır.
+- Service shutdown zamanı Redis connection təhlükəsiz bağlanır.
+- `AUTHZ_CACHE_TTL_SECONDS` lokal və production environment nümunələrinə əlavə
+  edildi; qəbul edilən interval 5–3600 saniyədir, default 60 saniyədir.
+- Mövcud cache testi async API-yə uyğunlaşdırıldı; yeni test əlavə edilmədi.
+
+Yoxlama:
+
+- Əlaqəli ESLint yoxlaması uğurlu.
+- TypeScript/Nest build uğurlu.
+- Production serverə giriş və dəyişiklik edilmədi.
+
+## 2026-07-18 — Smart Front referans arxitekturasına keçirildi
+
+- `smart-front`, `D:\vivex\projects\SmartLife-web` layihəsinin page/layout/config/route/
+  service/store/widget bölgüsünə uyğun restrukturizasiya edildi.
+- Auth səhifəsi həmin referansın light sign-in/QR kompozisiyasına uyğunlaşdırıldı və
+  dark-mode switch çıxarıldı.
+- Auth QR paneli saxta şəkil əvəzinə mövcud Smart Back QR create/status/exchange
+  endpoint-lərinə bağlandı.
+- Workspace UI enum xətası düzəldildi: frontend artıq backend-ə yalnız `PERSONAL` və
+  `COMPANY` göndərir.
+- Dəyişiklik və yoxlamaların tam siyahısı `smart-front/WORKLOG.md` faylındadır.
+- Smart Back source koduna, schema-ya və production serverə dəyişiklik edilmədi.
+
+## 2026-07-17 — Permissions strukturunun real qatlara ayrılması
+
+Sahə: `src/modules/permissions`
+
+- `ModulesController` və `PermissionsController` ayrı saxlanıldı. Səbəb:
+  `Module` və `Permission` ayrıca Prisma modeli, biznes resource-u və
+  `/api/{lang}/modules`, `/api/{lang}/permissions` route kontraktıdır.
+- Boş `repositories/` qovluğu real `ModuleRepository` və
+  `PermissionRepository` implementasiyaları ilə dolduruldu.
+- Catalog/detail/list read sorğuları service-lərdən repository qatına çıxarıldı.
+- Boş `mappers/` qovluğu real `module.mapper.ts` və `permission.mapper.ts` ilə
+  dolduruldu; response mapping service-lərdən çıxarıldı.
+- Qeyri-müəyyən `CatalogSupportService` adı
+  `PermissionCatalogSupportService` olaraq dəyişdirildi. Roles və Users
+  modullarındakı dependency import-ları yeni ada keçirildi.
+- İstifadə olunmayan boş `events/` qovluğu silindi.
+- Repository payload-ları və mapper-lər Prisma tipləri ilə compile-time təhlükəsiz
+  edildi.
+- Dəyişiklik toxunan Permissions, Roles və Users faylları Prettier qaydasına
+  salındı; biznes davranışı və endpoint URL-ləri dəyişdirilmədi.
+
+Yoxlama:
+
+- Permissions ESLint yoxlaması uğurlu.
+- TypeScript/Nest build uğurlu.
+- Qərara uyğun yeni test yazılmadı.
+- Production serverə giriş və dəyişiklik edilmədi.
+
+## 2026-07-17 — Permissions localization və type-safety təmizliyi
+
+Sahə: `src/modules/permissions`, `src/common/i18n/locales`
+
+- Module/Permission not-found, duplicate-code və optimistic version conflict
+  xətaları ingiliscə hardcode-dan çıxarıldı.
+- Həmin business error mesajları `az`, `en`, `ru` locale kataloqlarına əlavə
+  edildi və request-də seçilmiş dilə bağlandı.
+- Permission və module response mapper-lərindəki `any` tipləri Prisma payload
+  tipləri ilə əvəz edildi.
+- Mapper-lər callback kimi təhlükəsiz istifadə üçün arrow member formasına
+  keçirildi.
+- Module status dəyişiklik response-u natamam permission obyektləri deyil, tam
+  catalog module və permission usage məlumatı qaytaracaq şəkildə düzəldildi.
+- Catalog `ETag` dəyəri üçün təhlükəsiz string type guard əlavə edildi.
+- Permissions qovluğundakı fayllar layihənin Prettier qaydasına salındı.
+
+Yoxlama:
+
+- Permissions ESLint yoxlaması uğurlu.
+- TypeScript/Nest build uğurlu.
+- Qərara uyğun olaraq yeni test yazılmadı və test suite bu addımda işlədilmədi.
+- Production serverə giriş və dəyişiklik edilmədi.
+
+## 2026-07-17 — Layihə yaddaşı yaradıldı
+
+Sahə: `docs`
+
+- `docs/WORKLOG.md` daimi texniki yaddaş kimi yaradıldı.
+- Bundan sonrakı dəyişikliklərin burada qeyd edilməsi komanda qaydası oldu.
+- Permissions və Roles modullarının mövcud vəziyyəti audit edildi. Əsas CRUD,
+  status, assignment, audit, cache invalidation və transactional outbox record
+  məntiqinin artıq mövcud olduğu təsdiqləndi.
+- Permissions sənədində qalan real boşluğun outbox publisher/retry worker olduğu
+  müəyyən edildi. Transport və multi-instance claim modeli seçilmədən saxta
+  publisher əlavə edilməməsi qərara alındı.
+
+Yoxlama: yalnız read-only struktur auditi aparıldı; production serverə giriş və
+dəyişiklik edilmədi.
+
+## 2026-07-17 — Auth token qatının ayrılması
+
+Sahə: `src/modules/auth/services/tokens`
+
+- Token və session yaradılması `TokenService`-ə çıxarıldı.
+- Refresh rotation, atomik claim və token reuse detection
+  `RefreshTokenService`-ə çıxarıldı.
+- Logout və komprometasiya olunmuş token family revocation
+  `TokenRevocationService`-ə çıxarıldı.
+- `AuthService` credentials və auth axınlarının orchestrator-u kimi sadələşdirildi.
+- Audit və outbox yazıları aid olduqları database transaction daxilində saxlanıldı.
+- Endpoint URL-ləri və response kontraktları dəyişdirilmədi.
+
+Yoxlama:
+
+- ESLint uğurlu.
+- Build uğurlu.
+- Unit testlər: 25/25.
+- E2E testlər: 5/5.
+- Open handle aşkarlanmadı.
+
+## Açıq məsələlər
+
+- Outbox publisher/retry worker üçün transport seçimi və təhlükəsiz multi-instance
+  event claim modeli hazırlanmalıdır.
+- Permissions/Modules xəta mesajlarının hamısı `az`, `en`, `ru` kataloqundan
+  qaytarılmalıdır; bəzi biznes xətaları hazırda ingiliscə hardcode-dur.
+- Mövcud locale fayllarında encoding ayrıca audit edilməlidir.
+
+## 2026-07-17 — Backend sistem API auditi və CORS/cache düzəlişləri
+
+Sahə: `scripts/system-api-audit.mjs`, `src/main.ts`,
+`src/modules/permissions/services/authz-cache.service.ts`, `package.json`
+
+- Lokal PostgreSQL və Redis konteynerləri üzərində production-a toxunmadan real
+  HTTP sistem auditi aparıldı.
+- Təkrar işlədilə bilən `npm run audit:system` audit harness-i əlavə edildi. Harness
+  test user/module/permission/role məlumatlarını yaradır, API və database
+  semantikasını yoxlayır, sonda yaratdığı məlumatları təmizləyir.
+- 96/96 HTTP yoxlaması uğurla keçdi. Əhatə olunan əsas axınlar: register/login/me,
+  çoxdilli response, refresh rotation və reuse detection, session revoke,
+  logout-all, QR approve/exchange və birdəfəlik exchange, profil/settings,
+  notification preferences, Modules/Permissions/Roles/Users CRUD və lifecycle,
+  permission assignment, stale version konflikti, Root rolunun dəyişdirilmə və
+  silinmə qoruması, authz cache invalidation, user lock/deactivate/delete/restore,
+  password change, TOTP 2FA və recovery-code regeneration.
+- Yalnız HTTP statusu deyil, permission-ların aktiv modul/permission/role statusuna
+  görə dəyişməsi, token və session invalidasiyası, response payload-ları, DB-də 52
+  audit qeydi və 31 transactional outbox eventi də təsdiqləndi.
+- Browser preflight yoxlamasında `PUT` metodunun CORS siyahısında olmadığı aşkarlandı;
+  `PUT` əlavə edildi və preflight auditin daimi hissəsinə çevrildi.
+- `AuthzCacheService` ConfigService olmadan yaradıldıqda TTL-in `NaN` olması və Redis
+  write əməliyyatının sıradan çıxması aşkarlandı; təhlükəsiz 60 saniyəlik fallback
+  düzəldildi.
+- Restore təhlükəsizlik kontraktı təsdiqləndi: soft-deleted user restore edildikdən
+  sonra inactive qalır və ayrıca activate edilmədən login ola bilmir.
+- TOTP replay qoruması təsdiqləndi: eyni zaman pəncərəsinin kodu ikinci dəfə qəbul
+  edilmir.
+
+Yoxlama:
+
+- `npm run build` — uğurlu.
+- ESLint (`src/main.ts`, `authz-cache.service.ts`) — uğurlu.
+- Unit testlər — 25/25 uğurlu.
+- E2E testlər — 5/5 uğurlu; `--detectOpenHandles` ilə də açıq handle aşkarlanmadı.
+- Prisma — 11 migration, database schema up to date.
+- Sistem HTTP/DB auditi — 96/96, audit=52, outbox=31.
+- Google OAuth callback və real SMTP email delivery xarici provider credentials və
+  inbox təsdiqi tələb etdiyi üçün bu lokal sistem auditinə daxil edilmədi.
+- Production serverə giriş və dəyişiklik edilmədi.
+
+## 2026-07-17 — Platform foundation və Workspace CRUD/lifecycle
+
+Sahə: `prisma/schema.prisma`, `src/modules/workspaces`, request context,
+localization, `scripts/system-api-audit.mjs`
+
+- IAM nüvəsindən əsas platform işinə keçildi; roadmap üzrə P0 tenant foundation və
+  P1 Workspace mərhələsinin ilk tam işlək hissəsi quruldu.
+- `Workspace`, `WorkspaceMembership`, `WorkspaceType` və `WorkspaceMemberRole`
+  database strukturları əlavə edildi. Eyni user/workspace membership unikaldır.
+- Workspace creator və Owner membership eyni transaction daxilində yaradılır.
+- Workspace CRUD/lifecycle endpointləri əlavə edildi: list, create, detail, versioned
+  update, soft-delete və restore.
+- Repository query-ləri normal user üçün həmişə aktiv membership ilə scope edilir;
+  başqa user workspace UUID-ni bilsə belə endpoint `404` qaytarır.
+- Owner/Admin update, yalnız Owner delete siyasəti və optimistic version conflict
+  qoruması tətbiq edildi.
+- Workspace silinməsi Root daxil bütün actor-lar üçün son 10 dəqiqə daxilində recent
+  authentication tələb edir.
+- Request context `workspaceId` və gələcək `applicationId` tenant scope sahələri ilə
+  genişləndirildi. Workspace policy uğurlu access yoxlamasından sonra scope-u context-ə
+  yazır.
+- Workspace create/update/delete/restore əməliyyatları eyni transaction daxilində
+  workspace-scoped audit və transactional outbox event yaradır.
+- Workspace response və business error-ları `az`, `en`, `ru` dillərində əlavə edildi.
+- `20260717195753_workspace_foundation` migration-u yaradılıb lokal database-ə tətbiq
+  edildi.
+- Sistem audit harness-i Workspace axınları ilə genişləndirildi: create/list/detail,
+  update, stale version `409`, delete/includeDeleted/restore və cross-tenant `404`.
+
+Yoxlama:
+
+- Sistem HTTP/DB auditi — 105/105 uğurlu; audit=56, outbox=35.
+- Unit testlər — 25/25 uğurlu.
+- E2E testlər — 5/5 uğurlu, açıq handle aşkarlanmadı.
+- Workspace ESLint — uğurlu.
+- TypeScript/Nest build — uğurlu.
+- Prisma — 12 migration, database schema up to date.
+- Production serverə giriş və dəyişiklik edilmədi.
+
+Növbəti mərhələ:
+
+- Workspace member list, invitation/accept, role change/remove.
+- Ownership transfer və paralel last-owner invariant-i.
+- Personal workspace bootstrap siyasəti.
+
+## 2026-07-18 — Smart Front işlək nüvəyə keçirildi
+
+- `smart-front` statik panel maketindən Redux + Router əsaslı işlək frontend nüvəsinə
+  keçirildi.
+- Auth sessiyası və Workspace CRUD/lifecycle mövcud Smart Back API-lərinə qoşuldu.
+- Dashboard yalnız real user/workspace məlumatını göstərir; saxta statistika çıxarıldı.
+- Dəyişikliklərin detalları `smart-front/WORKLOG.md` faylında qeyd edildi.
+- Smart Back koduna, lokal database-ə və production serverə dəyişiklik edilmədi.
+
+## 2026-07-18 — Lokal Root istifadəçi bootstrap-u
+
+- Frontend login yoxlaması üçün lokal `root@smartweb.local` hesabı yaradıldı və dəyişməz
+  sistem `ROOT` roluna bağlandı.
+- `npm run dev:create-root` komandası əlavə edildi. Komanda idempotentdir: hesab varsa
+  şifrəni və təhlükəsizlik vəziyyətini lokal development üçün yeniləyir, yoxdursa profil,
+  settings və notification preference ilə birlikdə yaradır.
+- Komanda `NODE_ENV=production` olduqda dərhal dayanır və production database-də istifadə
+  edilə bilmir.
+- Root credential yenilənəndə köhnə session və refresh token-lər revoke edilir,
+  `securityStamp` və `tokenVersion` dəyişir, əməliyyat audit log-a yazılır.
+- Real `POST /api/az/auth/login` yoxlaması uğurlu oldu: hesab access token aldı və 2FA
+  challenge tələb olunmadı.
+- Production serverə giriş və dəyişiklik edilmədi.
+## 2026-07-18 — QR login TTL 20 saniyə
+
+- QR challenge-in əvvəlki 120 saniyəlik sabit TTL-i çıxarıldı.
+- Müddət `AUTH_QR_TTL_SECONDS` konfiqurasiyasına keçirildi və default dəyər 20 saniyə
+  təyin edildi.
+- Lokal və production `.env` nümunələrinə `AUTH_QR_TTL_SECONDS=20` əlavə edildi.
+- Real `POST /api/az/auth/qr/sessions` sorğusunda `expiresAt` müddəti 19.9 saniyə
+  ölçülərək təsdiqləndi.
+- QR service ayrıca ESLint yoxlamasından və backend production build-dən uğurla keçdi.
+- Ümumi backend lint QR dəyişikliklərindən asılı olmayan mövcud `roles/users`
+  fayllarında 11 xəta göstərir.
+
+## 2026-07-18 — Tam auth frontend contract və OAuth handoff
+
+- Backend-dəki bütün auth controller/DTO contract-ları frontend implementasiyası üçün
+  inventarlaşdırıldı; 23 mövcud auth əməliyyatının UI/API qarşılığı yaradıldı.
+- Google callback-in token JSON-u ilə backend səhifəsində qalması aradan qaldırıldı.
+- OAuth nəticəsi Redis-də 60 saniyəlik birdəfəlik handoff ticket altında saxlanılır,
+  frontend-ə yalnız opaque ticket yönləndirilir və `POST /auth/google/exchange` ilə bir
+  dəfə istifadə edilir; access/refresh token URL-ə yazılmır.
+- `OAuthExchangeDto`, `GOOGLE_OAUTH_HANDOFF_TTL_SECONDS` və lokal/production env nümunələri
+  əlavə edildi.
+- Verification və password-reset mail URL-lərindəki səhv `/{lang}/...` frontend yolları
+  `/auth/verify-email` və `/auth/reset-password` route-ları ilə uyğunlaşdırıldı, dil query
+  parametrində qorundu.
+- `scripts/auth-api-audit.mjs` və `npm run test:auth:api` əlavə edildi. Skript register,
+  email request/confirm, forgot/reset, login, me, sessions, refresh rotation, QR tam axını,
+  logout, 2FA setup/login/recovery/disable, audit, OAuth single-use exchange və logout-all
+  ssenarilərini real PostgreSQL/Redis üzərində yoxlayıb test məlumatını təmizləyir.
+
+Yoxlama:
+
+- Mövcud geniş sistem audit skripti — 105/105 HTTP check uğurlu; audit=56, outbox=35.
+- Yeni auth audit skripti — 28/28 auth check uğurlu.
+- OAuth handoff ilk exchange-də 200, replay zamanı 401 qaytardı.
+- Dəyişən backend auth TypeScript faylları ESLint-dən və Nest production build-dən keçdi.
+- Audit skripti `node --check` yoxlamasından keçdi.
+- Auth daxilində boş qovluq — 0.
+- Test istifadəçiləri və aggregate məlumatları cleanup edildi; production serverə
+  dəyişiklik edilmədi.
+## 2026-07-19 — Google OAuth və SMTP integration readiness
+
+- Google OAuth axını audit edildi: Redis-backed single-use state, nonce, PKCE S256, exact
+  backend callback, verified Google ID token, safe provider linking, session creation və
+  opaque single-use frontend handoff mövcuddur.
+- Local `.env` statusu secret göstərilmədən yoxlanıldı: Google OAuth deaktivdir və
+  `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` hələ daxil edilməyib.
+- Frontend Google düyməsinin backend hazır olmadan aktivləşməməsi üçün mövcud
+  `VITE_GOOGLE_OAUTH_ENABLED` flag contract-ı saxlanıldı və `.env.example`-də izah edildi.
+- SMTP üçün `SMTP_ENABLED`, `SMTP_REQUIRE_TLS` və `SMTP_VERIFY_ON_START` contract-ları əlavə
+  edildi.
+- Environment validation SMTP portunu, boolean flag-ləri, host/user/password/from tamlığını
+  və port 587 üçün səhv implicit TLS kombinasiyasını erkən rədd edir.
+- Google callback path validation-u və production OAuth üçün HTTPS frontend tələbi əlavə
+  edildi.
+- `MailDeliveryService` STARTTLS, connection/greeting/socket timeout-ları və istəyə bağlı
+  startup `transporter.verify()` dəstəyi ilə sərtləşdirildi.
+- `npm run check:integrations` diaqnostika komandası əlavə edildi. `--google`, `--smtp` və
+  `--send-to=email` seçimləri secret-ləri göstərmədən config/reachability/authentication və
+  real test delivery yoxlaması aparır.
+- `docs/technical/GOOGLE-SMTP-SETUP.md` yaradıldı; Google Cloud local/production callback,
+  frontend/backend env, Gmail 2FA/App Password və real inbox test addımları sənədləşdirildi.
+- Mövcud Mailtrap Sandbox credential-i ilə real SMTP connection və authentication verify
+  uğurla keçdi: `sandbox.smtp.mailtrap.io:2525`.
+- Mailtrap Sandbox-un Gmail inbox-a delivery etmədiyi qeyd edildi; Gmail üçün istifadəçinin
+  real App Password təqdim etməsi tələb olunur.
+
+Yoxlama:
+
+- `npm run check:integrations -- --smtp` — uğurlu connection/authentication.
+- Google diaqnostikası gözlənildiyi kimi `GOOGLE_OAUTH_ENABLED must be true` göstərir; external
+  credential hələ verilməyib.
+- Environment validation — 6/6 test uğurlu.
+- Dəyişdirilən backend fayllarında ESLint — uğurlu.
+- `npm run build` — uğurlu.
+- Ümumi lint-də bu dəyişikliklərdən əvvəl mövcud Roles/Users tip xətaları qalır; integration
+  faylları ayrıca təmiz keçdi.
+- Production serverə və saxlanılan secret-lərə dəyişiklik edilmədi.
+## 2026-07-19 — Google redirect URI mismatch diaqnostikası
+
+- Frontend Google flag-inin aktiv olduğu təsdiqləndi: `VITE_GOOGLE_OAUTH_ENABLED=true`.
+- Canlı local backend OAuth başlanğıc endpoint-i 302 cavabı ilə yoxlanıldı.
+- Backend-in Google-a real göndərdiyi callback URI təsdiqləndi:
+  `http://localhost:3000/api/az/auth/google/callback`.
+- `npm run check:integrations -- --google` uğurlu keçdi; backend credential contract-ı və
+  Google OpenID endpoint reachability sağlamdır.
+- Ekrandakı `redirect_uri_mismatch` xətasının koddan deyil, Google Cloud Client daxilində
+  Authorized redirect URI dəyərinin fərqli və ya əskik olmasından yarandığı müəyyən edildi.
+## 2026-07-19 — Google callback query contract fix
+
+- Real Google login callback-ında global `forbidNonWhitelisted` validation-un Google-un
+  standart `iss`, `scope`, `authuser` və `prompt` query parametrlərini 400 ilə rədd etdiyi
+  müəyyən edildi.
+- `OAuthCallbackDto` Google-un uğurlu və error callback contract-ına uyğun genişləndirildi:
+  `iss`, `scope`, `authuser`, `prompt`, `hd`, `error_description`, `error_uri` optional string
+  kimi qəbul edilir.
+- Təhlükəsiz whitelist davranışı saxlanıldı; yalnız tanınan Google callback sahələri əlavə
+  edildi, global validation yumşaldılmadı.
+- Real Google success parametr dəsti və cancellation/error parametr dəsti üçün 2 regression
+  test əlavə edildi.
+- Canlı local serverə Google parametr forması ilə saxta state sorğusu göndərildi: artıq 400
+  validation əvəzinə gözlənilən 401 invalid-state cavabı gəldi və DTO mərhələsinin keçdiyi
+  təsdiqləndi.
+
+Yoxlama:
+
+- OAuth callback DTO testləri — 2/2 uğurlu.
+- Dəyişdirilən DTO/test fayllarında ESLint — uğurlu.
+- `npm run build` — uğurlu.
+## 2026-07-19 — Google username və profil keyfiyyəti
+
+- Google-created user üçün əvvəlki `google_<20-char-hash>` texniki username generatoru
+  istifadəçi yönümlü oxunaqlı generatorla əvəz edildi.
+- Username əvvəlcə Google `given_name + family_name` məlumatından yaradılır; ad məlumatı
+  yoxdursa email-in local hissəsi istifadə olunur.
+- Azərbaycan hərfləri təhlükəsiz ASCII qarşılığına çevrilir (`ə→e`, `ı→i`, `ş→s`, və s.),
+  boşluq/nöqtə/simvollar təmizlənir və nəticə maksimum uzunluğa salınır.
+- Username doludursa ardıcıl oxunaqlı suffix tətbiq edilir (`emilhesenov2`,
+  `emilhesenov3`); yalnız 100 collision-dan sonra qısa hash fallback işləyir.
+- Mövcud legacy `google_<hash>` hesabları növbəti Google login-də avtomatik upgrade edilir.
+  Normal və istifadəçi tərəfindən seçilmiş username-lərə toxunulmur.
+- Legacy upgrade zamanı boş profil adı, soyadı və avatarı Google profilindən tamamlanır;
+  mövcud istifadəçi profil dəyərləri overwrite edilmir.
+- Yeni Google istifadəçilərinin profile firstName/lastName/avatar məlumatları ilk yaradılışda
+  saxlanılır.
+- Legacy username upgrade ayrıca audit hadisəsi kimi yazılır.
+
+Yoxlama:
+
+- Google username utility testləri — 3/3 uğurlu.
+- Dəyişdirilən OAuth/utility fayllarında ESLint — uğurlu.
+- `npm run build` — uğurlu.
+## 2026-07-19 — Gmail delivery diaqnostikası
+
+- Local SMTP env secret göstərilmədən yoxlanıldı.
+- `SMTP_ENABLED=true` və SMTP authentication işləkdir.
+- Aktiv transport-un hələ `sandbox.smtp.mailtrap.io:587` olduğu müəyyən edildi.
+- `npm run check:integrations -- --smtp` connection və authentication yoxlamasından uğurla
+  keçdi.
+- Gmail inbox-a məktub çatmamasının kod/queue xətası deyil, Mailtrap Sandbox transport-unun
+  real recipient-ə delivery etməməsi olduğu təsdiqləndi.
+- Gmail delivery üçün `smtp.gmail.com` və Google App Password tələb olunur; secret olmadığı
+  üçün local `.env` avtomatik dəyişdirilmədi.
+
+## 2026-07-20 — Platform Admin və Owner Studio ayrımı
+
+- Frontend iki müstəqil tətbiq sahəsinə bölündü:
+  - `/admin/*` — `ROOT` və qlobal `ADMIN` rolları üçün Platform Admin Panel;
+  - `/studio/*` — `CUSTOMER` istifadəçiləri və workspace owner-ləri üçün Owner Studio.
+- Login, register, Google OAuth, 2FA və QR login nəticələrinin hamısı istifadəçinin qlobal
+  roluna görə uyğun panelə yönləndirilir.
+- Admin və Studio üçün ayrı route guard, menyu, navbar məzmunu, rəng sistemi və layout quruldu.
+- Köhnə `/dashboard/*` girişləri təhlükəsiz şəkildə yeni rol əsaslı giriş nöqtəsinə yönləndirilir.
+- Admin panelə işlək `Home`, `Audit`, `Rol və icazələr`, `İstifadəçilər` və `Bütün iş
+  sahələri` səhifələri əlavə edildi.
+- Rol və icazələr səhifəsi mövcud Roles/Permissions/Modules API-ləri ilə işləyir; Root rolu
+  UI və backend qaydalarına uyğun dəyişdirilməz saxlanılır.
+- Yeni `GET /api/{lang}/audit` platform audit endpoint-i və `Audit.View` icazəsi yaradıldı.
+  Audit cavabında `oldValue/newValue` qaytarılmır ki, həssas dəyişiklik payload-ları panelə
+  sızmasın.
+- Qlobal `ADMIN` rolu sistemdəki bütün workspace-ləri read-only reyestr kimi görə bilir;
+  workspace owner əməliyyat səlahiyyətləri dəyişdirilmədi.
+- Permission seed idempotent şəkildə yenidən işlədildi və `Audit.View` Admin roluna əlavə olundu.
+
+Yoxlama:
+
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+
+## 2026-07-20 — Profil və canlı bildiriş sistemi
+
+- Panel keçidi sidebar scope kartından çıxarılıb dashboard header-in action zonasına köçürüldü; mobil ölçüdə ikon,
+  böyük ekranlarda panel adı ilə göstərilir və mövcud animasiyalı keçid qorunur.
+- Sidebar footer-də istifadəçinin avatar/ad/e-poçt bloku kliklənən profil keçidinə çevrildi; admin və studio
+  panelləri öz `/profile` route-larını açır, həmin route-lar menyuda ayrıca bənd yaratmır.
+- Profil səhifəsi avatar, rol nişanları, hesab statusu, təsdiq statusu, şəxsi məlumat formu və hesab xülasəsi
+  ilə yaradıldı; məlumatlar real `users/me/profile` API-si ilə oxunur və yenilənir.
+- Prisma sxeminə `Notification`, `UserNotification`, `NotificationType` və `NotificationAudience` əlavə edildi.
+  Hər istifadəçinin read/delivered statusu ayrıca saxlanılır, bildirişlərə bitmə vaxtı və daxili action URL verilə bilir.
+- `Notifications.Send` və `Notifications.ViewSent` permission-ları seed registry-yə əlavə edildi; admin bildiriş
+  səhifəsi hər iki icazə ilə qorunur.
+- İstifadəçi üçün notification list, unread count, mark-read və mark-all-read endpoint-ləri yaradıldı.
+- Admin üçün bütün aktiv və ya seçilmiş istifadəçilərə bildiriş göndərmə və göndəriş tarixçəsi endpoint-ləri yaradıldı.
+- Hər recipient üçün transaction daxilində ayrıca `platform.notification.created.v1` outbox hadisəsi yaradılır;
+  mövcud live publisher bunu istifadəçinin `user:<id>` Socket.IO otağına çatdırır.
+- Frontendə notification Redux slice əlavə edildi; ilkin siyahı header açılmadan yüklənir, oxunma statusları state-də
+  dərhal yenilənir, WebSocket hadisəsi gələndə siyahı və badge avtomatik təzələnir.
+- Header-ə unread badge, notification dropdown, son bildirişlər, “hamısını oxu” və təhlükəsiz daxili route keçidi
+  olan canlı bildiriş mərkəzi əlavə edildi.
+- Admin bildiriş səhifəsində auditoriya seçimi, istifadəçi axtarışı və multi-select, bildiriş tipi, daxili keçid,
+  bitmə vaxtı, göndəriş nəticəsi və recipient saylı tarixçə quruldu.
+- `notification-api-audit.mjs` əlavə edildi; sistem yalnız response-u deyil, persistence → outbox → WebSocket →
+  unread list → mark-read zəncirini yoxlayır.
+
+Yoxlama:
+
+- Prisma migration `20260720074842_add_notifications` — tətbiq edildi.
+- Backend scoped ESLint və production build — uğurlu.
+- Frontend ESLint və production build — uğurlu.
+- Notification API, bazaya yazılma, canlı WebSocket çatdırılması və oxunma axını — uğurlu.
+
+## 2026-07-20 — Dashboard səhifələrinin vahid vizual yenilənməsi
+
+- Admin və Owner Studio üçün ayrı accent token-ləri olan ortaq dashboard canvas sistemi quruldu:
+  Admin indigo control-center, Studio isə cyan builder-workspace vizual dilindən istifadə edir.
+- Bütün əsas səhifələr `dashboard-page` contract-ına keçirildi: Admin Home, Audit, IAM,
+  Users, Workspaces, Studio Home, Security və QR Approval.
+- Səhifə başlıqları sadə mətn blokundan responsive hero səthinə çevrildi; gradient fon,
+  dekorativ accent elementləri, daha düzgün spacing və mobil uyğunlaşma əlavə edildi.
+- Statistik kartlar dərinlik, accent xətti, hover lift və hər panelə uyğun rəng reaksiyası ilə
+  yenidən quruldu.
+- Cədvəllər üçün vahid başlıq, row hover, spacing və glass surface sistemi tətbiq edildi.
+- Axtarış/filter panelləri, workspace kartları, IAM panelləri və security kartları eyni surface
+  token-lərinə keçirildi.
+- Loading, error və empty state görünüşləri yeni ikon konteyneri və dashboard səthi ilə dəyişdirildi.
+- Düymələrə vahid 12px radius, gradient primary action və kontrollu elevation əlavə edildi.
+- Modal overlay, blur, border, header gradient və shadow sistemi yeniləndi.
+- Navbar daha şəffaf glass görünüş, panel accent indikatoru və təkmilləşdirilmiş live status pill aldı.
+- Səhifə giriş animasiyası və `prefers-reduced-motion` alternativi əlavə edildi.
+- Dəyişikliklər yalnız vizual qatdadır; mövcud API, Redux, role/permission və canlı yenilənmə
+  davranışları qorunub saxlanıldı.
+
+Yoxlama:
+
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+- In-app browser bu sessiyada mövcud olmadığı üçün vizual screenshot/klik testi icra edilmədi.
+
+## 2026-07-20 — Panel keçidi hərəkət fizikasının düzəlişi
+
+- Mövcud bina, şəhər və avtomobil dizaynı saxlanıldı; keçidin hərəkət müddəti 2.85 saniyədən
+  5.4 saniyəyə qaldırıldı ki, səhnə tələsik görünməsin.
+- Avtomobilin üç süni mövqeli trayektoriyası çıxarıldı və vahid cubic-bezier ease-in/ease-out
+  trayektoriyası tətbiq edildi: avtomobil yavaş başlayır, ortada sürətlənir və hədəfə yaxınlaşanda
+  yenidən yavaşlayır.
+- Təkərlərin SVG transform origin-i hər təkərin öz bounding-box mərkəzinə bağlandı; təkərlər artıq
+  kənar nöqtə və ya avtomobil mərkəzi ətrafında deyil, öz oxlarında fırlanır.
+- Təkər rotasiyası avtomobilin sürət profilinə uyğun çoxmərhələli edildi: başlanğıc və sondakı
+  fırlanma yavaşdır, yolun orta hissəsində sürətlidir.
+- Avtomobil kölgəsinin opacity və uzunluğu da sürət profilinə uyğunlaşdırıldı.
+
+## 2026-07-20 — Canlı sistem və panellərarası səfər animasiyası
+
+- Backend-ə Socket.IO əsaslı, JWT ilə qorunan `/live` namespace-i və `/api/socket.io` transport
+  yolu əlavə edildi.
+- Socket bağlantısı açılarkən access token-in imzası, issuer/audience-i, token tipi və müddəti;
+  istifadəçinin aktivliyi, lock vəziyyəti, tokenVersion/securityStamp-i və sessiyanın aktivliyi
+  database-dən yoxlanılır.
+- Doğrulanmış socket-lər `user`, `session`, `workspace` və yalnız ROOT/ADMIN üçün `platform`
+  otaqlarına qoşulur. Access token müddəti bitəndə bağlantı server tərəfindən avtomatik bağlanır.
+- Mövcud `OutboxEvent` cədvəli üçün canlı publisher quruldu. IAM, istifadəçi və workspace
+  əməliyyatları controller/service qatından birbaşa socket çağırmadan, commit olunmuş outbox
+  hadisələri vasitəsilə canlı yayımlanır.
+- Poller-in ilk sorğuda boş dəyəri UUID ilə müqayisə etməsi nəticəsində yaranan real yayım xətası
+  audit zamanı tapıldı və UUID-safe cursor sorğusu ilə düzəldildi.
+- Sessiya revoke və logout-all əməliyyatları da outbox hadisəsi yaradır. Logout, session revoke,
+  refresh-token reuse, logout-all və credential təhlükəsizlik dəyişiklikləri uyğun canlı socket-ləri
+  server tərəfdən dərhal kəsir.
+- Frontend-ə `socket.io-client`, Redux `live` state-i və dashboard səviyyəsində `LiveUpdates`
+  orkestratoru əlavə edildi. Navbar-da `Live / Qoşulur / Offline` vəziyyəti görünür.
+- Canlı domain hadisələri users, roles, permissions, modules, workspaces, cari istifadəçi və audit
+  məlumatlarını debounce və event-id deduplication ilə yeniləyir.
+- Socket server tərəfindən təhlükəsizlik səbəbi ilə kəsiləndə frontend saxlanmış refresh token ilə
+  auth vəziyyətini yenidən yoxlayır; etibarsız sessiya avtomatik təmizlənir.
+- Çoxrollu istifadəçinin Admin Panel və Owner Studio arasında keçidi üçün tam ekranlı,
+  `prefers-reduced-motion` qaydasını nəzərə alan smooth səfər səhnəsi quruldu.
+- Admin → Studio keçidində avtomobil soldan sağa, Studio → Admin keçidində sağdan sola hərəkət edir.
+  Səhnədə iki fərqli bina, işıqlanan hədəf bina, şəhər silueti, küçə lampaları, perspektivli yol,
+  hərəkətli yol xətləri, fırlanan təkərlər, faralar, kölgə və marşrut progress-i var.
+- Lokal development üçün Vite WebSocket proxy-si aktivləşdirildi və frontend `.env.example`-da
+  `VITE_LIVE_URL`/`VITE_SOCKET_PATH` contract-ı sənədləşdirildi.
+- Təkrar istifadə edilə bilən `npm run audit:live` avtomatik audit skripti əlavə edildi.
+
+Yoxlama:
+
+- İcazəsiz socket connection rejection — uğurlu.
+- JWT-li real socket connection və `live:ready` — uğurlu.
+- Login əməliyyatının outbox-dan `domain:event` kimi canlı çatdırılması — uğurlu.
+- Revoke edilmiş sessiyanın açıq socket-inin server tərəfindən dərhal bağlanması — uğurlu.
+- Backend dəyişən fayllarda ESLint — uğurlu.
+- Backend production build — uğurlu.
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+- In-app browser bu sessiyada mövcud olmadığı üçün animasiyanın vizual klik/screenshot testi icra
+  edilmədi; komponent reduced-motion daxil olmaqla build və lint yoxlamalarından keçdi.
+
+Platform Admin mərhələsinin əvvəlki yoxlamaları:
+
+- Backend dəyişən fayllarda ESLint — uğurlu.
+- Backend build — uğurlu.
+- Root login, `/api/az/audit` və `/api/az/workspaces` canlı lokal API yoxlaması — uğurlu.
+- Redirect helper nəticəsi: `ROOT/ADMIN -> /admin/home`, `CUSTOMER -> /studio/home`.
+- In-app browser bu sessiyada mövcud olmadığından vizual klik testi icra edilmədi.
+
+## 2026-07-20 — Çoxrollu panel keçidi
+
+- Panel access qaydası çoxrollu istifadəçilər üçün genişləndirildi.
+- `ADMIN + CUSTOMER` rolları birlikdə veriləndə həm `/admin/*`, həm də `/studio/*` route-ları
+  açıq qalır; sidebar scope kartında iki panel arasında keçid düyməsi göstərilir.
+- Yalnız `ROOT` və ya `ADMIN` rolu olan hesab Owner Studio-ya buraxılmır.
+- Yalnız `CUSTOMER` rolu olan hesab Platform Admin Panelə buraxılmır.
+- Çoxrollu hesab login zamanı əvvəlcə Admin Panelə düşür, istədikdə Owner Studio-ya keçir.
+- `CUSTOMER` rolu IAM rol siyahısında, istifadəçi cədvəlində, rol təyinat modalında və yeni
+  istifadəçi formasında cyan rəng və `Owner Studio paneli` nişanı ilə fərqləndirildi.
+
+Yoxlama:
+
+- Access matrix: `ROOT`, `ADMIN`, `CUSTOMER`, `ADMIN+CUSTOMER` — gözlənilən nəticələr uğurlu.
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+
+## 2026-07-20 — Sidebar tam yenidənqurması
+
+- Əvvəlki sidebar komponenti tam çıxarılıb sıfırdan floating navigation shell kimi yenidən yazıldı.
+- Admin paneli üçün dərin indigo, Owner Studio üçün cyan/teal dark tema quruldu; iki panel eyni
+  UX skeletini istifadə etsə də vizual olaraq bir-birindən aydın fərqlənir.
+- Brand zonası gradient loqo bloku, panelə uyğun alt başlıq və hover micro-interaction aldı.
+- Aktiv panel scope-u ayrıca kart kimi göstərilir; canlı status nöqtəsi, panel ikonu və scope adı var.
+- Çoxrollu istifadəçilər üçün panel-switch düyməsi scope kartına inteqrasiya edildi və mövcud
+  animasiyalı keçid davranışı qorundu.
+- Naviqasiya elementləri yeni icon tile, gradient active state, route indicator nöqtəsi, hover və
+  elevation davranışı ilə yeniləndi.
+- Profil/footer sahəsi iki hərfli avatar, ad, email və ayrıca təhlükəsiz logout düyməsinə bölündü.
+- Mobil sidebar keçidi 300ms easing, blur overlay və ayrıca close control ilə yeniləndi.
+- Sidebar fonuna zəif radial aura və dot texture əlavə edildi; kontent oxunaqlığı qorundu.
+- Mövcud role/permission route filtering, logout və panel switch funksionallığı dəyişdirilmədi.
+
+Yoxlama:
+
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+
+## 2026-07-20 — Dashboard header tam yenidənqurması
+
+- Əvvəlki düz ağ navbar tam çıxarılıb floating glass command bar kimi sıfırdan yazıldı.
+- Header `useLocation` və route kataloqu vasitəsilə cari səhifəni avtomatik müəyyən edir; route-un
+  adı və ikonu header-də göstərilir.
+- Admin və Studio scope-u ayrıca rəngli badge və gradient icon tile ilə fərqləndirilir.
+- Sol hissədə mobil menu control, cari səhifə adı və panel konteksti vahid iyerarxiyada quruldu.
+- Sağ action zonasında lokal tarix, canlı bağlantı statusu, dil seçimi və tema control-u yerləşdirildi.
+- Live status `connected`, `connecting` və `failed` vəziyyətləri üçün ayrıca rəng, ikon və animasiya
+  davranışına malikdir.
+- Dil select-i custom chevron, focus ring və dark-mode variantı ilə yeniləndi.
+- Header mobil ölçüdə köməkçi mətnləri gizlədir, əsas route və action-ları əlçatan saxlayır.
+- Mövcud language, theme, websocket status və mobile sidebar funksionallığı qorundu.
+
+Yoxlama:
+
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+
+## 2026-07-20 — Vite WebSocket ECONNABORTED düzəlişi
+
+- Vite development logunda təkrarlanan `ws proxy error: write ECONNABORTED` xətası araşdırıldı.
+- Backend Socket.IO handshake-i birbaşa port 3000 üzərindən `200` qaytardı və canlı backend audit
+  4/4 uğurlu keçdi; problem gateway və ya JWT autentifikasiyasında deyildi.
+- Vite polling handshake-i də `200` qaytardı. Xətanın React development `StrictMode` effect cleanup
+  mərhələsində ilk socket connection handshake tamamlanmadan bağlandığı üçün yarandığı müəyyən edildi.
+- Socket client `autoConnect: false` rejiminə keçirildi; `LiveUpdates` bağlantını 80ms gecikmiş explicit
+  connect ilə açır. StrictMode-un sınaq mount-u cleanup olunanda şəbəkə bağlantısı başlamır.
+- Cleanup zamanı pending connect timer ləğv edilir; unmount olmuş komponent socket aça bilmir.
+- Vite proxy iki hissəyə ayrıldı: yalnız `/api/socket.io` WebSocket upgrade qəbul edir, adi `/api`
+  sorğuları HTTP proxy kimi işləyir.
+- Proxy target `localhost` əvəzinə sabit `127.0.0.1:3000` edildi ki, IPv4/IPv6 resolver fərqi
+  development tunelinə təsir etməsin.
+
+Yoxlama:
+
+- Birbaşa backend Socket.IO polling handshake — HTTP 200.
+- Vite proxy üzərindən Socket.IO polling handshake — HTTP 200.
+- Vite `localhost:3001` WebSocket proxy üzərindən unauthorized rejection — uğurlu.
+- Vite proxy üzərindən JWT connection və `live:ready` — uğurlu.
+- Vite proxy üzərindən outbox `domain:event` çatdırılması — uğurlu.
+- Vite proxy üzərindən revoked session disconnect — uğurlu.
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.

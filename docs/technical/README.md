@@ -1,0 +1,44 @@
+# SmartWeb — implementasiya-ready texniki spesifikasiya
+
+Bu qovluq kod yazılmadan əvvəl sistemin icra kontraktıdır. Məhsul qərarları `docs/platform`, IAM qərarları `docs/AUTH-IAM.md`, bu sənədlər isə konkret database və API davranışının source of truth-udur.
+
+## Sənəd xəritəsi
+
+| Sənəd | Əhatə |
+|---|---|
+| [CONVENTIONS.md](CONVENTIONS.md) | API, ID, zaman, localization, pagination, transaction və response qaydaları |
+| [FOLDER-STRUCTURE.md](FOLDER-STRUCTURE.md) | real backend qovluqları, modul sərhədləri və dependency qaydaları |
+| [DATABASE.md](DATABASE.md) | bütün cədvəllər, sütunlar, relation, unique/index və retention |
+| [API-IAM.md](API-IAM.md) | Auth, Users, Roles, Permissions endpoint → cədvəl → transaction axını |
+| [API-PLATFORM.md](API-PLATFORM.md) | Workspace, Application, Panel, Domain, membership və settings |
+| [API-BUILDER-RUNTIME.md](API-BUILDER-RUNTIME.md) | data schema, record, relation, page builder, publish və runtime API |
+| [STATE-TRANSACTIONS-EVENTS.md](STATE-TRANSACTIONS-EVENTS.md) | state machine, kritik transaction, lock, audit, outbox və cache invalidation |
+| [TRACEABILITY.md](TRACEABILITY.md) | endpoint/table/event/test coverage matrisi və implementasiya qapıları |
+
+## Oxuma ardıcıllığı
+
+```text
+CONVENTIONS
+→ DATABASE
+→ uyğun API sənədi
+→ STATE/TRANSACTIONS/EVENTS
+→ TRACEABILITY
+```
+
+## Normativ sözlər
+
+- `MUST`: məcburidir, implementasiya fərqli davrana bilməz.
+- `MUST NOT`: qadağandır.
+- `SHOULD`: güclü tövsiyədir, fərq ADR tələb edir.
+- `MAY`: opsionaldır.
+
+## Scope qaydası
+
+```text
+Platform resource  → global/platform authorization
+Workspace resource → workspaceId + WorkspaceMembership
+Application resource → applicationId + workspace ownership/membership
+Runtime record → applicationId + modelId + record policy
+```
+
+Heç bir tenant endpoint unscoped repository query işlətməməlidir. Request body-dəki `workspaceId/applicationId/userId` authorization sübutu deyil.

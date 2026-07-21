@@ -1,0 +1,304 @@
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
+import { Prisma, WorkspaceMemberRole } from '@prisma/client';
+import { randomBytes } from 'crypto';
+import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
+import {
+  buildLocalizedResponse,
+  resolveLanguage,
+  translateMessage,
+  type TranslationKey,
+} from '@/common/i18n/translations';
+import { RequestContextService } from '@/common/interfaces/request-context.service';
+import { PrismaService } from '@/database/prisma.service';
+import {
+  CreateWorkspaceDto,
+  ListWorkspacesDto,
+  UpdateWorkspaceDto,
+} from '@/modules/workspaces/dto/workspace.dto';
+import { mapWorkspace } from '@/modules/workspaces/mappers/workspace.mapper';
+import { WorkspaceRepository } from '@/modules/workspaces/repositories/workspace.repository';
+import { WorkspacePolicyService } from '@/modules/workspaces/services/workspace-policy.service';
+
+@Injectable()
+export class WorkspacesService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly repository: WorkspaceRepository,
+    private readonly policy: WorkspacePolicyService,
+    private readonly context: RequestContextService,
+  ) {}
+
+  async list(lang: string, actor: AuthenticatedUser, query: ListWorkspacesDto) {
+    const canViewPlatformRegistry =
+      actor.isRoot || actor.roles.includes('ADMIN');
+    const rows = await this.repository.listForUser(
+      actor.id,
+      canViewPlatformRegistry,
+      query.includeDeleted,
+    );
+    return this.response(lang, 'workspaces.list.retrieved', {
+      workspaces: rows.map((workspace) =>
+        mapWorkspace(
+          workspace,
+          actor.isRoot
+            ? 'ROOT'
+            : actor.roles.includes('ADMIN')
+              ? 'PLATFORM_ADMIN'
+              : WorkspaceRepository.effectiveRole(false, workspace.memberships),
+        ),
+      ),
+    });
+  }
+
+  async get(lang: string, actor: AuthenticatedUser, id: string) {
+    const { workspace, effectiveRole } = await this.policy.require(
+      lang,
+      actor,
+      id,
+    );
+    return this.response(lang, 'workspaces.detail.retrieved', {
+      workspace: mapWorkspace(workspace, effectiveRole),
+    });
+  }
+
+  async create(
+    lang: string,
+    actor: AuthenticatedUser,
+    dto: CreateWorkspaceDto,
+  ) {
+    const slug = dto.slug ?? this.generateSlug(dto.name);
+    try {
+      const id = await this.prisma.$transaction(async (tx) => {
+        const workspace = await tx.workspace.create({
+          data: {
+            name: dto.name.trim(),
+            slug,
+            type: dto.type,
+            createdBy: actor.id,
+            memberships: {
+              create: { userId: actor.id, role: WorkspaceMemberRole.OWNER },
+            },
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            userId: actor.id,
+            workspaceId: workspace.id,
+            action: 'WORKSPACE_CREATED',
+            resource: 'Workspace',
+            resourceId: workspace.id,
+            ipAddress: this.context.get()?.ip,
+            status: 'SUCCESS',
+          },
+        });
+        await tx.outboxEvent.create({
+          data: {
+            eventType: 'platform.workspace.created.v1',
+            aggregateType: 'Workspace',
+            aggregateId: workspace.id,
+            payload: {
+              workspaceId: workspace.id,
+              ownerId: actor.id,
+              type: dto.type,
+            },
+          },
+        });
+        return workspace.id;
+      });
+      return this.detailWithMessage(lang, actor, id, 'workspaces.created');
+    } catch (error) {
+      this.rethrowUnique(lang, error);
+    }
+  }
+
+  async update(
+    lang: string,
+    actor: AuthenticatedUser,
+    id: string,
+    dto: UpdateWorkspaceDto,
+  ) {
+    await this.policy.require(lang, actor, id, [
+      WorkspaceMemberRole.OWNER,
+      WorkspaceMemberRole.ADMIN,
+    ]);
+    await this.prisma.$transaction(async (tx) => {
+      const result = await tx.workspace.updateMany({
+        where: { id, version: dto.version, deletedAt: null },
+        data: { name: dto.name?.trim(), version: { increment: 1 } },
+      });
+      if (result.count !== 1) this.versionConflict(lang);
+      await this.auditAndEvent(
+        tx,
+        actor.id,
+        id,
+        'updated',
+        'WORKSPACE_UPDATED',
+        {
+          changedFields: Object.keys(dto).filter((key) => key !== 'version'),
+        },
+      );
+    });
+    return this.detailWithMessage(lang, actor, id, 'workspaces.updated');
+  }
+
+  async remove(lang: string, actor: AuthenticatedUser, id: string) {
+    await this.policy.require(lang, actor, id, [WorkspaceMemberRole.OWNER]);
+    if (Date.now() - actor.authenticatedAt.getTime() > 10 * 60_000)
+      throw new ForbiddenException({
+        code: 'RECENT_AUTH_REQUIRED',
+        message: translateMessage(
+          'workspaces.error.recent_auth',
+          resolveLanguage(lang),
+        ),
+      });
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const result = await tx.workspace.updateMany({
+        where: { id, deletedAt: null },
+        data: {
+          deletedAt: now,
+          deletedBy: actor.id,
+          version: { increment: 1 },
+        },
+      });
+      if (result.count !== 1)
+        throw new ConflictException({ code: 'WORKSPACE_ALREADY_DELETED' });
+      await this.auditAndEvent(
+        tx,
+        actor.id,
+        id,
+        'deleted',
+        'WORKSPACE_DELETED',
+      );
+    });
+    return this.response(lang, 'workspaces.deleted', { workspaceId: id });
+  }
+
+  async restore(lang: string, actor: AuthenticatedUser, id: string) {
+    const { workspace } = await this.policy.require(lang, actor, id, [
+      WorkspaceMemberRole.OWNER,
+    ]);
+    if (!workspace.deletedAt)
+      throw new ConflictException({
+        code: 'WORKSPACE_NOT_DELETED',
+        message: translateMessage(
+          'workspaces.error.not_deleted',
+          resolveLanguage(lang),
+        ),
+      });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.workspace.update({
+        where: { id },
+        data: { deletedAt: null, deletedBy: null, version: { increment: 1 } },
+      });
+      await this.auditAndEvent(
+        tx,
+        actor.id,
+        id,
+        'restored',
+        'WORKSPACE_RESTORED',
+      );
+    });
+    return this.detailWithMessage(lang, actor, id, 'workspaces.restored');
+  }
+
+  private async detailWithMessage(
+    lang: string,
+    actor: AuthenticatedUser,
+    id: string,
+    messageKey: TranslationKey,
+  ) {
+    const { workspace, effectiveRole } = await this.policy.require(
+      lang,
+      actor,
+      id,
+    );
+    return this.response(lang, messageKey, {
+      workspace: mapWorkspace(workspace, effectiveRole),
+    });
+  }
+
+  private auditAndEvent(
+    tx: Prisma.TransactionClient,
+    actorId: string,
+    workspaceId: string,
+    eventAction: string,
+    auditAction: string,
+    extra: Prisma.InputJsonObject = {},
+  ) {
+    return Promise.all([
+      tx.auditLog.create({
+        data: {
+          userId: actorId,
+          workspaceId,
+          action: auditAction,
+          resource: 'Workspace',
+          resourceId: workspaceId,
+          ipAddress: this.context.get()?.ip,
+          status: 'SUCCESS',
+        },
+      }),
+      tx.outboxEvent.create({
+        data: {
+          eventType: `platform.workspace.${eventAction}.v1`,
+          aggregateType: 'Workspace',
+          aggregateId: workspaceId,
+          payload: { workspaceId, actorId, ...extra },
+        },
+      }),
+    ]);
+  }
+
+  private response(
+    lang: string,
+    messageKey: TranslationKey,
+    data: Record<string, unknown>,
+  ) {
+    return buildLocalizedResponse(resolveLanguage(lang), {
+      success: true,
+      messageKey,
+      data,
+    });
+  }
+
+  private generateSlug(name: string): string {
+    const base =
+      name
+        .trim()
+        .toLowerCase()
+        .normalize('NFKD')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '')
+        .slice(0, 60) || 'workspace';
+    return `${base}-${randomBytes(3).toString('hex')}`;
+  }
+
+  private rethrowUnique(lang: string, error: unknown): never {
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    )
+      throw new ConflictException({
+        code: 'WORKSPACE_SLUG_EXISTS',
+        message: translateMessage(
+          'workspaces.error.slug_exists',
+          resolveLanguage(lang),
+        ),
+      });
+    throw error;
+  }
+
+  private versionConflict(lang: string): never {
+    throw new ConflictException({
+      code: 'WORKSPACE_VERSION_CONFLICT',
+      message: translateMessage(
+        'workspaces.error.version_conflict',
+        resolveLanguage(lang),
+      ),
+    });
+  }
+}

@@ -1,0 +1,114 @@
+export type PermissionRegistryEntry = {
+  code: string;
+  name: string;
+  action: string;
+  group?: string;
+};
+
+export type ModuleRegistryEntry = {
+  code: string;
+  name: string;
+  icon: string;
+  order: number;
+  permissions: PermissionRegistryEntry[];
+};
+
+export const PERMISSION_REGISTRY: ModuleRegistryEntry[] = [
+  {
+    code: 'Modules',
+    name: 'Modules',
+    icon: 'boxes',
+    order: 10,
+    permissions: ['View', 'Create', 'Update', 'Activate', 'Deactivate'].map(
+      (action) => ({
+        code: `Modules.${action}`,
+        name: `${action} modules`,
+        action,
+        group: 'Permission catalog',
+      }),
+    ),
+  },
+  {
+    code: 'Permissions',
+    name: 'Permissions',
+    icon: 'key-round',
+    order: 20,
+    permissions: ['View', 'Create', 'Update', 'Activate', 'Deactivate'].map(
+      (action) => ({
+        code: `Permissions.${action}`,
+        name: `${action} permissions`,
+        action,
+        group: 'Permission catalog',
+      }),
+    ),
+  },
+  {
+    code: 'Audit',
+    name: 'Audit',
+    icon: 'file-clock',
+    order: 30,
+    permissions: ['View'].map((action) => ({
+      code: `Audit.${action}`,
+      name: `${action} platform audit logs`,
+      action,
+      group: 'Platform monitoring',
+    })),
+  },
+  {
+    code: 'Users',
+    name: 'Users',
+    icon: 'users',
+    order: 40,
+    permissions: [
+      'View',
+      'Create',
+      'Update',
+      'Delete',
+      'Restore',
+      'Activate',
+      'Deactivate',
+      'Lock',
+      'Unlock',
+      'AssignRole',
+      'Export',
+    ].map((action) => ({
+      code: `Users.${action}`,
+      name: `${action} users`,
+      action,
+      group: 'User management',
+    })),
+  },
+  {
+    code: 'Roles',
+    name: 'Roles',
+    icon: 'shield-check',
+    order: 50,
+    permissions: [
+      'View',
+      'Create',
+      'Update',
+      'Delete',
+      'Activate',
+      'Deactivate',
+      'AssignPermissions',
+      'ViewUsers',
+    ].map((action) => ({
+      code: `Roles.${action}`,
+      name: `${action} roles`,
+      action,
+      group: 'Role management',
+    })),
+  },
+  {
+    code: 'Notifications',
+    name: 'Notifications',
+    icon: 'bell-ring',
+    order: 60,
+    permissions: ['Send', 'ViewSent'].map((action) => ({
+      code: `Notifications.${action}`,
+      name: `${action} platform notifications`,
+      action,
+      group: 'Platform communication',
+    })),
+  },
+];

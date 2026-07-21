@@ -1,0 +1,70 @@
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { AppController } from '@/app.controller';
+import { AppService } from '@/app.service';
+import { appConfig } from '@/config/app.config';
+import { databaseConfig } from '@/config/database.config';
+import { jwtConfig } from '@/config/jwt.config';
+import { PrismaModule } from '@/database/prisma.module';
+import { AuditModule } from '@/modules/audit/audit.module';
+import { AuthModule } from '@/modules/auth/auth.module';
+import { PermissionsModule } from '@/modules/permissions/permissions.module';
+import { RolesModule } from '@/modules/roles/roles.module';
+import { UsersModule } from '@/modules/users/users.module';
+import { WorkspacesModule } from '@/modules/workspaces/workspaces.module';
+import { LiveModule } from '@/modules/live/live.module';
+import { NotificationsModule } from '@/modules/notifications/notifications.module';
+import { APP_GUARD } from '@nestjs/core';
+import { JwtAuthGuard } from '@/modules/auth/guards/jwt-auth.guard';
+import { PermissionGuard } from '@/common/guards/permission.guard';
+import { RoleGuard } from '@/common/guards/role.guard';
+import { RootGuard } from '@/common/guards/root.guard';
+import { validateEnvironment } from '@/config/validation/environment.validation';
+import { authConfig } from '@/config/auth.config';
+import { RequestContextMiddleware } from '@/common/middlewares/request-context.middleware';
+import { RequestContextModule } from '@/common/request-context.module';
+import { BullModule } from '@nestjs/bullmq';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      cache: true,
+      validate: validateEnvironment,
+      load: [appConfig, authConfig, databaseConfig, jwtConfig],
+    }),
+    RequestContextModule,
+    BullModule.forRoot({
+      connection: {
+        host: process.env.REDIS_HOST ?? '127.0.0.1',
+        port: Number(process.env.REDIS_PORT ?? 6379),
+      },
+    }),
+    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
+    PrismaModule,
+    AuthModule,
+    UsersModule,
+    RolesModule,
+    PermissionsModule,
+    AuditModule,
+    WorkspacesModule,
+    LiveModule,
+    NotificationsModule,
+  ],
+  controllers: [AppController],
+  providers: [
+    AppService,
+    RequestContextMiddleware,
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
+    { provide: APP_GUARD, useClass: RoleGuard },
+    { provide: APP_GUARD, useClass: PermissionGuard },
+    { provide: APP_GUARD, useClass: RootGuard },
+  ],
+})
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply(RequestContextMiddleware).forRoutes('{*path}');
+  }
+}

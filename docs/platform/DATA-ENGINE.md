@@ -1,0 +1,144 @@
+# Dynamic data engine
+
+## Əsas ayrılıq
+
+```text
+DataModel → məlumatın strukturu
+Record    → həmin struktura uyğun məlumat
+Page      → məlumatın təqdimatı
+Component → table/form/chart kimi UI elementi
+```
+
+Bir model çox səhifədə istifadə oluna bilər. Səhifə silinəndə model və record-lar silinmir.
+
+## Metadata modeli
+
+```text
+DataModel
+├── id, applicationId
+├── key, name, pluralName
+├── status, version
+├── ownershipMode
+└── DataField[]
+
+DataField
+├── key, label, type
+├── required, unique, defaultValue
+├── validation
+├── indexed, searchable, sortable
+└── presentation metadata
+```
+
+Başlanğıc field type-ları:
+
+```text
+TEXT, LONG_TEXT, RICH_TEXT
+INTEGER, DECIMAL, CURRENCY, PERCENT
+BOOLEAN
+DATE, DATETIME, TIME
+EMAIL, PHONE, URL
+SELECT, MULTI_SELECT
+IMAGE, FILE, MULTIPLE_FILES
+RELATION
+```
+
+System field-lər avtomatikdir:
+
+```text
+id, createdAt, updatedAt, deletedAt,
+createdBy, updatedBy, ownerId, assignedTo, version
+```
+
+## Record storage
+
+```text
+ApplicationRecord
+- id UUID
+- applicationId UUID
+- modelId UUID
+- schemaVersion Int
+- data JSONB
+- ownerId/assignedTo
+- createdBy/updatedBy
+- createdAt/updatedAt/deletedAt
+- version Int
+```
+
+Hər model üçün runtime Prisma model/migration yaradılmır. Validation metadata schema-dan compile edilərək write zamanı server-side tətbiq olunur.
+
+## Query və indeks
+
+- Hər query `applicationId + modelId` ilə scope olunur.
+- Filter/sort yalnız modeldə icazəli field-lər üzrə qurulur.
+- Client raw SQL/operator göndərə bilməz; typed filter AST istifadə olunur.
+- Tez-tez query olunan field-lər üçün expression/generated index registry saxlanılır.
+- Full-text search ayrıca PostgreSQL search vector və ya gələcək search adapter-i ilə edilir.
+- Böyük record cədvəli application/model hash və ya zaman üzrə partition edilə bilər.
+
+## Relation modeli
+
+```text
+DataRelation
+- applicationId
+- sourceModelId
+- targetModelId
+- type: ONE_TO_ONE | ONE_TO_MANY | MANY_TO_MANY
+- sourceKey / targetKey
+- onDelete: RESTRICT | SET_NULL | CASCADE
+- required
+```
+
+Runtime edge:
+
+```text
+RecordRelation
+- applicationId
+- relationId
+- sourceRecordId
+- targetRecordId
+- createdAt/createdBy
+```
+
+Relation yalnız eyni application daxilində qurulur. Cross-application relation ilkin versiyada qadağandır.
+
+## Relation UX
+
+UI texniki foreign key əvəzinə cümlə göstərir:
+
+```text
+Bir Customer-in çoxlu Order-i ola bilər.
+Hər Order bir Customer-ə aiddir.
+```
+
+Default delete behavior `RESTRICT`-dir. `CASCADE` impact count, güclü warning və publish validation tələb edir.
+
+## Schema dəyişiklikləri
+
+Schema dəyişməsi iki kateqoriyadır:
+
+- compatible: optional field əlavə etmək, label dəyişmək;
+- breaking: required field, type dəyişmək, field/relation silmək.
+
+Breaking change üçün:
+
+1. impact analysis;
+2. existing record validation;
+3. default/backfill və ya migration rule;
+4. preview;
+5. publish zamanı background migration;
+6. uğursuzluqda rollback.
+
+Field dərhal hard delete edilmir; əvvəl deprecated/hidden olur. Published version köhnə field identity-sini tələb etdikcə metadata qorunur.
+
+## File storage
+
+Faylın özü object storage-da, metadata DB-də saxlanılır. Signed URL, MIME/size validation, checksum, virus scan, tenant scope, quota və orphan cleanup məcburidir.
+
+## Data təhlükəsizliyi
+
+- RLS və service scope cross-tenant sızmanı bloklayır.
+- Field-level sensitive flag export/log/audit redaction-a təsir edir.
+- Record policy backend query-yə əlavə olunur.
+- Bulk mutation limitli, auditli və background job ola bilər.
+- Soft delete default-dur; permanent delete ayrıca retention/purge axınıdır.
+

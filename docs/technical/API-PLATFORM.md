@@ -1,0 +1,112 @@
+# Platform API — Workspace, Application, Panel və Domain
+
+## Workspace
+
+| Endpoint | Policy | Cədvəllər və transaction |
+|---|---|---|
+| `GET /workspaces` | platform user | workspace_memberships + workspaces |
+| `POST /workspaces` | entitlement | W workspace + Owner membership + audit/outbox; personal/company type |
+| `GET /workspaces/{id}` | membership | workspace + membership + usage summary |
+| `PATCH /workspaces/{id}` | Owner/Admin | versioned identity/settings update |
+| `DELETE /workspaces/{id}` | Owner + recent auth | L last owner; soft delete applications cascade workflow; purge job |
+| `POST /workspaces/{id}/restore` | Owner/platform policy | grace/unique/status check |
+| `GET /workspaces/{id}/members` | Owner/Admin | memberships + safe users cursor |
+| `POST /workspaces/{id}/invitations` | Owner/Admin + member limit | invitation supersede/create + mail outbox |
+| `POST /workspace-invitations/accept` | invited identity | L invite; membership upsert; invite consume; audit/event |
+| `PATCH /workspaces/{id}/members/{memberId}` | hierarchy | role change; last Owner protected |
+| `DELETE /workspaces/{id}/members/{memberId}` | hierarchy | last Owner/self rules; membership disable |
+| `POST /workspaces/{id}/transfer-ownership` | Owner + recent auth | L workspace/all owners; old/new role atomik; audit/security email |
+| `GET /workspaces/{id}/usage` | Owner/Admin | usage_counters + entitlements |
+
+## Applications
+
+| Endpoint | Policy | Cədvəllər və transaction |
+|---|---|---|
+| `GET /workspaces/{wid}/applications` | workspace member | applications + domain/publish summary |
+| `POST /workspaces/{wid}/applications` | `applications.max`, builder permission | app + settings + locales + default panel + draft + system pages/auth pages + owner membership + platform subdomain reservation + audit/outbox |
+| `GET /applications/{id}` | builder membership | aggregate summary, no runtime bulk data |
+| `PATCH /applications/{id}` | Owner/Admin/Developer by field | versioned update; dangerous access/registration changes separate policy |
+| `DELETE /applications/{id}` | Owner + recent auth | soft delete, domain suspend, sessions revoke, purge job schedule |
+| `POST /applications/{id}/restore` | Owner, grace period | restore app/subdomain if safe |
+| `POST /applications/{id}/maintenance` | Owner/Admin | status + message config + audit/event |
+| `POST /applications/{id}/archive` | Owner/Admin | runtime disabled, configuration retained |
+| `POST /applications/{id}/duplicate` | entitlement + Idempotency-Key | background copy metadata/draft; records optional explicit flag |
+
+### Application create atomik bootstrap
+
+```text
+applications
+application_settings + application_auth_settings
+application_locales(default)
+application_memberships(owner)
+panels(default admin panel)
+application_drafts
+pages(system profile/notifications/audit/settings + auth pages)
+navigation_items
+domain_mappings(platform subdomain)
+audit_logs + outbox_events
+```
+
+Uğursuz addımda application yarımçıq qalmır. Ağır template materialization transaction sonrası idempotent job ola bilər, application `PROVISIONING` statusunda saxlanır.
+
+## Panels və navigation
+
+| Endpoint | Policy | Cədvəllər və davranış |
+|---|---|---|
+| `GET /applications/{id}/panels` | builder read | panels + default/page counts |
+| `POST /applications/{id}/panels` | Developer/Editor + limit | draft-bound panel + navigation root; slug unique |
+| `GET /applications/{id}/panels/{pid}` | builder read | panel/navigation/pages summary |
+| `PATCH /applications/{id}/panels/{pid}` | Editor | version; system/security fields allow-list |
+| `DELETE /applications/{id}/panels/{pid}` | Developer | last/default/linked page impact block; soft delete |
+| `PUT /applications/{id}/panels/{pid}/navigation` | Editor | validate tree/no cycle/page ownership; full-set revision update |
+| `POST /applications/{id}/panels/{pid}/set-default` | Developer | L application/current panel; atomic default switch |
+
+## Application membership/access
+
+| Endpoint | Mode | Cədvəllər və davranış |
+|---|---|---|
+| `GET /applications/{id}/members` | Owner/admin access | memberships/users/roles cursor |
+| `POST /applications/{id}/invitations` | member limit | invitation + optional app role IDs + mail outbox |
+| `POST /application-invitations/accept` | invited user | membership + roles + consume invite atomik |
+| `PATCH /applications/{id}/members/{mid}` | SIMPLE owner / RBAC permission | status/profile-safe fields |
+| `DELETE /applications/{id}/members/{mid}` | hierarchy | last owner/self rules; app sessions revoke |
+| `GET /applications/{id}/roles` | RBAC enabled | application_roles/counts |
+| `POST/PATCH/DELETE /applications/{id}/roles...` | app Owner/access admin | app-scoped invariants; owner role immutable |
+| `PUT /applications/{id}/roles/{rid}/permissions` | app Owner/access admin | app-only permission IDs; atomic diff/cache |
+| `PUT /applications/{id}/members/{mid}/roles` | app Owner/access admin | priority/last owner; atomic diff |
+| `GET/PUT /applications/{id}/record-policies` | advanced RBAC | validate model permission and safe filter AST |
+| `POST /applications/{id}/access-mode` | Owner + recent auth | SIMPLE→RBAC bootstrap; reverse impact/confirmation/job |
+
+## Settings və localization
+
+| Endpoint | Cədvəllər | Davranış |
+|---|---|---|
+| `GET/PATCH /applications/{id}/settings` | application_settings | section-based permission; versioned; security change may revoke sessions |
+| `GET/PUT /applications/{id}/locales` | locales/translations | one default; removing used locale impact check |
+| `GET/PUT /applications/{id}/translations/{locale}` | translations | namespace/key bulk upsert; draft revision |
+| `GET/PATCH /applications/{id}/auth-settings` | auth settings/page configs | registration/provider/legal redirect validation |
+| `GET/PATCH /users/me/application-settings/{appId}` | membership profile/preferences | application membership profile; personal only |
+
+## Domain
+
+| Endpoint | Policy | Cədvəllər və flow |
+|---|---|---|
+| `GET /applications/{id}/domains` | Owner/Admin | domain_mappings status/TLS, no raw token |
+| `POST /applications/{id}/domains` | `custom_domain.enabled/max` | normalize/global unique; challenge hash; pending row + audit |
+| `POST /applications/{id}/domains/{did}/verify` | Owner/Admin, rate limit | DNS async/sync check; verified → TLS job; `202` |
+| `POST /applications/{id}/domains/{did}/set-primary` | ACTIVE only | L app/domains; partial unique switch; cache/OAuth/link event |
+| `PATCH /applications/{id}/domains/{did}` | Owner/Admin | redirect flag/presentation-safe config |
+| `DELETE /applications/{id}/domains/{did}` | Owner/Admin + recent auth | primary fallback required; suspend/remove/cache/TLS cleanup |
+| `GET /domains/search` | domain purchase entitlement | registrar read/cache; availability not reservation |
+| `POST /domains/purchase` | Owner+billing+idempotency | order/subscription/payment/provider workflow; async state |
+| `POST /domains/{id}/renew` | owner/billing | registrar idempotent renewal + subscription/audit |
+
+Gateway runtime `Host → domain_mappings(ACTIVE) → applications(ACTIVE) → published_version`; unknown Host default tenant-a düşmür.
+
+## System pages runtime ownership
+
+- Profile: users/user_profiles/user_settings + application_memberships.application_profile.
+- Notifications: notifications scoped user/application.
+- Audit: audit_logs scoped application; SIMPLE owner/all, user/own; RBAC permission.
+- Settings: personal user settings və application settings ayrı endpoint/policy.
+

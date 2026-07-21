@@ -1,0 +1,522 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum WorkspaceType {
+  PERSONAL
+  COMPANY
+}
+
+enum WorkspaceMemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum NotificationType {
+  INFO
+  SUCCESS
+  WARNING
+  SECURITY
+  SYSTEM
+}
+
+enum NotificationAudience {
+  SELECTED
+  ALL
+}
+
+model User {
+  id                String    @id @default(uuid()) @db.Uuid
+  username          String    @unique
+  email             String    @unique
+  passwordHash      String?
+  phoneNumber       String?   @unique
+  emailVerified     Boolean   @default(false)
+  phoneVerified     Boolean   @default(false)
+  isActive          Boolean   @default(true)
+  isLocked          Boolean   @default(false)
+  lockoutEnd        DateTime?
+  failedLoginCount  Int       @default(0)
+  securityStamp     String    @default(uuid()) @db.Uuid
+  tokenVersion      Int       @default(1)
+  defaultLanguageId String?   @db.Uuid
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  deletedAt         DateTime?
+  createdBy         String?
+  updatedBy         String?
+  deletedBy         String?
+
+  defaultLanguage         Language?                @relation(fields: [defaultLanguageId], references: [id])
+  profile                 UserProfile?
+  roles                   UserRole[]
+  refreshTokens           RefreshToken[]
+  sessions                Session[]
+  emailVerificationTokens EmailVerificationToken[]
+  passwordResetTokens     PasswordResetToken[]
+  twoFactorSecret         TwoFactorSecret?
+  oauthProviders          OAuthProvider[]
+  loginHistories          LoginHistory[]
+  auditLogs               AuditLog[]
+  settings                UserSetting?
+  notificationPreferences NotificationPreference?
+  claims                  UserClaim[]
+  blacklistedTokens       BlacklistedToken[]
+  workspaceMemberships    WorkspaceMembership[]
+  createdWorkspaces       Workspace[]              @relation("WorkspaceCreator")
+  sentNotifications       Notification[]           @relation("NotificationCreator")
+  notifications           UserNotification[]
+
+  @@index([deletedAt])
+}
+
+model UserProfile {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @unique @db.Uuid
+  firstName  String?
+  lastName   String?
+  avatar     String?
+  birthDate  DateTime?
+  gender     String?
+  timezone   String?
+  country    String?
+  city       String?
+  address    String?
+  postalCode String?
+  bio        String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Role {
+  id             String   @id @default(uuid()) @db.Uuid
+  name           String   @unique
+  normalizedName String   @unique
+  description    String?
+  priority       Int      @default(0)
+  color          String?
+  isSystem       Boolean  @default(false)
+  isRoot         Boolean  @default(false)
+  isDefault      Boolean  @default(false)
+  isActive       Boolean  @default(true)
+  version        Int      @default(1)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  users       UserRole[]
+  permissions RolePermission[]
+  claims      RoleClaim[]
+}
+
+model Module {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  code      String   @unique
+  icon      String?
+  order     Int      @default(0)
+  isSystem  Boolean  @default(false)
+  isActive  Boolean  @default(true)
+  version   Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  permissions Permission[]
+}
+
+model Permission {
+  id           String    @id @default(uuid()) @db.Uuid
+  moduleId     String    @db.Uuid
+  code         String    @unique
+  name         String
+  description  String?
+  group        String?
+  action       String?
+  isSystem     Boolean   @default(false)
+  isActive     Boolean   @default(true)
+  version      Int       @default(1)
+  deprecatedAt DateTime?
+  category     String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  module Module           @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  roles  RolePermission[]
+
+  @@index([moduleId])
+}
+
+model OutboxEvent {
+  id            String    @id @default(uuid()) @db.Uuid
+  eventType     String
+  aggregateType String
+  aggregateId   String
+  payload       Json
+  occurredAt    DateTime  @default(now())
+  publishedAt   DateTime?
+  attempts      Int       @default(0)
+  lastError     String?
+
+  @@index([publishedAt, occurredAt])
+  @@index([aggregateType, aggregateId])
+}
+
+model Notification {
+  id        String               @id @default(uuid()) @db.Uuid
+  title     String
+  message   String
+  type      NotificationType     @default(INFO)
+  audience  NotificationAudience @default(SELECTED)
+  actionUrl String?
+  createdBy String               @db.Uuid
+  createdAt DateTime             @default(now())
+  expiresAt DateTime?
+
+  creator    User               @relation("NotificationCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  recipients UserNotification[]
+
+  @@index([createdBy, createdAt])
+  @@index([createdAt])
+}
+
+model UserNotification {
+  id             String    @id @default(uuid()) @db.Uuid
+  notificationId String    @db.Uuid
+  userId         String    @db.Uuid
+  readAt         DateTime?
+  deliveredAt    DateTime?
+  createdAt      DateTime  @default(now())
+
+  notification Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([notificationId, userId])
+  @@index([userId, readAt, createdAt])
+  @@index([notificationId])
+}
+
+model Workspace {
+  id        String        @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String        @unique
+  type      WorkspaceType @default(PERSONAL)
+  version   Int           @default(1)
+  createdBy String        @db.Uuid
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+  deletedAt DateTime?
+  deletedBy String?       @db.Uuid
+
+  creator     User                  @relation("WorkspaceCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  memberships WorkspaceMembership[]
+  auditLogs   AuditLog[]
+
+  @@index([createdBy])
+  @@index([deletedAt])
+}
+
+model WorkspaceMembership {
+  id          String              @id @default(uuid()) @db.Uuid
+  workspaceId String              @db.Uuid
+  userId      String              @db.Uuid
+  role        WorkspaceMemberRole @default(MEMBER)
+  isActive    Boolean             @default(true)
+  joinedAt    DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+  invitedBy   String?             @db.Uuid
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+  @@index([userId, isActive])
+  @@index([workspaceId, role, isActive])
+}
+
+model UserRole {
+  userId     String   @db.Uuid
+  roleId     String   @db.Uuid
+  assignedBy String?
+  assignedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model RolePermission {
+  roleId       String   @db.Uuid
+  permissionId String   @db.Uuid
+  grantedBy    String?
+  grantedAt    DateTime @default(now())
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model RefreshToken {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @db.Uuid
+  sessionId         String?   @db.Uuid
+  familyId          String    @default(uuid()) @db.Uuid
+  tokenHash         String    @unique
+  parentTokenId     String?   @db.Uuid
+  replacedByTokenId String?   @unique @db.Uuid
+  expiresAt         DateTime
+  usedAt            DateTime?
+  revokedAt         DateTime?
+  revokeReason      String?
+  createdAt         DateTime  @default(now())
+  createdIp         String?
+
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  session    Session?       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  parent     RefreshToken?  @relation("RefreshTokenChain", fields: [parentTokenId], references: [id], onDelete: SetNull)
+  children   RefreshToken[] @relation("RefreshTokenChain")
+  replacedBy RefreshToken?  @relation("RefreshTokenReplacement", fields: [replacedByTokenId], references: [id], onDelete: SetNull)
+  replaces   RefreshToken?  @relation("RefreshTokenReplacement")
+
+  @@index([userId])
+  @@index([sessionId])
+  @@index([familyId])
+}
+
+model Session {
+  id             String    @id @default(uuid()) @db.Uuid
+  userId         String    @db.Uuid
+  deviceId       String?   @db.Uuid
+  ipAddress      String?
+  country        String?
+  city           String?
+  browser        String?
+  browserVersion String?
+  os             String?
+  platform       String?
+  deviceType     String?
+  userAgent      String?
+  isRevoked      Boolean   @default(false)
+  createdAt      DateTime  @default(now())
+  lastActivity   DateTime?
+  expiresAt      DateTime
+  revokedAt      DateTime?
+  revokeReason   String?
+
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshTokens  RefreshToken[]
+  device         Device?        @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  loginHistories LoginHistory[]
+
+  @@index([userId])
+  @@index([deviceId])
+  @@index([userId, isRevoked, expiresAt])
+}
+
+model Device {
+  id          String   @id @default(uuid()) @db.Uuid
+  fingerprint String?  @unique
+  model       String?
+  vendor      String?
+  platform    String?
+  createdAt   DateTime @default(now())
+
+  sessions Session[]
+}
+
+model OAuthProvider {
+  id             String   @id @default(uuid()) @db.Uuid
+  userId         String   @db.Uuid
+  provider       String
+  providerUserId String
+  email          String?
+  emailVerified  Boolean  @default(false)
+  avatar         String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@unique([userId, provider])
+  @@index([userId])
+}
+
+model EmailVerificationToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  tokenHash    String    @unique
+  purpose      String    @default("VERIFY_EMAIL")
+  expiresAt    DateTime
+  usedAt       DateTime?
+  supersededAt DateTime?
+  createdAt    DateTime  @default(now())
+  requestedIp  String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, purpose, createdAt])
+}
+
+model PasswordResetToken {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @db.Uuid
+  tokenHash    String    @unique
+  purpose      String    @default("RESET_PASSWORD")
+  expiresAt    DateTime
+  usedAt       DateTime?
+  supersededAt DateTime?
+  createdAt    DateTime  @default(now())
+  requestedIp  String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([userId, purpose, createdAt])
+}
+
+model TwoFactorSecret {
+  id              String    @id @default(uuid()) @db.Uuid
+  userId          String    @unique @db.Uuid
+  secretEncrypted String    @map("secret")
+  enabled         Boolean   @default(false)
+  enabledAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  lastUsedAt      DateTime?
+
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  recoveryCodes RecoveryCode[]
+}
+
+model RecoveryCode {
+  id          String    @id @default(uuid()) @db.Uuid
+  twoFactorId String    @db.Uuid
+  codeHash    String    @unique
+  used        Boolean   @default(false)
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  twoFactor TwoFactorSecret @relation(fields: [twoFactorId], references: [id], onDelete: Cascade)
+
+  @@index([twoFactorId])
+}
+
+model LoginHistory {
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String?  @db.Uuid
+  sessionId     String?  @db.Uuid
+  ip            String?
+  country       String?
+  city          String?
+  device        String?
+  browser       String?
+  os            String?
+  success       Boolean  @default(false)
+  failureReason String?
+  createdAt     DateTime @default(now())
+
+  user    User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  session Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([sessionId])
+}
+
+model AuditLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String?  @db.Uuid
+  workspaceId String?  @db.Uuid
+  action      String
+  resource    String?
+  resourceId  String?
+  oldValue    Json?
+  newValue    Json?
+  ipAddress   String?
+  browser     String?
+  os          String?
+  device      String?
+  status      String?
+  description String?
+  createdAt   DateTime @default(now())
+
+  user      User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  workspace Workspace? @relation(fields: [workspaceId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([workspaceId, createdAt])
+}
+
+model Language {
+  id        String  @id @default(uuid()) @db.Uuid
+  code      String  @unique
+  name      String
+  isDefault Boolean @default(false)
+
+  users    User[]
+  settings UserSetting[]
+}
+
+model UserSetting {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @unique @db.Uuid
+  languageId String?  @db.Uuid
+  theme      String?
+  timezone   String?
+  dateFormat String?
+  timeFormat String?
+  currency   String?
+  createdAt  DateTime @default(now())
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  language Language? @relation(fields: [languageId], references: [id], onDelete: SetNull)
+}
+
+model NotificationPreference {
+  id        String  @id @default(uuid()) @db.Uuid
+  userId    String  @unique @db.Uuid
+  email     Boolean @default(true)
+  sms       Boolean @default(false)
+  push      Boolean @default(false)
+  marketing Boolean @default(false)
+  security  Boolean @default(true)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model UserClaim {
+  id     String @id @default(uuid()) @db.Uuid
+  userId String @db.Uuid
+  type   String
+  value  String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model RoleClaim {
+  id     String @id @default(uuid()) @db.Uuid
+  roleId String @db.Uuid
+  type   String
+  value  String
+
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@index([roleId])
+}
+
+model BlacklistedToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  jwtId     String   @unique
+  expiresAt DateTime
+
+  userId String? @db.Uuid
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+}

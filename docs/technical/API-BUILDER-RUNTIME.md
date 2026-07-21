@@ -1,0 +1,158 @@
+# Builder, data və runtime API
+
+## Data models
+
+| Endpoint | Policy | Cədvəllər və transaction |
+|---|---|---|
+| `GET /applications/{id}/models` | Developer/Editor read | data_models + field/relation/record counts |
+| `POST /applications/{id}/models` | Developer + model limit | model + system fields + default CRUD app permissions (RBAC) + audit/outbox; draft revision |
+| `GET /applications/{id}/models/{mid}` | builder read | model + fields + relations + usage references |
+| `PATCH /applications/{id}/models/{mid}` | Developer | key immutable after publish unless migration plan; versioned |
+| `DELETE /applications/{id}/models/{mid}` | Developer + impact confirmation | page/relation/record impact; deprecate/soft delete; purge separate |
+| `POST /applications/{id}/models/{mid}/activate` | Developer | status + draft revision |
+
+### Model create nəticəsi
+
+RBAC aktivdirsə bu permission-lar `application_permissions`-a idempotent əlavə edilir:
+
+```text
+{Model}.View/Create/Update/Delete/Export
+```
+
+Application Owner-a join yazılmır; virtual application `*` işləyir. SIMPLE mode-da permission rows optional deferred registry kimi yaradıla bilər, UI göstərmir.
+
+## Fields
+
+| Endpoint | Cədvəllər və davranış |
+|---|---|
+| `POST /models/{mid}/fields` | field metadata; key/type/validation; required existing records varsa default/backfill plan |
+| `PATCH /models/{mid}/fields/{fid}` | versioned; label/presentation compatible; type/required/key breaking change plan |
+| `DELETE /models/{mid}/fields/{fid}` | references + existing value impact; deprecate first; system field block |
+| `POST /models/{mid}/fields/{fid}/index` | schema_change_plan + async index job; entitlement/size check |
+| `POST /models/{mid}/fields/reorder` | full ordered IDs; same model validation; draft-only presentation revision |
+
+Field mutation `data_fields`, `schema_change_plans`, `application_drafts`, audit/outbox yazır. Published runtime köhnə schema versiyası ilə migration tamamlanana qədər işləyir.
+
+## Relations
+
+| Endpoint | Cədvəllər və davranış |
+|---|---|
+| `GET /applications/{id}/relations` | data_relations + model/field labels |
+| `POST /applications/{id}/relations` | same app models; cardinality; generated relation fields; schema plan/audit |
+| `PATCH /applications/{id}/relations/{rid}` | onDelete/required/cardinality impact; breaking plan |
+| `DELETE /applications/{id}/relations/{rid}` | record edge/page binding impact; deprecate/cleanup job |
+| `GET /applications/{id}/relations/{rid}/impact` | counts edges/records/pages; read-only |
+
+Default `RESTRICT`. `CASCADE` explicit confirmation + impact token tələb edir; token current schema hash-a bağlıdır.
+
+## Builder pages/components
+
+| Endpoint | Policy | Cədvəllər və davranış |
+|---|---|---|
+| `GET /applications/{id}/draft` | builder read | draft revision/config summary |
+| `GET /applications/{id}/pages` | builder read | draft pages by panel |
+| `POST /applications/{id}/pages` | Editor | page + optional template components/navigation; slug/system key validation |
+| `GET /applications/{id}/pages/{pid}` | builder read | page + component tree + bindings |
+| `PATCH /applications/{id}/pages/{pid}` | Editor | expected page/draft version; config schema validation |
+| `DELETE /applications/{id}/pages/{pid}` | Editor | system/default/navigation/reference impact; soft delete |
+| `POST /applications/{id}/pages/{pid}/duplicate` | Editor+idempotency | deep copy components, new IDs/key/slug |
+| `POST /pages/{pid}/components` | Editor | registry type/version/config + grid validation |
+| `PATCH /pages/{pid}/components/{cid}` | Editor | optimistic version; typed config/binding/access validation |
+| `DELETE /pages/{pid}/components/{cid}` | Editor | subtree policy explicit; soft delete |
+| `PUT /pages/{pid}/components/layout` | Editor | full-set positions; no duplicate/missing IDs; breakpoint collision validation |
+| `POST /applications/{id}/draft/validate` | builder | compile validation only; results no mutation except cached validation |
+
+Hər builder mutation `application_drafts.revision++`, aggregate version və audit yazır. Autosave command-ləri `clientMutationId` ilə idempotentdir. Conflict səssiz overwrite etmir.
+
+## Preview/publish
+
+| Endpoint | Cədvəllər və davranış |
+|---|---|
+| `POST /applications/{id}/preview-tokens` | builder | hashed short-lived preview token; draft revision bound |
+| `DELETE /applications/{id}/preview-tokens/{tid}` | owner/creator | revoke |
+| `GET /preview/{token}/*` | token | draft snapshot runtime; no search indexing; configured data mode |
+| `POST /applications/{id}/publish/validate` | Developer | full compile/impact/entitlement result |
+| `POST /applications/{id}/publish` | Developer + Idempotency-Key | publish_job create; lock; async/sync `202` |
+| `GET /applications/{id}/publish-jobs/{jid}` | builder | stage/progress/errors |
+| `GET /applications/{id}/versions` | builder | published_versions metadata |
+| `GET /applications/{id}/versions/{vid}` | builder | manifest/diff-safe snapshot metadata |
+| `POST /applications/{id}/versions/{vid}/rollback` | Developer + recent auth | compatibility validate; new version from old snapshot, never mutate old |
+
+Publish pipeline `STATE-TRANSACTIONS-EVENTS.md`-də normativdir.
+
+## Runtime schema/read
+
+Runtime base same-origin:
+
+```text
+GET /api/runtime/bootstrap
+GET /api/runtime/panels/{panelSlug}/pages/{pageSlug}
+GET /api/runtime/models/{modelKey}/schema
+```
+
+Bootstrap domain/application/publishedVersion resolve edir, user membership/access, theme, locales, allowed panels, navigation, system-page routes və CSRF/session metadata qaytarır. Builder draft məlumatı sızmır.
+
+## Runtime records
+
+| Endpoint | Permission/scope | Cədvəllər və davranış |
+|---|---|---|
+| `GET /api/data/{modelKey}` | `{Model}.View` + scope | model/fields/policy R; scoped records + index values; cursor |
+| `POST /api/data/{modelKey}` | `{Model}.Create` | validate schema/relations/files; record + edges + audit/outbox atomik |
+| `GET /api/data/{modelKey}/{recordId}` | View + scope | scoped record/allowed fields/relations; unauthorized `404` |
+| `PATCH /api/data/{modelKey}/{recordId}` | Update + scope | expected version; validate field/relation diff; record/edges/audit/event |
+| `DELETE /api/data/{modelKey}/{recordId}` | Delete + scope | relation onDelete enforcement; soft delete/cascade plan; audit/event |
+| `POST /api/data/{modelKey}/bulk` | action permission + entitlement | validated bounded sync və ya background job; per-row result policy |
+| `POST /api/data/{modelKey}/export` | Export + scope | background job/file asset; sensitive fields redacted |
+| `GET /api/data/{modelKey}/{recordId}/relations/{key}` | View + related policy | record_relations + target scoped query |
+
+### Record create transaction
+
+```text
+resolve active published model/schema
+→ authorize Create + application membership
+→ normalize/validate fields
+→ check unique values scoped application/model
+→ validate relation target ownership/scope
+→ BEGIN
+  application_records
+  record_relations
+  record_index_values
+  audit_logs
+  outbox_events(record.created)
+→ COMMIT
+```
+
+JSONB unique field yalnız application/model scope-da DB-backed unique registry/index ilə qorunur; service-only precheck kifayət deyil.
+
+### Delete relation semantics
+
+- `RESTRICT`: active edge varsa `409 RECORD_RELATION_RESTRICTED`.
+- `SET_NULL`: edge-lər transaction-da silinir, target record qalır.
+- `CASCADE`: bounded kiçik graph transaction; böyük graph impact job + status, cycle detection məcburi.
+
+## File API
+
+| Endpoint | Davranış |
+|---|---|
+| `POST /api/files/upload-intents` | entitlement/MIME/size; pending file_asset + signed upload |
+| `POST /api/files/{id}/complete` | object HEAD/checksum; scan queue; status PROCESSING |
+| `GET /api/files/{id}` | record/application access; signed download/redirect |
+| `DELETE /api/files/{id}` | reference count; soft delete/orphan cleanup |
+
+File `READY` olmadan record field-ə bağlana bilməz (policy ilə temporary processing state istisna). Storage key client-dən qəbul edilmir.
+
+## Notifications/system runtime
+
+```text
+GET    /api/notifications
+PATCH  /api/notifications/{id}/read
+POST   /api/notifications/read-all
+GET    /api/profile
+PATCH  /api/profile
+GET    /api/settings/personal
+PATCH  /api/settings/personal
+GET    /api/audit
+```
+
+Hamısı resolved application membership scope-da işləyir. Audit SIMPLE owner/all, user/own; RBAC `Audit.View/ViewOwn/Export` qaydasını tətbiq edir.
+

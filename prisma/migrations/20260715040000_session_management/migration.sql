@@ -1,0 +1,2 @@
+ALTER TABLE "Session" DROP COLUMN IF EXISTS "isCurrent";
+ALTER TABLE "Session" ADD COLUMN IF NOT EXISTS "revokeReason" TEXT;
