@@ -4,6 +4,45 @@ Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəy
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
 
+# 2026-07-21 — Application template/theme registry
+
+- `feature/application-template-theme-registry` branch-ində application create wizard üçün real,
+  version-lı template və theme registry quruldu. Əvvəlki `templateKey` yalnız saxlanılan sərbəst mətn idi;
+  artıq aktiv catalog item tapılmadan application yaradıla bilmir.
+- `ApplicationTemplate` və `ApplicationTheme` modelləri, optimistic version, active/system metadata-sı,
+  root-only create/update endpoint-ləri və authenticated read catalog endpoint-i əlavə edildi. Built-in
+  registry item-ləri immutable saxlanır.
+- Template definition contract model/field/page blueprint-lərini strict allow-list ilə doğrulayır;
+  unknown property, reserved system field/page, duplicate identity, unsupported enum/version və model-siz
+  data page fail-fast bloklanır.
+- Theme contract rəng, typography və shape design token-lərindən ibarətdir. Rənglər yalnız `#RRGGBB`,
+  ölçülər limitli, unknown token-lər qadağandır. Application theme override registry snapshot-ı üzərinə
+  deep merge olunur və yekun nəticə yenidən tam contract-la yoxlanır.
+- Migration `blank`/`operations-dashboard` template-lərini və `smart-light`/`midnight` theme-lərini seed
+  edir. `operations-dashboard` Customer/Task modellərini, altı system field-i, CRUD/analytics səhifə və
+  komponentlərini eyni application-create transaction-ında materialize edir.
+- RBAC application template model-ləri üçün `View/Create/Update/Delete/Export` permission-ları atomik
+  yaradılır. Application seçilən template/theme key və version-u, həmçinin resolved theme snapshot-ını
+  saxlayır; catalog sonradan dəyişsə mövcud application səssiz dəyişmir.
+- İlk publish auditində CRUD formunun tablet/mobile grid-i cədvəllə bir sətir overlap etdiyi aşkarlandı;
+  stacked başlanğıc 6-cı sətrə düzəldildi və materialized built-in template publish pipeline-dan keçirildi.
+- Catalog mutation-ları audit/outbox ilə yazılır; AZ/EN/RU localization və Swagger contract əlavə edildi.
+
+Endpoint-lər:
+
+- `GET /application-catalog`
+- `POST/PATCH /application-catalog/templates[/{key}]` — Root
+- `POST/PATCH /application-catalog/themes[/{key}]` — Root
+
+Yoxlama:
+
+- Application catalog real HTTP/PostgreSQL auditi — `26/26` uğurlu; materialized template publish də daxildir.
+- Dashboard builder regression auditi — `43/43` uğurlu.
+- Application access regression auditi — `51/51` uğurlu.
+- Application system regression auditi — `30/30` uğurlu.
+- Prisma migration apply/status — uğurlu (`21` migration, schema aktualdır).
+- Backend build və dəyişən scope üzrə ESLint — uğurlu.
+
 # 2026-07-21 — Application system pages runtime
 
 - `feature/application-system-pages` branch-ində platform profil/settings/notification qatından ayrı

@@ -366,6 +366,9 @@ model Application {
   registrationMode ApplicationRegistrationMode @default(CLOSED)
   defaultLanguage  String                      @default("az")
   templateKey      String                      @default("blank")
+  templateVersion  Int                         @default(1)
+  themeKey         String                      @default("smart-light")
+  themeVersion     Int                         @default(1)
   theme            Json?
   version          Int                         @default(1)
   publishedVersion Int                         @default(0)
@@ -399,6 +402,44 @@ model Application {
   @@unique([workspaceId, slug])
   @@index([workspaceId, status, deletedAt])
   @@index([createdBy])
+}
+
+model ApplicationTemplate {
+  id           String   @id @default(uuid()) @db.Uuid
+  key          String   @unique
+  name         String
+  description  String?
+  category     String   @default("general")
+  thumbnailUrl String?
+  definition   Json
+  isFeatured   Boolean  @default(false)
+  isSystem     Boolean  @default(false)
+  isActive     Boolean  @default(true)
+  version      Int      @default(1)
+  createdBy    String   @db.Uuid
+  updatedBy    String   @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([isActive, isFeatured, category])
+}
+
+model ApplicationTheme {
+  id           String   @id @default(uuid()) @db.Uuid
+  key          String   @unique
+  name         String
+  description  String?
+  thumbnailUrl String?
+  tokens       Json
+  isSystem     Boolean  @default(false)
+  isActive     Boolean  @default(true)
+  version      Int      @default(1)
+  createdBy    String   @db.Uuid
+  updatedBy    String   @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([isActive, name])
 }
 
 model ApplicationPanel {

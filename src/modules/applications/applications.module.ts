@@ -6,15 +6,26 @@ import { ApplicationPolicyService } from '@/modules/applications/policies/applic
 import { ApplicationMutationService } from '@/modules/applications/services/application-mutation.service';
 import { ApplicationsService } from '@/modules/applications/services/applications.service';
 import { PanelsService } from '@/modules/applications/services/panels.service';
+import { ApplicationCatalogController } from '@/modules/applications/controllers/application-catalog.controller';
+import { ApplicationCatalogService } from '@/modules/applications/services/application-catalog.service';
+import { ApplicationCatalogValidatorService } from '@/modules/applications/services/application-catalog-validator.service';
+import { ApplicationTemplateMaterializerService } from '@/modules/applications/services/application-template-materializer.service';
 
 @Module({
   imports: [WorkspacesModule],
-  controllers: [ApplicationsController, PanelsController],
+  controllers: [
+    ApplicationsController,
+    PanelsController,
+    ApplicationCatalogController,
+  ],
   providers: [
     ApplicationsService,
     ApplicationPolicyService,
     ApplicationMutationService,
     PanelsService,
+    ApplicationCatalogService,
+    ApplicationCatalogValidatorService,
+    ApplicationTemplateMaterializerService,
   ],
   exports: [ApplicationPolicyService, ApplicationMutationService],
 })
