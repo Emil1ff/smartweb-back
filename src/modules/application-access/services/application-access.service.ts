@@ -26,6 +26,7 @@ import {
   UpdateApplicationMemberDto,
 } from '@/modules/application-access/dto/application-access.dto';
 import { ApplicationAccessPolicyService } from '@/modules/application-access/policies/application-access-policy.service';
+import type { ApplicationRuntimePolicyService } from '@/modules/application-access/policies/application-runtime-policy.service';
 
 @Injectable()
 export class ApplicationAccessService {
@@ -34,6 +35,19 @@ export class ApplicationAccessService {
     private readonly policy: ApplicationAccessPolicyService,
     private readonly mutation: ApplicationMutationService,
   ) {}
+
+  myAccess(
+    lang: string,
+    scope: Awaited<ReturnType<ApplicationRuntimePolicyService['resolve']>>,
+  ) {
+    return this.response(lang, 'applicationAccess.myAccess.retrieved', {
+      application: scope.application,
+      membership: scope.membership,
+      roles: scope.roles,
+      permissionCodes: scope.permissionCodes,
+      isOwner: scope.isOwner,
+    });
+  }
 
   async members(lang: string, actor: AuthenticatedUser, applicationId: string) {
     await this.policy.requireOwner(actor, applicationId);

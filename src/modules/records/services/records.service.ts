@@ -36,12 +36,13 @@ export class RecordsService {
       actor,
       applicationId,
       modelKey,
+      'Create',
     );
     const data = this.schema.normalize(dto.data, model.fields);
     const manager = this.access.isManager(actor, role);
     const ownerId = manager && dto.ownerId ? dto.ownerId : actor.id;
     const assignedTo = manager && dto.assignedTo ? dto.assignedTo : actor.id;
-    await this.principals(application.workspaceId, [ownerId, assignedTo]);
+    await this.principals(applicationId, [ownerId, assignedTo]);
     try {
       const recordId = await this.prisma.$transaction(async (tx) => {
         const record = await tx.applicationRecord.create({
@@ -138,6 +139,7 @@ export class RecordsService {
       actor,
       applicationId,
       modelKey,
+      'Update',
     );
     const current = await this.access.find(
       actor,
@@ -154,7 +156,7 @@ export class RecordsService {
     const data = { ...currentData, ...patch } as Prisma.InputJsonValue;
     const manager = this.access.isManager(actor, role);
     await this.principals(
-      application.workspaceId,
+      applicationId,
       [dto.ownerId, dto.assignedTo].filter(
         (value): value is string => manager && Boolean(value),
       ),
@@ -255,6 +257,7 @@ export class RecordsService {
       actor,
       applicationId,
       modelKey,
+      'View',
     );
     await this.access.find(
       actor,
@@ -298,6 +301,12 @@ export class RecordsService {
     const relatedModel = currentIsSource
       ? relation.targetModel
       : relation.sourceModel;
+    const { role: relatedRole } = await this.schema.resolve(
+      actor,
+      applicationId,
+      relatedModel.key,
+      'View',
+    );
     const ids = edges.map((edge) =>
       currentIsSource
         ? (edge as { targetRecordId: string }).targetRecordId
@@ -309,7 +318,7 @@ export class RecordsService {
         applicationId,
         modelId: relatedModel.id,
         deletedAt: null,
-        ...this.access.scope(actor, role, relatedModel.ownershipMode),
+        ...this.access.scope(actor, relatedRole, relatedModel.ownershipMode),
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     });
@@ -335,6 +344,7 @@ export class RecordsService {
       actor,
       applicationId,
       modelKey,
+      'Delete',
     );
     await this.access.find(
       actor,
@@ -394,6 +404,7 @@ export class RecordsService {
       actor,
       applicationId,
       modelKey,
+      'View',
     );
     const record = await this.access.find(
       actor,
@@ -444,16 +455,21 @@ export class RecordsService {
     if (unique.length) await tx.recordUniqueValue.createMany({ data: unique });
   }
 
-  private async principals(workspaceId: string, userIds: string[]) {
+  private async principals(applicationId: string, userIds: string[]) {
     const ids = [...new Set(userIds)];
     if (!ids.length) return;
-    const count = await this.prisma.workspaceMembership.count({
-      where: { workspaceId, userId: { in: ids }, isActive: true },
+    const count = await this.prisma.applicationMembership.count({
+      where: {
+        applicationId,
+        userId: { in: ids },
+        status: 'ACTIVE',
+        deletedAt: null,
+      },
     });
     if (count !== ids.length)
       throw new ConflictException({
         code: 'RECORD_PRINCIPAL_SCOPE_INVALID',
-        message: 'Owner and assignee must be active workspace members.',
+        message: 'Owner and assignee must be active application members.',
       });
   }
 

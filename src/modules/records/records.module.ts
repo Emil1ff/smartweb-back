@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ApplicationsModule } from '@/modules/applications/applications.module';
+import { ApplicationAccessModule } from '@/modules/application-access/application-access.module';
 import { RecordsController } from '@/modules/records/controllers/records.controller';
 import { RecordAccessService } from '@/modules/records/services/record-access.service';
 import { RecordQueryService } from '@/modules/records/services/record-query.service';
@@ -8,7 +9,7 @@ import { RecordSchemaService } from '@/modules/records/services/record-schema.se
 import { RecordsService } from '@/modules/records/services/records.service';
 
 @Module({
-  imports: [ApplicationsModule],
+  imports: [ApplicationsModule, ApplicationAccessModule],
   controllers: [RecordsController],
   providers: [
     RecordSchemaService,

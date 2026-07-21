@@ -38,6 +38,7 @@ export class RecordQueryService {
       actor,
       applicationId,
       modelKey,
+      'View',
     );
     const fields = new Map(model.fields.map((field) => [field.key, field]));
     const where: Prisma.ApplicationRecordWhereInput = {
@@ -163,6 +164,7 @@ export class RecordQueryService {
       actor,
       applicationId,
       modelKey,
+      'View',
     );
     const fields = new Map(model.fields.map((field) => [field.key, field]));
     const recordWhere: Prisma.ApplicationRecordWhereInput = {

@@ -19,13 +19,27 @@ import {
   UpdateApplicationMemberDto,
 } from '@/modules/application-access/dto/application-access.dto';
 import { ApplicationAccessService } from '@/modules/application-access/services/application-access.service';
+import { ApplicationRuntimePolicyService } from '@/modules/application-access/policies/application-runtime-policy.service';
 
 @ApiTags('Application users and access')
 @ApiBearerAuth()
 @ApiParam({ name: 'lang', enum: ['az', 'en', 'ru'] })
 @Controller(':lang')
 export class ApplicationAccessController {
-  constructor(private readonly access: ApplicationAccessService) {}
+  constructor(
+    private readonly access: ApplicationAccessService,
+    private readonly runtime: ApplicationRuntimePolicyService,
+  ) {}
+
+  @Get('applications/:applicationId/access/me')
+  async myAccess(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+  ) {
+    const scope = await this.runtime.resolve(actor, applicationId);
+    return this.access.myAccess(lang, scope);
+  }
 
   @Get('applications/:applicationId/members')
   members(

@@ -77,6 +77,7 @@ Uğursuz addımda application yarımçıq qalmır. Ağır template materializati
 | `POST/PATCH/DELETE /applications/{id}/roles...` | RBAC + root/app Owner | normalized app-scoped identity; optimistic version; system/default/owner immutable; in-use delete guard |
 | `PUT /applications/{id}/roles/{rid}/permissions` | RBAC + root/app Owner | yalnız həmin app-in aktiv permission ID-ləri; atomic full replacement və version lock |
 | `PUT /applications/{id}/members/{mid}/roles` | RBAC + root/app Owner | yalnız active USER membership və non-owner app roles; atomic full replacement və version lock |
+| `GET /applications/{id}/access/me` | active app membership/root | effective roles, permission codes, virtual owner status; no cross-tenant fallback |
 | `GET/PUT /applications/{id}/record-policies` | advanced RBAC | validate model permission and safe filter AST |
 | `POST /applications/{id}/access-mode` | Owner + recent auth | SIMPLE→RBAC bootstrap; reverse impact/confirmation/job |
 
@@ -105,6 +106,14 @@ Uğursuz addımda application yarımçıq qalmır. Ağır template materializati
 | `POST /domains/{id}/renew` | owner/billing | registrar idempotent renewal + subscription/audit |
 
 Gateway runtime `Host → domain_mappings(ACTIVE) → applications(ACTIVE) → published_version`; unknown Host default tenant-a düşmür.
+
+## Record runtime authorization
+
+- Workspace membership application runtime membership-i əvəz etmir; authenticated runtime request üçün aktiv `ApplicationMembership` tələb olunur.
+- SIMPLE mode aktiv USER üçün model əməliyyatlarını açır, amma `SHARED/OWNER/ASSIGNED` record scope-u hər query və mutation-da qalır.
+- RBAC mode `modelKey.View/Create/Update/Delete` permission code-larını list/query/aggregate/detail/relation/create/update/delete axınlarında yoxlayır.
+- Application OWNER və platform root virtual manager access alır. Assignment owner/assignee yalnız həmin application-un aktiv member-i ola bilər.
+- Relation read hədəf modelin `View` permission-ını ayrıca tələb edir. `Export` permission-u yaradılır, lakin export endpoint-i ayrıca mərhələdə aktivləşdiriləcək.
 
 ## System pages runtime ownership
 

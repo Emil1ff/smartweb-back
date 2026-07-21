@@ -1,0 +1,139 @@
+import {
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  ApplicationAccessMode,
+  ApplicationMemberRole,
+  ApplicationMembershipStatus,
+} from '@prisma/client';
+import { RequestContextService } from '@/common/interfaces/request-context.service';
+import { PrismaService } from '@/database/prisma.service';
+import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
+
+@Injectable()
+export class ApplicationRuntimePolicyService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly context: RequestContextService,
+  ) {}
+
+  async resolve(actor: AuthenticatedUser, applicationId: string) {
+    const application = await this.prisma.application.findFirst({
+      where: { id: applicationId, deletedAt: null },
+      select: {
+        id: true,
+        workspaceId: true,
+        name: true,
+        slug: true,
+        status: true,
+        visibility: true,
+        accessMode: true,
+        registrationMode: true,
+        memberships: {
+          where: {
+            userId: actor.id,
+            status: ApplicationMembershipStatus.ACTIVE,
+            deletedAt: null,
+          },
+          select: {
+            id: true,
+            userId: true,
+            role: true,
+            status: true,
+            version: true,
+            roles: {
+              where: {
+                role: {
+                  isActive: true,
+                  deletedAt: null,
+                  applicationId,
+                },
+              },
+              select: {
+                role: {
+                  select: {
+                    id: true,
+                    name: true,
+                    priority: true,
+                    isDefault: true,
+                    permissions: {
+                      where: {
+                        permission: { isActive: true, applicationId },
+                      },
+                      select: {
+                        permission: {
+                          select: { id: true, code: true, name: true },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          take: 1,
+        },
+      },
+    });
+    if (!application)
+      throw new NotFoundException({
+        code: 'APPLICATION_NOT_FOUND',
+        message: 'Application was not found.',
+      });
+    const membership = application.memberships[0];
+    if (!actor.isRoot && !membership)
+      throw new NotFoundException({
+        code: 'APPLICATION_RUNTIME_ACCESS_NOT_FOUND',
+        message: 'Application runtime access was not found.',
+      });
+    const isOwner =
+      actor.isRoot || membership?.role === ApplicationMemberRole.OWNER;
+    const roles =
+      membership?.roles.map(({ role }) => ({
+        ...role,
+        permissions: role.permissions.map(({ permission }) => permission),
+      })) ?? [];
+    const membershipInfo = membership
+      ? {
+          id: membership.id,
+          userId: membership.userId,
+          role: membership.role,
+          status: membership.status,
+          version: membership.version,
+        }
+      : undefined;
+    const permissionCodes = [
+      ...new Set(
+        roles.flatMap(({ permissions }) => permissions.map(({ code }) => code)),
+      ),
+    ].sort();
+    this.context.setScope({
+      workspaceId: application.workspaceId,
+      applicationId: application.id,
+    });
+    return {
+      application: { ...application, memberships: undefined },
+      membership: membershipInfo,
+      roles,
+      permissionCodes,
+      isOwner,
+    };
+  }
+
+  assertPermission(
+    scope: Awaited<ReturnType<ApplicationRuntimePolicyService['resolve']>>,
+    permissionCode: string,
+  ) {
+    if (
+      !scope.isOwner &&
+      scope.application.accessMode === ApplicationAccessMode.RBAC &&
+      !scope.permissionCodes.includes(permissionCode)
+    )
+      throw new ForbiddenException({
+        code: 'APPLICATION_PERMISSION_REQUIRED',
+        message: `Application permission ${permissionCode} is required.`,
+      });
+  }
+}

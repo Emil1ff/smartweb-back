@@ -10,6 +10,7 @@ export class RecordAccessService {
   isManager(actor: AuthenticatedUser, role: string | undefined) {
     return (
       actor.isRoot ||
+      role === 'APPLICATION_OWNER' ||
       role === WorkspaceMemberRole.OWNER ||
       role === WorkspaceMemberRole.ADMIN
     );
