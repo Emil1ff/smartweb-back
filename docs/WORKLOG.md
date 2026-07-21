@@ -4,6 +4,29 @@ Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəy
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
 
+## 2026-07-21 — Application membership və invitation foundation
+
+- `feature/application-access-foundation` branch-ində platform workspace üzvlüyündən ayrı application istifadəçi sərhədi quruldu.
+- `ApplicationMembership`, `ApplicationInvitation`, application-scoped role/permission/assignment modelləri və onların təhlükəsiz unique/index əlaqələri Prisma sxeminə əlavə edildi.
+- `20260721140312_application_access_foundation` migration-u yaradıldı və lokal PostgreSQL-ə tətbiq edildi; mövcud application creator-ları OWNER membership kimi backfill olunur.
+- Application yaradılması OWNER membership-i atomik yaradır; RBAC application üçün dəyişdirilməz owner və default user rolları da bootstrap edilir.
+- Member list, suspend/reactivate, soft remove, invitation create/list/revoke və invitation accept endpoint-ləri əlavə edildi.
+- Invitation üçün yalnız SHA-256 hash bazada saxlanır; raw 256-bit token yalnız create response-da bir dəfə qaytarılır. Replay, expiry, email mismatch və superseded invitation halları bloklanır; membership reaktivasiya ediləndə köhnə role assignment-ları təmizlənir.
+- Son aktiv owner invariantı application row lock ilə qorunur; paralel owner suspend sorğuları application-u ownersiz qoya bilmir.
+- Model yaradıldıqda RBAC application daxilində `View`, `Create`, `Update`, `Delete`, `Export` permission-ları avtomatik yaradılır; model silindikdə deaktiv edilir.
+- Access mutation-ları audit log və outbox event-i ilə eyni transaction-da yazılır. Raw invitation token təhlükəsizlik səbəbilə durable outbox-a yazılmır; mail delivery adapteri növbəti mərhələdə one-time secret ötürmə sərhədi ilə bağlanacaq.
+- AZ/EN/RU response mətnləri və Swagger route-ları əlavə edildi.
+
+Yoxlama:
+
+- Application access real HTTP auditi — 38/38 uğurlu.
+- Tenant isolation, owner bootstrap, hash-only persistence, email binding, replay, revoke, expiry, stale version, reinvite/reactivation, RBAC default role/permission və paralel last-owner ssenariləri uğurlu.
+- Dashboard builder regressiya auditi — 43/43 uğurlu.
+- Builder components regressiya auditi — 37/37 uğurlu.
+- Dynamic record engine regressiya auditi — 35/35 uğurlu.
+- Page templates/preview regressiya auditi — 29/29 uğurlu.
+- Backend production build, əlaqəli ESLint və audit script syntax yoxlaması — uğurlu.
+
 ## 2026-07-21 — Backend feature branch-lərinin main inteqrasiyası
 
 - `feature/dynamic-record-engine-backend`, `feature/builder-components-backend` və

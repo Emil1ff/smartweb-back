@@ -4,6 +4,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  ApplicationAccessMode,
+  ApplicationMemberRole,
   ApplicationStatus,
   BuilderPageStatus,
   BuilderPageType,
@@ -120,8 +122,36 @@ export class ApplicationsService {
             theme: dto.theme as Prisma.InputJsonValue | undefined,
             createdBy: actor.id,
             draft: { create: { updatedBy: actor.id } },
+            memberships: {
+              create: {
+                userId: actor.id,
+                role: ApplicationMemberRole.OWNER,
+              },
+            },
           },
         });
+        if (dto.accessMode === ApplicationAccessMode.RBAC)
+          await tx.applicationRole.createMany({
+            data: [
+              {
+                applicationId: application.id,
+                name: 'Application Owner',
+                normalizedName: 'APPLICATION_OWNER',
+                description: 'Virtual owner role with application-wide access.',
+                priority: 1000,
+                isSystem: true,
+                isOwner: true,
+              },
+              {
+                applicationId: application.id,
+                name: 'Application User',
+                normalizedName: 'APPLICATION_USER',
+                description: 'Default role assigned to application users.',
+                isSystem: true,
+                isDefault: true,
+              },
+            ],
+          });
         const panel = await tx.applicationPanel.create({
           data: {
             applicationId: application.id,

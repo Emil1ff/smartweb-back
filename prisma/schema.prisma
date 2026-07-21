@@ -64,6 +64,22 @@ enum ApplicationRegistrationMode {
   PUBLIC
 }
 
+enum ApplicationMemberRole {
+  OWNER
+  USER
+}
+
+enum ApplicationMembershipStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum ApplicationInvitationStatus {
+  PENDING
+  ACCEPTED
+  REVOKED
+}
+
 enum PanelLayoutType {
   SIDEBAR
   TOPBAR
@@ -182,6 +198,8 @@ model User {
   notifications           UserNotification[]
   createdApplications     Application[]            @relation("ApplicationCreator")
   previewTokens           PreviewToken[]
+  applicationMemberships  ApplicationMembership[]
+  acceptedAppInvitations  ApplicationInvitation[]  @relation("ApplicationInvitationAcceptor")
 
   @@index([deletedAt])
 }
@@ -352,8 +370,8 @@ model Application {
   updatedAt        DateTime                    @updatedAt
   deletedAt        DateTime?
 
-  workspace          Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  creator            User                @relation("ApplicationCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  workspace          Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  creator            User                    @relation("ApplicationCreator", fields: [createdBy], references: [id], onDelete: Restrict)
   panels             ApplicationPanel[]
   pages              BuilderPage[]
   components         BuilderComponent[]
@@ -366,6 +384,10 @@ model Application {
   draft              ApplicationDraft?
   versions           PublishedVersion[]
   previewTokens      PreviewToken[]
+  memberships        ApplicationMembership[]
+  invitations        ApplicationInvitation[]
+  accessRoles        ApplicationRole[]
+  accessPermissions  ApplicationPermission[]
 
   @@unique([workspaceId, slug])
   @@index([workspaceId, status, deletedAt])
@@ -679,6 +701,130 @@ model PreviewToken {
 
   @@index([applicationId, revokedAt, expiresAt])
   @@index([createdBy, expiresAt])
+}
+
+model ApplicationMembership {
+  id            String                      @id @default(uuid()) @db.Uuid
+  applicationId String                      @db.Uuid
+  userId        String                      @db.Uuid
+  role          ApplicationMemberRole       @default(USER)
+  status        ApplicationMembershipStatus @default(ACTIVE)
+  version       Int                         @default(1)
+  invitedBy     String?                     @db.Uuid
+  joinedAt      DateTime                    @default(now())
+  updatedAt     DateTime                    @updatedAt
+  deletedAt     DateTime?
+
+  application Application                 @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  user        User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roles       ApplicationRoleAssignment[]
+
+  @@unique([applicationId, userId])
+  @@index([userId, status, deletedAt])
+  @@index([applicationId, role, status, deletedAt])
+}
+
+model ApplicationInvitation {
+  id            String                      @id @default(uuid()) @db.Uuid
+  applicationId String                      @db.Uuid
+  email         String
+  tokenHash     String                      @unique
+  status        ApplicationInvitationStatus @default(PENDING)
+  invitedBy     String                      @db.Uuid
+  expiresAt     DateTime
+  acceptedAt    DateTime?
+  acceptedBy    String?                     @db.Uuid
+  revokedAt     DateTime?
+  createdAt     DateTime                    @default(now())
+
+  application Application                 @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  acceptor    User?                       @relation("ApplicationInvitationAcceptor", fields: [acceptedBy], references: [id], onDelete: SetNull)
+  roles       ApplicationInvitationRole[]
+
+  @@index([applicationId, email, status, expiresAt])
+  @@index([invitedBy, createdAt])
+}
+
+model ApplicationRole {
+  id             String    @id @default(uuid()) @db.Uuid
+  applicationId  String    @db.Uuid
+  name           String
+  normalizedName String
+  description    String?
+  priority       Int       @default(0)
+  isSystem       Boolean   @default(false)
+  isOwner        Boolean   @default(false)
+  isDefault      Boolean   @default(false)
+  isActive       Boolean   @default(true)
+  version        Int       @default(1)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+  deletedAt      DateTime?
+
+  application Application                 @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  permissions ApplicationRolePermission[]
+  memberships ApplicationRoleAssignment[]
+  invitations ApplicationInvitationRole[]
+
+  @@unique([applicationId, normalizedName])
+  @@index([applicationId, isActive, deletedAt])
+  @@index([applicationId, isDefault, isOwner])
+}
+
+model ApplicationPermission {
+  id            String   @id @default(uuid()) @db.Uuid
+  applicationId String   @db.Uuid
+  code          String
+  name          String
+  description   String?
+  isSystem      Boolean  @default(false)
+  isActive      Boolean  @default(true)
+  version       Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  application Application                 @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  roles       ApplicationRolePermission[]
+
+  @@unique([applicationId, code])
+  @@index([applicationId, isActive])
+}
+
+model ApplicationRolePermission {
+  roleId       String   @db.Uuid
+  permissionId String   @db.Uuid
+  grantedBy    String   @db.Uuid
+  grantedAt    DateTime @default(now())
+
+  role       ApplicationRole       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission ApplicationPermission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model ApplicationRoleAssignment {
+  membershipId String   @db.Uuid
+  roleId       String   @db.Uuid
+  assignedBy   String   @db.Uuid
+  assignedAt   DateTime @default(now())
+
+  membership ApplicationMembership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  role       ApplicationRole       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([membershipId, roleId])
+  @@index([roleId])
+}
+
+model ApplicationInvitationRole {
+  invitationId String @db.Uuid
+  roleId       String @db.Uuid
+
+  invitation ApplicationInvitation @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  role       ApplicationRole       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([invitationId, roleId])
+  @@index([roleId])
 }
 
 model WorkspaceMembership {
