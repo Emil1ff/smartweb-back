@@ -42,6 +42,7 @@ export class FieldsService {
             indexed: dto.indexed || dto.unique,
             searchable: dto.searchable,
             sortable: dto.sortable,
+            defaultValue: dto.defaultValue as Prisma.InputJsonValue | undefined,
             validation: dto.validation as Prisma.InputJsonValue | undefined,
             presentation: dto.presentation as Prisma.InputJsonValue | undefined,
             order,
@@ -90,6 +91,8 @@ export class FieldsService {
         where: { id: fieldId, modelId, version, isDeprecated: false },
         data: {
           ...changes,
+          defaultValue: changes.defaultValue as
+            Prisma.InputJsonValue | undefined,
           validation: changes.validation as Prisma.InputJsonValue | undefined,
           presentation: changes.presentation as
             Prisma.InputJsonValue | undefined,

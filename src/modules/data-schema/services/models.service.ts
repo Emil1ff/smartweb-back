@@ -141,6 +141,8 @@ export class ModelsService {
               indexed: field.indexed || field.unique,
               searchable: field.searchable,
               sortable: field.sortable,
+              defaultValue: field.defaultValue as
+                Prisma.InputJsonValue | undefined,
               validation: field.validation as Prisma.InputJsonValue | undefined,
               presentation: field.presentation as
                 Prisma.InputJsonValue | undefined,

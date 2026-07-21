@@ -4,6 +4,46 @@ Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəy
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
 
+## 2026-07-21 — Dynamic record engine backend
+
+- İş ayrıca `feature/dynamic-record-engine-backend` branch-ində aparıldı; production/Azure serverinə toxunulmadı.
+- Published və `ACTIVE` dashboard application-ları üçün metadata-driven runtime record API-si yaradıldı:
+  list, typed query, create, get, update, delete və relation traversal.
+- Prisma sxeminə tenant sərhədli `ApplicationRecord`, `RecordRelation`, `RecordIndexValue` və
+  `RecordUniqueValue` modelləri əlavə edildi; JSONB payload, schema version, owner/assignee,
+  optimistic version və soft-delete metadata-sı saxlanılır.
+- `20260721121256_dynamic_record_engine` migration-u yaradılıb lokal PostgreSQL-ə tətbiq edildi və
+  Prisma Client yenidən generasiya olundu.
+- Bütün field tipləri üçün server-side normalize/validation, required/default, enum options,
+  min/max/pattern və unknown-field qoruması qoşuldu. Field `defaultValue` builder DTO və persistence
+  qatında real işlək vəziyyətə gətirildi.
+- Unique dəyərlər SHA-256 registry ilə DB səviyyəsində qorunur; soft-delete zamanı registry təmizlənir
+  və dəyər təhlükəsiz şəkildə yenidən istifadə oluna bilir.
+- Search/filter/sort raw SQL qəbul etmir: yalnız metadata-da icazə verilən searchable/indexed/sortable
+  field-lər və typed operator whitelist-i işləyir; pagination maksimum 100-dür.
+- Record access `SHARED`, `OWNER`, `ASSIGNED` ownership mode-larına görə məhdudlaşdırılır. Workspace
+  OWNER/ADMIN manager scope alır; member yalnız öz owner/assignee qeydlərini görür və relation vasitəsilə
+  scope sərhədini keçə bilmir.
+- `ownerId` və `assignedTo` yalnız aktiv workspace membership-i olan istifadəçilərə verilə bilər.
+- One-to-one, one-to-many və many-to-many runtime edge-ləri atomik saxlanılır; cardinality DB unique
+  constraint-lərlə qorunur, required relation yoxlanılır, RESTRICT/SET_NULL/CASCADE delete davranışları
+  və 100-record synchronous cascade limiti tətbiq edilir.
+- Record mutation-ları audit log və outbox event-i eyni transaction daxilində yazır.
+- Records permission kataloqu, Swagger controller-i və AZ/EN/RU response mətnləri əlavə edildi.
+- Təkrar istifadə olunan `npm run audit:records` real HTTP audit skripti yaradıldı və audit datası sonda
+  lokal bazadan təmizlənir.
+
+Yoxlama:
+
+- Prisma format/validate/generate və migration apply — uğurlu.
+- Backend production build — uğurlu.
+- Records və data-schema modullarında ESLint — uğurlu.
+- Real API audit — 33/33 uğurlu.
+- Mövcud dashboard-builder regressiya auditi — 43/43 uğurlu.
+- Audit tenant isolation, OWNER scope, invalid principal, typed validation/query, relation read/write,
+  `IN` filter, null-last custom sort, field default, DB unique, optimistic conflict, RESTRICT və SET_NULL
+  davranışı, soft-delete-dən sonra unique reuse-u əhatə edir.
+
 ## 2026-07-21 — Dashboard builder backend foundation
 
 - İş ayrıca `feature/dashboard-builder-backend` branch-ində aparıldı; production serverə toxunulmadı.

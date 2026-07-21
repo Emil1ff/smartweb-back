@@ -152,5 +152,11 @@
   "publishing.draft.retrieved": "Черновик приложения успешно получен.",
   "publishing.validation.completed": "Проверка публикации завершена.",
   "publishing.application.published": "Приложение успешно опубликовано.",
-  "publishing.versions.retrieved": "Опубликованные версии успешно получены."
+  "publishing.versions.retrieved": "Опубликованные версии успешно получены.",
+  "records.list.retrieved": "Записи успешно получены.",
+  "records.retrieved": "Запись успешно получена.",
+  "records.created": "Запись успешно создана.",
+  "records.updated": "Запись успешно обновлена.",
+  "records.deleted": "Запись успешно удалена.",
+  "records.relations.retrieved": "Связанные записи успешно получены."
 }

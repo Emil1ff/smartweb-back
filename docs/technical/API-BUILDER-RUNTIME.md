@@ -94,16 +94,21 @@ Bootstrap domain/application/publishedVersion resolve edir, user membership/acce
 
 ## Runtime records
 
+Hazırkı backend route-ları `/{lang}/applications/{applicationId}/data` tenant sərhədindədir.
+Application-scoped user/RBAC P6 mərhələsində qoşulana qədər permission scope-u workspace
+OWNER/ADMIN və member ownership qaydaları ilə təmin edilir.
+
 | Endpoint | Permission/scope | Cədvəllər və davranış |
 |---|---|---|
-| `GET /api/data/{modelKey}` | `{Model}.View` + scope | model/fields/policy R; scoped records + index values; cursor |
-| `POST /api/data/{modelKey}` | `{Model}.Create` | validate schema/relations/files; record + edges + audit/outbox atomik |
-| `GET /api/data/{modelKey}/{recordId}` | View + scope | scoped record/allowed fields/relations; unauthorized `404` |
-| `PATCH /api/data/{modelKey}/{recordId}` | Update + scope | expected version; validate field/relation diff; record/edges/audit/event |
-| `DELETE /api/data/{modelKey}/{recordId}` | Delete + scope | relation onDelete enforcement; soft delete/cascade plan; audit/event |
-| `POST /api/data/{modelKey}/bulk` | action permission + entitlement | validated bounded sync və ya background job; per-row result policy |
-| `POST /api/data/{modelKey}/export` | Export + scope | background job/file asset; sensitive fields redacted |
-| `GET /api/data/{modelKey}/{recordId}/relations/{key}` | View + related policy | record_relations + target scoped query |
+| `GET /{lang}/applications/{applicationId}/data/{modelKey}` | workspace + model ownership scope | scoped records; default pagination |
+| `POST /{lang}/applications/{applicationId}/data/{modelKey}/query` | workspace + model ownership scope | typed AND filters, search, sort, page/limit |
+| `POST /{lang}/applications/{applicationId}/data/{modelKey}` | workspace member | validate schema/relations; record + index/unique + audit/outbox atomik |
+| `GET /{lang}/applications/{applicationId}/data/{modelKey}/{recordId}` | workspace + model ownership scope | scoped record; unauthorized `404` |
+| `PATCH /{lang}/applications/{applicationId}/data/{modelKey}/{recordId}` | workspace + model ownership scope | expected version; validate field/relation diff; audit/outbox |
+| `DELETE /{lang}/applications/{applicationId}/data/{modelKey}/{recordId}` | workspace + model ownership scope | relation onDelete enforcement; soft delete/bounded cascade; audit/outbox |
+| `GET /{lang}/applications/{applicationId}/data/{modelKey}/{recordId}/relations/{key}` | source və target ownership scope | relation edges + related scoped records |
+
+Bulk və export endpoint-ləri növbəti mərhələdir; hazırkı API-də mövcud kimi göstərilmir.
 
 ### Record create transaction
 
@@ -117,6 +122,7 @@ resolve active published model/schema
   application_records
   record_relations
   record_index_values
+  record_unique_values
   audit_logs
   outbox_events(record.created)
 → COMMIT
@@ -155,4 +161,3 @@ GET    /api/audit
 ```
 
 Hamısı resolved application membership scope-da işləyir. Audit SIMPLE owner/all, user/own; RBAC `Audit.View/ViewOwn/Export` qaydasını tətbiq edir.
-

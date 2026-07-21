@@ -46,6 +46,11 @@ export class CreateFieldInputDto {
   @ApiPropertyOptional() @IsOptional() @IsBoolean() indexed = false;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() searchable = false;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() sortable = false;
+  @ApiPropertyOptional({
+    description: 'Value applied when a new record omits this field.',
+  })
+  @IsOptional()
+  defaultValue?: unknown;
   @ApiPropertyOptional() @IsOptional() @IsObject() validation?: Record<
     string,
     unknown
@@ -135,6 +140,11 @@ export class UpdateFieldDto {
   @ApiPropertyOptional() @IsOptional() @IsBoolean() indexed?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() searchable?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() sortable?: boolean;
+  @ApiPropertyOptional({
+    description: 'Value applied when a new record omits this field.',
+  })
+  @IsOptional()
+  defaultValue?: unknown;
   @ApiPropertyOptional() @IsOptional() @IsObject() validation?: Record<
     string,
     unknown

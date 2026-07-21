@@ -344,14 +344,18 @@ model Application {
   updatedAt        DateTime                    @updatedAt
   deletedAt        DateTime?
 
-  workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  creator   User               @relation("ApplicationCreator", fields: [createdBy], references: [id], onDelete: Restrict)
-  panels    ApplicationPanel[]
-  pages     BuilderPage[]
-  models    DataModel[]
-  relations DataRelation[]
-  draft     ApplicationDraft?
-  versions  PublishedVersion[]
+  workspace          Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  creator            User                @relation("ApplicationCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  panels             ApplicationPanel[]
+  pages              BuilderPage[]
+  models             DataModel[]
+  relations          DataRelation[]
+  records            ApplicationRecord[]
+  recordRelations    RecordRelation[]
+  recordIndexValues  RecordIndexValue[]
+  recordUniqueValues RecordUniqueValue[]
+  draft              ApplicationDraft?
+  versions           PublishedVersion[]
 
   @@unique([workspaceId, slug])
   @@index([workspaceId, status, deletedAt])
@@ -429,10 +433,13 @@ model DataModel {
   updatedAt     DateTime          @updatedAt
   deletedAt     DateTime?
 
-  application     Application    @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  fields          DataField[]
-  sourceRelations DataRelation[] @relation("RelationSourceModel")
-  targetRelations DataRelation[] @relation("RelationTargetModel")
+  application        Application         @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  fields             DataField[]
+  sourceRelations    DataRelation[]      @relation("RelationSourceModel")
+  targetRelations    DataRelation[]      @relation("RelationTargetModel")
+  records            ApplicationRecord[]
+  recordIndexValues  RecordIndexValue[]
+  recordUniqueValues RecordUniqueValue[]
 
   @@unique([applicationId, key])
   @@index([applicationId, status, deletedAt])
@@ -459,7 +466,9 @@ model DataField {
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
-  model DataModel @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  model              DataModel           @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  recordIndexValues  RecordIndexValue[]
+  recordUniqueValues RecordUniqueValue[]
 
   @@unique([modelId, key])
   @@index([modelId, order])
@@ -481,14 +490,109 @@ model DataRelation {
   updatedAt     DateTime               @updatedAt
   deletedAt     DateTime?
 
-  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  sourceModel DataModel   @relation("RelationSourceModel", fields: [sourceModelId], references: [id], onDelete: Restrict)
-  targetModel DataModel   @relation("RelationTargetModel", fields: [targetModelId], references: [id], onDelete: Restrict)
+  application Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  sourceModel DataModel        @relation("RelationSourceModel", fields: [sourceModelId], references: [id], onDelete: Restrict)
+  targetModel DataModel        @relation("RelationTargetModel", fields: [targetModelId], references: [id], onDelete: Restrict)
+  recordEdges RecordRelation[]
 
   @@unique([applicationId, sourceKey])
   @@index([applicationId, deletedAt])
   @@index([sourceModelId])
   @@index([targetModelId])
+}
+
+model ApplicationRecord {
+  id            String    @id @default(uuid()) @db.Uuid
+  applicationId String    @db.Uuid
+  modelId       String    @db.Uuid
+  schemaVersion Int
+  data          Json
+  ownerId       String?   @db.Uuid
+  assignedTo    String?   @db.Uuid
+  createdBy     String    @db.Uuid
+  updatedBy     String    @db.Uuid
+  version       Int       @default(1)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  deletedAt     DateTime?
+  deletedBy     String?   @db.Uuid
+
+  application   Application         @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  model         DataModel           @relation(fields: [modelId], references: [id], onDelete: Restrict)
+  outgoingEdges RecordRelation[]    @relation("RecordRelationSource")
+  incomingEdges RecordRelation[]    @relation("RecordRelationTarget")
+  indexValues   RecordIndexValue[]
+  uniqueValues  RecordUniqueValue[]
+
+  @@index([applicationId, modelId, deletedAt, createdAt])
+  @@index([applicationId, modelId, ownerId, deletedAt])
+  @@index([applicationId, modelId, assignedTo, deletedAt])
+}
+
+model RecordRelation {
+  id              String   @id @default(uuid()) @db.Uuid
+  applicationId   String   @db.Uuid
+  relationId      String   @db.Uuid
+  sourceRecordId  String   @db.Uuid
+  targetRecordId  String   @db.Uuid
+  sourceUniqueKey String?  @db.Uuid
+  targetUniqueKey String?  @db.Uuid
+  createdBy       String   @db.Uuid
+  createdAt       DateTime @default(now())
+
+  application  Application       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  relation     DataRelation      @relation(fields: [relationId], references: [id], onDelete: Cascade)
+  sourceRecord ApplicationRecord @relation("RecordRelationSource", fields: [sourceRecordId], references: [id], onDelete: Cascade)
+  targetRecord ApplicationRecord @relation("RecordRelationTarget", fields: [targetRecordId], references: [id], onDelete: Cascade)
+
+  @@unique([relationId, sourceRecordId, targetRecordId])
+  @@unique([relationId, sourceUniqueKey])
+  @@unique([relationId, targetUniqueKey])
+  @@index([applicationId, relationId])
+  @@index([sourceRecordId])
+  @@index([targetRecordId])
+}
+
+model RecordIndexValue {
+  id              String    @id @default(uuid()) @db.Uuid
+  applicationId   String    @db.Uuid
+  modelId         String    @db.Uuid
+  recordId        String    @db.Uuid
+  fieldId         String    @db.Uuid
+  textValue       String?
+  normalizedValue String?
+  numberValue     Decimal?  @db.Decimal(65, 20)
+  booleanValue    Boolean?
+  dateTimeValue   DateTime?
+
+  application Application       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  model       DataModel         @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  record      ApplicationRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  field       DataField         @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@unique([recordId, fieldId])
+  @@index([applicationId, modelId, fieldId, normalizedValue])
+  @@index([applicationId, modelId, fieldId, numberValue])
+  @@index([applicationId, modelId, fieldId, dateTimeValue])
+  @@index([applicationId, modelId, fieldId, booleanValue])
+}
+
+model RecordUniqueValue {
+  id            String @id @default(uuid()) @db.Uuid
+  applicationId String @db.Uuid
+  modelId       String @db.Uuid
+  recordId      String @db.Uuid
+  fieldId       String @db.Uuid
+  valueHash     String
+
+  application Application       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  model       DataModel         @relation(fields: [modelId], references: [id], onDelete: Cascade)
+  record      ApplicationRecord @relation(fields: [recordId], references: [id], onDelete: Cascade)
+  field       DataField         @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+
+  @@unique([applicationId, modelId, fieldId, valueHash])
+  @@unique([recordId, fieldId])
+  @@index([recordId])
 }
 
 model ApplicationDraft {
