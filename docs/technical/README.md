@@ -18,6 +18,9 @@ Bu qovluq kod yazılmadan əvvəl sistemin icra kontraktıdır. Məhsul qərarla
 | [BACKEND-MVP-AUDIT.md](BACKEND-MVP-AUDIT.md)                 | təmiz database üzərində yekun 19-suite backend buraxılış qapısı                 |
 | [FRONTEND-HANDOFF.md](FRONTEND-HANDOFF.md)                   | OpenAPI, auth, tenant scope, live socket və frontend inteqrasiya qaydaları      |
 
+Builder Studio və müstəqil application runtime məhsul/UX kontraktı texniki sənədlərlə birlikdə
+[BUILDER-STUDIO-UX.md](../platform/BUILDER-STUDIO-UX.md)-dən oxunmalıdır.
+
 ## Oxuma ardıcıllığı
 
 ```text

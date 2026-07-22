@@ -45,6 +45,22 @@ Field mutation `data_fields`, `schema_change_plans`, `application_drafts`, audit
 
 Default `RESTRICT`. `CASCADE` explicit confirmation + impact token tələb edir; token current schema hash-a bağlıdır.
 
+Eyni unordered model cütü üçün yalnız bir aktiv relation qəbul edilir; reverse direction ikinci relation sayılmır.
+Bir model fərqli model cütlərinin hər birində iştirak edə bilər. Self-relation MVP-də rədd edilir.
+
+Frontend relation creation-a cədvəl kartından başlayır. Context model payload-da source/parent kimi, istifadəçinin
+seçdiyi digər model target/child kimi göndərilir; istifadəçiyə iki model select-i göstərilmir. ONE_TO_MANY üçün
+response canonical presentation metadata verməlidir:
+
+```text
+parent PK: id
+parent collection key: complexes
+child virtual FK: mtk_id → parent.id
+```
+
+Virtual FK `application_records.data` daxilində sərbəst yazılan field deyil; `record_relations` edge-i ilə idarə
+olunur və schema/diagram/form presentation üçün metadata kimi göstərilir.
+
 ## Builder pages/components
 
 | Endpoint | Policy | Cədvəllər və davranış |
@@ -86,6 +102,12 @@ Hər builder mutation `application_drafts.revision++`, aggregate version və aud
 | `POST /applications/{id}/versions/{vid}/rollback` | Developer + recent auth | compatibility validate; new version from old snapshot, never mutate old |
 
 Publish pipeline `STATE-TRANSACTIONS-EVENTS.md`-də normativdir.
+
+Preview frontend-i Studio shell-i olmadan həmin runtime renderer-i açır və fixed preview banner göstərir. Banner
+daxilində publish action-u yalnız valid builder authentication ilə işləyir; raw preview capability təkbaşına
+publish səlahiyyəti vermir. Publish uğurlu olduqda domain event eyni tabda published bootstrap-a keçidi başladır,
+banner itir və cari panel/page saxlanılır. Bu transition contract hazır endpoint-lərin üzərində tamamlanacaq işdir,
+mövcud `SCHEMA_ONLY` preview-in artıq işlək hissəsi kimi qəbul edilmir.
 
 ## Runtime schema/read
 

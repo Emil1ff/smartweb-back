@@ -49,6 +49,11 @@ id, createdAt, updatedAt, deletedAt,
 createdBy, updatedBy, ownerId, assignedTo, version
 ```
 
+`id` hər model üçün platform-managed immutable UUID primary key-dir və istifadəçi tərəfindən dəyişdirilmir.
+İstifadəçi field-i unique business identifier ola bilər, amma primary key olmur. Relation child/dependent tərəfdə
+virtual `FK` field kimi göstərilir; record engine həmin dəyəri raw JSON field kimi deyil, `RecordRelation` edge-i
+kimi idarə edir.
+
 ## Record storage
 
 ```text
@@ -100,6 +105,8 @@ RecordRelation
 ```
 
 Relation yalnız eyni application daxilində qurulur. Cross-application relation ilkin versiyada qadağandır.
+Eyni iki fərqli model arasında istiqamətdən asılı olmayaraq yalnız bir aktiv relation ola bilər. Bununla yanaşı,
+bir model fərqli modellərin hər biri ilə ayrıca relation qura bilər. Self-relation MVP-də qadağandır.
 
 ## Relation UX
 
@@ -109,6 +116,18 @@ UI texniki foreign key əvəzinə cümlə göstərir:
 Bir Customer-in çoxlu Order-i ola bilər.
 Hər Order bir Customer-ə aiddir.
 ```
+
+Creation cədvəl kartından başladığı üçün context model source/parent kimi məlumdur; istifadəçi yalnız digər modeli
+və cardinality-ni seçir. ONE_TO_MANY üçün parent collection key və child virtual FK avtomatik yaranır:
+
+```text
+Mtk.id          PK
+Complex.mtk_id  FK → Mtk.id
+Mtk.complexes   relation collection
+```
+
+Diagram xətti ümumi kart kənarına deyil, PK/FK field sətirlərinə bağlanır. Tam UX kontraktı
+[BUILDER-STUDIO-UX.md](BUILDER-STUDIO-UX.md)-dədir.
 
 Default delete behavior `RESTRICT`-dir. `CASCADE` impact count, güclü warning və publish validation tələb edir.
 

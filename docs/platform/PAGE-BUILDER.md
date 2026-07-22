@@ -20,6 +20,10 @@ Page
 
 Page slug panel daxilində unique-dir. `SYSTEM` page-in system key-i dəyişmir və normal delete edilmir.
 
+Page panel context-indən yaradılır; istifadəçi creation modalında paneli ikinci dəfə seçmir. Aktiv page həmin
+panelin navigation order-ına avtomatik daxil olur. Studio-da drag/drop ilə qurulan sıra növbəti preview/publish
+runtime sidebar sırasıdır. RBAC aktivdirsə bootstrap icazəsiz navigation item-lərini serverdə filtr edir.
+
 ## Layout
 
 12-column responsive grid:
@@ -96,6 +100,12 @@ success behavior
 
 Relation field mövcuddursa builder uyğun Select/Lookup/Related Records komponentlərini təklif edir.
 
+Record-lar universal Studio `Məlumatlar` səhifəsində idarə edilmir. Data Table/Form/Detail page-ləri yaradılmış
+application runtime-da record CRUD səthidir. Studio schema və page configuration qurur; runtime business data ilə
+işləyir.
+
+Studio, Preview Runtime və Published Runtime sərhədi [BUILDER-STUDIO-UX.md](BUILDER-STUDIO-UX.md)-də normativdir.
+
 ## Action sistemi
 
 Button və table action bir typed action-a bağlanır:
@@ -128,4 +138,3 @@ Publish-dən əvvəl bunlar yoxlanılır:
 - permission/feature entitlement ziddiyyəti;
 - mobile layout problemi;
 - system page invariant-i.
-

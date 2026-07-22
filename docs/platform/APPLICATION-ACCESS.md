@@ -64,6 +64,10 @@ Orders.AssignCourier
 
 Application Owner virtual `application:*` səlahiyyətinə sahibdir. Bu səlahiyyət başqa application-a keçmir.
 
+Runtime UI Application Owner statusunu `Site Root` kimi təqdim edir. Application creator atomik ilk Site Root
+olur. Bu reserved role custom role ilə təqlid edilmir; son aktiv owner silinə/suspend edilə bilməz. Runtime
+application Settings yalnız Site Root üçün görünür və server-side owner policy ilə qorunur.
+
 ## Access mərhələləri
 
 ```text

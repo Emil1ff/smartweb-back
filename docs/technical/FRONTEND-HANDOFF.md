@@ -2,6 +2,9 @@
 
 Bu sənəd root/admin paneli və Studio frontend-inin backend ilə inteqrasiyası üçün başlanğıc kontraktdır.
 
+Builder Studio, Preview Runtime və Published Runtime UX/route sərhədinin source of truth-u
+[BUILDER-STUDIO-UX.md](../platform/BUILDER-STUDIO-UX.md)-dir.
+
 ## Source of truth
 
 - Swagger UI: `/docs`
@@ -53,6 +56,23 @@ Frontend qərarları yalnız `message` mətninə görə verməməlidir; status v
 - Eyni user bir neçə platform roluna və bir neçə workspace/application membership-ə malik ola bilər.
 - Application `SIMPLE` və `RBAC` access mode-ları frontend-də fərqli idarə olunur; effektiv hüquqlar `/applications/{id}/access/me` ilə alınır.
 
+## Route və layout sərhədi
+
+```text
+/admin/*  → platform admin state/layout
+/studio/* → workspace/application builder state/layout
+preview   → draft runtime state + preview banner
+runtime   → published application state/layout
+```
+
+- Runtime layout Admin/Studio sidebar və header komponentlərini import etmir.
+- Preview və live eyni runtime page/component renderer-i istifadə edir.
+- Builder Redux state runtime page render etmək üçün source of truth ola bilməz.
+- Studio application navigation-da record data, application users/RBAC, notifications və audit səhifələri olmur;
+  bunlar runtime system/page səthləridir.
+- Field/relation modalı context cədvəlin `modelId`-sini caller-dan alır və istifadəçidən yenidən seçmə tələb etmir.
+- Panel daxilində page creation eyni qayda ilə `panelId` context-i daşıyır.
+
 ## Live connection
 
 - Socket.IO namespace: `/live`
@@ -71,3 +91,6 @@ Frontend qərarları yalnız `message` mətninə görə verməməlidir; status v
 5. Live socket-i yalnız valid access token-dən sonra qoşmaq.
 6. Builder draft, optimistic `revision` və `409` conflict axınını tətbiq etmək.
 7. Published/hosted runtime-ı draft builder state-dən ayrı saxlamaq.
+8. Contextual Data Model Designer və PK/FK field-anchor diagramını qurmaq.
+9. Preview token ilə müstəqil runtime shell-i açmaq və preview banner publish axınını qoşmaq.
+10. Runtime navigation-u published bootstrap-dakı panel/page/system-page access nəticəsindən qurmaq.
