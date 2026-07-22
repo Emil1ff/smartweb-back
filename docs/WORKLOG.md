@@ -292,6 +292,10 @@ Yoxlama:
 - Settings səhifəsi application system settings endpoint-inə bağlandı və optimistic version ilə saxlanılır.
 - Model tələb edən page template üçün cədvəl yoxdursa frontend sorğunu göndərmədən aydın xəbərdarlıq göstərir.
 - Studio preview event listener-i stabil callback/dependency lifecycle-a keçirildi.
+- Studio `ResourceSections` faylından artıq route-u olmayan Data, Access və application notification/audit ekranları çıxarıldı;
+  Files və Studio Settings yalnız builder məsuliyyətləri ilə yenidən quruldu.
+- Studio Settings request-i DTO allow-list ilə məhdudlaşdırıldı; database-dən gələn `id`, timestamp və digər artıq sahələr
+  artıq PATCH sorğusuna göndərilmir.
 
 Yoxlama:
 
