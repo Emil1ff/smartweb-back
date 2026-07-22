@@ -1372,9 +1372,12 @@ Yoxlama:
 - ONE_TO_ONE, ONE_TO_MANY və MANY_TO_MANY relation-ları runtime sxemindən oxunur, əlaqəli model qeydləri real API-dən yüklənir və create/update payload-ına relation key + record ID-lərlə daxil edilir.
 - FORM, TABLE, DETAIL və STATISTIC komponentləri mutation event-i üzərindən sinxron yenilənir; statistic artıq cari səhifə uzunluğunu deyil backend aggregate COUNT nəticəsini göstərir.
 - Preview rejimi production record-larını oxumur və mutation düymələrini açmır.
+- IMAGE, FILE və MULTIPLE_FILES sahələri runtime formunda real multipart asset upload ilə bağlandı; non-owner upload üçün model/field scope metadata-sı göndərilir.
+- Mövcud asset metadata-sı form açıldıqda application scope daxilində yüklənir, tək və çoxlu fayl sahələrində seçim record saxlanmazdan əvvəl idarə olunur.
 
 Yoxlama:
 
 - Frontend ESLint — uğurlu.
 - Frontend production build — uğurlu.
 - Record engine real HTTP audit — `54/54` uğurlu.
+- Deterministik 10 MiB quota ilə file asset real HTTP audit — `32/32` uğurlu.
