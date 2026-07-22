@@ -1402,3 +1402,14 @@ Yoxlama:
 - Frontend ESLint və production build — uğurlu.
 - Real Socket.IO auth/outbox/session revoke audit — `4/4` uğurlu.
 - Record engine real HTTP regression audit — `54/54` uğurlu.
+
+## 2026-07-23 — Published application system pages live refresh
+
+- Published application daxilində açıq olan bildiriş, audit, profil, tənzimləmə, üzv və rol/icazə səhifələri uyğun application-scoped WebSocket hadisələrinə bağlandı.
+- Hər sistem səhifəsi yalnız öz domain event ailəsini izləyir: bildiriş səhifəsi notification, profil member-profile, tənzimləmə settings/registration, üzvlər membership/registration, rollar role/membership hadisələrində yenilənir.
+- Audit səhifəsi application daxilindəki bütün domain event-lərdə təzələnir; başqa application-a aid hadisələr heç bir runtime system sorğusu yaratmır.
+
+Yoxlama:
+
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
