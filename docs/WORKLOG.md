@@ -1426,3 +1426,20 @@ Yoxlama:
 
 - Frontend ESLint — uğurlu.
 - Frontend production build — uğurlu.
+
+## 2026-07-23 — Published application authentication gate
+
+- Published runtime-un böyük page və data component faylları davranış dəyişmədən oxunaqlı çoxsətirli JSX formatına salındı; funksional auth dəyişikliyindən ayrıca Git commit-ində saxlanıldı.
+- Published application route-u ümumi `ProtectedRoute` redirect-indən application-aware giriş qapısına keçirildi; anonim istifadəçi artıq platform dashboard auth səhifəsinə məcburi atılmır.
+- Giriş qapısı application membership-i serverdən yoxlayır. Aktiv owner/member runtime-a keçir, PUBLIC qeydiyyatda mövcud və təsdiqlənmiş hesab avtomatik `join` olunur, icazəsiz CLOSED/INVITE_ONLY hesab isə təhlükəsiz access-denied vəziyyəti görür.
+- PUBLIC və published application üçün application adı ilə ayrıca login/register UI yaradıldı. PRIVATE, CLOSED və INVITE_ONLY tətbiq public registration metadata-sı sızdırmır və register seçimini göstərmir.
+- Application qeydiyyatı ayrıca Redux auth thunk-u ilə backend `registration` endpoint-inə bağlandı; token session-da saxlanılır, user yenidən serverdən oxunur və pending membership vəziyyəti qorunur.
+- Yeni application hesabından sonra email verification avtomatik tələb olunur. Backend təsdiq zamanı pending membership-i aktiv edir, frontend isə istifadəçini başladığı tətbiq URL-inə qaytarır.
+- Password login, 2FA, Google OAuth və desktop QR giriş yolları application return context-i saxlayır; uğurlu membership yoxlamasından sonra müvəqqəti return path təmizlənir.
+
+Yoxlama:
+
+- Application public-registration real HTTP audit — `17/17` uğurlu.
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+- Browser skill aktiv browser qaytarmadığı üçün interaktiv vizual smoke test bu sessiyada icra edilmədi.
