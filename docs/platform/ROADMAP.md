@@ -55,7 +55,7 @@ Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, loca
 - [x] short-lived, revision-bound schema-only preview
 - [x] optimistic/concurrent publish lock və pipeline
 - [x] immutable version history
-- [ ] SmartWeb subdomain resolution
+- [x] SmartWeb subdomain resolution
 
 ## P6 — Application users və access
 
@@ -96,6 +96,10 @@ Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, loca
 - [ ] branded login/register/recovery pages
 - [ ] host-only application-scoped session cookie
 - [ ] platform subdomain əsaslı email linkləri
+
+V1 status qeydi: hosted context, ID-siz subdomain runtime, branded login/register gate və application invitation üçün
+trusted subdomain linki hazırdır. Recovery linklərinin application context-i, tam same-origin gateway və host-only cookie
+qalmış hardening işləridir; buna görə yuxarıdakı ümumi bəndlər hələ tamamlanmış sayılmır.
 
 ### Domain V2
 

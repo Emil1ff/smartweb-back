@@ -175,6 +175,14 @@ async function main() {
     'Published domain state is inconsistent',
     publishedState,
   );
+  const context = await request('GET', '/az/runtime/context', { host });
+  assert(
+    context.payload.data.application.id === publicId &&
+      context.payload.data.application.name === slug &&
+      context.payload.data.domain.hostname === host,
+    'Hosted application context is invalid',
+    context.payload,
+  );
   const publicBootstrap = await request('GET', '/az/runtime/bootstrap', {
     host,
   });

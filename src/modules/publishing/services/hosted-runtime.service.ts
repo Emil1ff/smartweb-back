@@ -10,6 +10,30 @@ export class HostedRuntimeService {
     private readonly runtime: ApplicationRuntimeService,
   ) {}
 
+  async context(lang: string, host: string | undefined) {
+    const domain = await this.domains.resolve(host);
+    const application = domain.application;
+    return {
+      success: true,
+      message: 'Hosted application context retrieved.',
+      language: lang,
+      data: {
+        application: {
+          id: domain.applicationId,
+          name: application.name,
+          slug: application.slug,
+          visibility: application.visibility,
+          accessMode: application.accessMode,
+          registrationMode: application.registrationMode,
+          defaultLanguage: application.defaultLanguage,
+          theme: application.theme,
+          publishedVersion: application.publishedVersion,
+        },
+        domain: this.domain(domain),
+      },
+    };
+  }
+
   async bootstrap(
     lang: string,
     actor: AuthenticatedUser | undefined,
@@ -49,19 +73,31 @@ export class HostedRuntimeService {
       hostname: string;
       type: string;
       isPrimary: boolean;
+      redirectToPrimary: boolean;
     },
   ) {
     return {
       ...response,
       data: {
         ...response.data,
-        domain: {
-          id: domain.id,
-          hostname: domain.hostname,
-          type: domain.type,
-          isPrimary: domain.isPrimary,
-        },
+        domain: this.domain(domain),
       },
+    };
+  }
+
+  private domain(domain: {
+    id: string;
+    hostname: string;
+    type: string;
+    isPrimary: boolean;
+    redirectToPrimary: boolean;
+  }) {
+    return {
+      id: domain.id,
+      hostname: domain.hostname,
+      type: domain.type,
+      isPrimary: domain.isPrimary,
+      redirectToPrimary: domain.redirectToPrimary,
     };
   }
 }

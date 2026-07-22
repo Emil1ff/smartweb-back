@@ -14,6 +14,15 @@ import { HostedRuntimeService } from '@/modules/publishing/services/hosted-runti
 export class HostedRuntimeController {
   constructor(private readonly runtime: HostedRuntimeService) {}
 
+  @Get('context')
+  @Header('Cache-Control', 'no-store')
+  context(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @Headers('host') host: string | undefined,
+  ) {
+    return this.runtime.context(lang, host);
+  }
+
   @Get('bootstrap')
   @Header('Cache-Control', 'no-store')
   bootstrap(

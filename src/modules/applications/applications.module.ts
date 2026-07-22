@@ -10,6 +10,7 @@ import { ApplicationCatalogController } from '@/modules/applications/controllers
 import { ApplicationCatalogService } from '@/modules/applications/services/application-catalog.service';
 import { ApplicationCatalogValidatorService } from '@/modules/applications/services/application-catalog-validator.service';
 import { ApplicationTemplateMaterializerService } from '@/modules/applications/services/application-template-materializer.service';
+import { ApplicationUrlService } from '@/modules/applications/services/application-url.service';
 
 @Module({
   imports: [WorkspacesModule],
@@ -26,7 +27,12 @@ import { ApplicationTemplateMaterializerService } from '@/modules/applications/s
     ApplicationCatalogService,
     ApplicationCatalogValidatorService,
     ApplicationTemplateMaterializerService,
+    ApplicationUrlService,
   ],
-  exports: [ApplicationPolicyService, ApplicationMutationService],
+  exports: [
+    ApplicationPolicyService,
+    ApplicationMutationService,
+    ApplicationUrlService,
+  ],
 })
 export class ApplicationsModule {}
