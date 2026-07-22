@@ -282,6 +282,23 @@ Yoxlama:
 - Application UI runtime API audit — `30/30` uğurlu.
 - Application access API audit — `51/51` uğurlu.
 
+## 2026-07-22 — Published runtime sistem idarəetmə ekranları
+
+- Runtime `Users` səhifəsi real application membership və invitation endpoint-ləri ilə tam idarəetmə ekranına çevrildi.
+- Site Root yeni üzv dəvət edə, dəvəti ləğv edə, üzvü dayandıra/aktivləşdirə, silə və bir üzvə çoxlu application rolu verə bilir.
+- Runtime `Roles and permissions` səhifəsində rol yaratma/silmə və permission assignment bağlandı; immutable system/default/owner rolları UI-dan dəyişdirilmir.
+- Profil səhifəsi application-local profil məlumatlarını version-aware formada redaktə edir.
+- Bildiriş səhifəsi oxunmuş statusunu, `read-all` əməliyyatını və Site Root üçün bütün üzvlərə bildiriş göndərməni dəstəkləyir.
+- Settings səhifəsi application system settings endpoint-inə bağlandı və optimistic version ilə saxlanılır.
+- Model tələb edən page template üçün cədvəl yoxdursa frontend sorğunu göndərmədən aydın xəbərdarlıq göstərir.
+- Studio preview event listener-i stabil callback/dependency lifecycle-a keçirildi.
+
+Yoxlama:
+
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+- Backend system/access endpoint müqavilələri əvvəlki `34/34` və `51/51` auditləri ilə təsdiqlənib.
+
 ## 2026-07-22 — Data relation pair invariant and schema diagram
 
 - Eyni application daxilində eyni iki cədvəl arasında yalnız bir aktiv əlaqə qaydası backend-də tətbiq edildi.
