@@ -1459,3 +1459,18 @@ Yoxlama:
 - Frontend ESLint — uğurlu.
 - Frontend production build — uğurlu.
 - Application access backend regression audit-i əvvəlki mərhələdə invitation mismatch, accept, duplicate accept və revoke halları ilə `51/51` uğurlu saxlanılıb.
+
+## 2026-07-23 — Application invitation email delivery
+
+- Application invitation yaradıldıqda birdəfəlik qəbul linki artıq mövcud BullMQ auth mail queue-suna əlavə olunur və SMTP processor tərəfindən dəvət olunan e-poçta göndərilir.
+- Auth mail infrastrukturu üçün real `AuthMailProducer` yaradıldı və `AuthModule`-dan export edildi; application-access modulu queue implementasiyasına birbaşa bağlanmadan producer kontraktından istifadə edir.
+- Dəvət mail job-u tətbiq adı, AZ/EN/RU dili, tam frontend acceptance URL-i və son istifadə vaxtını daşıyır; processor lokalizə edilmiş subject/body yaradır.
+- Raw invitation token database-də saxlanmır. Queue job-u 5 exponential retry-dan sonra həm uğur, həm də yekun xəta halında Redis-dən silinir; token materialının lazımsız retention-u bağlandı.
+- SMTP deaktivdirsə mövcud təhlükəsiz preview-skip davranışı saxlanılır; provider xətasında BullMQ retry işləyir və Nest prosesi çökmür.
+
+Yoxlama:
+
+- Application invitation mail processor unit testi — `1/1` uğurlu.
+- Backend ESLint — uğurlu.
+- Backend production build — uğurlu.
+- Ayrı `3010` portunda Nest dependency-injection startup smoke testi və `/api/health/live` — HTTP `200`.
