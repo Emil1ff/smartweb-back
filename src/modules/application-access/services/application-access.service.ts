@@ -6,7 +6,6 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import {
   ApplicationAccessMode,
   ApplicationInvitationStatus,
@@ -21,6 +20,7 @@ import {
 } from '@/common/i18n/translations';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { ApplicationMutationService } from '@/modules/applications/services/application-mutation.service';
+import { ApplicationUrlService } from '@/modules/applications/services/application-url.service';
 import {
   AcceptApplicationInvitationDto,
   CreateApplicationInvitationDto,
@@ -36,7 +36,7 @@ export class ApplicationAccessService {
     private readonly prisma: PrismaService,
     private readonly policy: ApplicationAccessPolicyService,
     private readonly mutation: ApplicationMutationService,
-    private readonly configService: ConfigService,
+    private readonly applicationUrls: ApplicationUrlService,
     private readonly mailProducer: AuthMailProducer,
   ) {}
 
@@ -201,10 +201,10 @@ export class ApplicationAccessService {
       return created;
     });
     const language = resolveLanguage(lang);
-    const frontendUrl = this.configService
-      .get<string>('APP_FRONTEND_URL', 'http://localhost:3001')
-      .replace(/\/$/, '');
-    const invitationUrl = `${frontendUrl}/auth/application-invitation?token=${encodeURIComponent(rawToken)}`;
+    const invitationUrl = await this.applicationUrls.path(
+      applicationId,
+      `/auth/application-invitation?token=${encodeURIComponent(rawToken)}`,
+    );
     await this.mailProducer.enqueue('application-invitation', {
       type: 'APPLICATION_INVITATION',
       to: invitation.email,

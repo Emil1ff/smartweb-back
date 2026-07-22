@@ -26,7 +26,19 @@ export class DomainRoutingService {
         isPrimary: true,
         redirectToPrimary: true,
         applicationId: true,
-        application: { select: { workspaceId: true } },
+        application: {
+          select: {
+            workspaceId: true,
+            name: true,
+            slug: true,
+            visibility: true,
+            accessMode: true,
+            registrationMode: true,
+            defaultLanguage: true,
+            theme: true,
+            publishedVersion: true,
+          },
+        },
       },
     });
     if (!mapping) this.missing();

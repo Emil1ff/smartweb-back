@@ -4,6 +4,30 @@ Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəy
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
 
+# 2026-07-23 — Hosted application context və subdomain frontend V1
+
+- `GET /api/{lang}/runtime/context` əlavə edildi. Endpoint yalnız aktiv `DomainMapping`, aktiv application və yayımlanmış
+  version olduqda hosta aid təhlükəsiz public tətbiq kimliyini, auth rejimini, dili, theme məlumatını və canonical domain-i
+  qaytarır; client application ID göndərmir.
+- Frontend platform hostlarını published application hostlarından ayırır. Tətbiq subdomain-də açıldıqda URL-də application
+  ID olmadan branded login/register gate, hosted bootstrap, page runtime və mövcud access policy axını işləyir.
+- Vite same-origin `/api` proxy-si `Host` başlığını qoruyur; local mühitdə `{slug}.localhost:3001` backend DomainMapping ilə
+  həll olunur. Platform host siyahısı `VITE_PLATFORM_HOSTS` ilə idarə edilir.
+- Application invitation e-poçt linki request `Host` dəyərindən deyil, bazadakı aktiv primary domain mapping-dən yaradılır;
+  protocol/port yalnız etibarlı `APP_FRONTEND_URL` bazasından götürülür. Hosted invitation qəbulundan sonra istifadəçi ID-li
+  platform route-a deyil, həmin domenin `/` runtime-ına yönəlir.
+
+Yoxlama:
+
+- Backend lint və build — uğurlu.
+- Frontend lint və production build — uğurlu.
+- Hosted runtime real HTTP/PostgreSQL auditi — `24/24` uğurlu; yeni context, publish lifecycle, PUBLIC/PRIVATE access,
+  poisoned/unknown host, invalid token, hostname collision və suspend davranışı daxildir.
+- Application access real HTTP/PostgreSQL auditi — `51/51` uğurlu; trusted-domain invitation URL inteqrasiyası daxil
+  olmaqla invitation/member/RBAC lifecycle regression vermədi.
+- In-app brauzer bu sessiyada əlçatan olmadığı üçün vizual smoke test avtomatlaşdırılmadı; frontend compile və API contract
+  yoxlamaları tamamlandı.
+
 # 2026-07-22 — Platform subdomain və hosted runtime routing
 
 - Application yaradılması ilə eyni transaction-da `{slug}.{PLATFORM_BASE_DOMAIN}` platform mapping-i global unique,
