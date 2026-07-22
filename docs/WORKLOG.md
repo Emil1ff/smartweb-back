@@ -18,7 +18,8 @@ Git inteqrasiyası:
 - Frontend platform hostlarını published application hostlarından ayırır. Tətbiq subdomain-də açıldıqda URL-də application
   ID olmadan branded login/register gate, hosted bootstrap, page runtime və mövcud access policy axını işləyir.
 - Vite same-origin `/api` proxy-si `Host` başlığını qoruyur; local mühitdə `{slug}.localhost:3001` backend DomainMapping ilə
-  həll olunur. Platform host siyahısı `VITE_PLATFORM_HOSTS` ilə idarə edilir.
+  həll olunur. Platform host siyahısı `VITE_PLATFORM_HOSTS` ilə idarə edilir. Hosted host aşkar edildikdə frontend yanlış
+  absolute `VITE_API_URL` verilsə belə məcburi same-origin `/api` seçir və tenant `Host` context-i itmir.
 - Application invitation e-poçt linki request `Host` dəyərindən deyil, bazadakı aktiv primary domain mapping-dən yaradılır;
   protocol/port yalnız etibarlı `APP_FRONTEND_URL` bazasından götürülür. Hosted invitation qəbulundan sonra istifadəçi ID-li
   platform route-a deyil, həmin domenin `/` runtime-ına yönəlir.
