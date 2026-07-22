@@ -1474,3 +1474,11 @@ Yoxlama:
 - Backend ESLint — uğurlu.
 - Backend production build — uğurlu.
 - Ayrı `3010` portunda Nest dependency-injection startup smoke testi və `/api/health/live` — HTTP `200`.
+
+## 2026-07-23 — MVP feature branches merged to main
+
+- Backend `feature/schema-relation-graph` branch-i `main` üzərinə `--no-ff` merge edildi və remote `main`-ə push olundu.
+- Frontend `feature/full-backend-integration` branch-i `main` üzərinə `--no-ff` merge edildi və remote `main`-ə push olundu.
+- Merge zamanı frontend-dəki lokal `.env` dəyişiklikləri qorundu və commit tarixçəsinə daxil edilmədi.
+- Merge olunmuş backend `main` ağacında production build uğurla tamamlandı.
+- Merge olunmuş frontend `main` ağacında ESLint və production build uğurla tamamlandı; yalnız mövcud böyük chunk ölçüsü xəbərdarlığı qalır.
