@@ -238,6 +238,11 @@ async function main() {
     enabled.payload.data.bootstrap.assignmentsCreated === 1,
     'Assignment bootstrap count is wrong',
   );
+  assert(
+    enabled.payload.data.bootstrap.systemPages.created === 2,
+    'RBAC management pages were not created',
+    enabled.payload.data.bootstrap.systemPages,
+  );
 
   const access = await request(
     'GET',
@@ -341,6 +346,11 @@ async function main() {
     disabled.payload.data.accessMode === 'SIMPLE',
     'SIMPLE migration did not complete',
   );
+  assert(
+    disabled.payload.data.bootstrap.systemPages.removed === 2,
+    'RBAC management pages were not removed from SIMPLE navigation',
+    disabled.payload.data.bootstrap.systemPages,
+  );
 
   const retainedAfter = {
     permissions: await prisma.applicationPermission.count({
@@ -387,6 +397,12 @@ async function main() {
       reenabled.payload.data.bootstrap.rolesCreated === 0 &&
       reenabled.payload.data.bootstrap.assignmentsCreated === 0,
     'RBAC re-enable must be idempotent',
+  );
+  assert(
+    reenabled.payload.data.bootstrap.systemPages.restored === 2 &&
+      reenabled.payload.data.bootstrap.systemPages.created === 0,
+    'RBAC management pages must be restored without duplication',
+    reenabled.payload.data.bootstrap.systemPages,
   );
 
   const events = await prisma.outboxEvent.count({

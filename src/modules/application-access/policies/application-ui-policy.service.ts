@@ -15,6 +15,7 @@ type RuntimeScope = Awaited<
 type ParsedPolicy = {
   permissionCodes: string[];
   match: 'ALL' | 'ANY';
+  ownerOnly: boolean;
 };
 
 @Injectable()
@@ -28,6 +29,7 @@ export class ApplicationUiPolicyService {
     if (scope.isOwner) return true;
     const policy = this.parse(value);
     if (!policy) return false;
+    if (policy.ownerOnly) return false;
     if (!policy.permissionCodes.length) return true;
     if (scope.application.accessMode !== ApplicationAccessMode.RBAC)
       return false;
@@ -51,7 +53,7 @@ export class ApplicationUiPolicyService {
           code: 'ACCESS_POLICY_INVALID',
           path,
           message:
-            'Access policy must contain only permissionCodes and match (ALL or ANY).',
+            'Access policy must contain only ownerOnly, permissionCodes and match (ALL or ANY).',
         },
       ];
     if (!policy.permissionCodes.length) return [];
@@ -128,18 +130,19 @@ export class ApplicationUiPolicyService {
 
   private parse(value: unknown): ParsedPolicy | undefined {
     if (value === null || value === undefined)
-      return { permissionCodes: [], match: 'ALL' };
+      return { permissionCodes: [], match: 'ALL', ownerOnly: false };
     if (!value || typeof value !== 'object' || Array.isArray(value))
       return undefined;
     const source = value as Record<string, unknown>;
     if (
       Object.keys(source).some(
-        (key) => !['permissionCodes', 'match'].includes(key),
+        (key) => !['ownerOnly', 'permissionCodes', 'match'].includes(key),
       )
     )
       return undefined;
     const codes = source.permissionCodes ?? [];
     const match = source.match ?? 'ALL';
+    const ownerOnly = source.ownerOnly ?? false;
     if (
       !Array.isArray(codes) ||
       codes.length > 50 ||
@@ -151,9 +154,10 @@ export class ApplicationUiPolicyService {
           /^[A-Za-z][A-Za-z0-9_.:-]*$/.test(code),
       ) ||
       new Set(codes).size !== codes.length ||
+      typeof ownerOnly !== 'boolean' ||
       (match !== 'ALL' && match !== 'ANY')
     )
       return undefined;
-    return { permissionCodes: codes as string[], match };
+    return { permissionCodes: codes as string[], match, ownerOnly };
   }
 }

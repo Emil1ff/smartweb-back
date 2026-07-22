@@ -127,13 +127,19 @@ async function main() {
 
   const systemPages = await prisma.builderPage.findMany({
     where: { applicationId, type: 'SYSTEM' },
-    select: { slug: true, presentation: true },
+    select: { slug: true, presentation: true, accessPolicy: true },
   });
   assert(systemPages.length === 4, 'System page count is invalid', systemPages);
   assert(
     systemPages.every((page) => page.presentation?.systemBinding?.resource),
     'A system page has no runtime binding',
     systemPages,
+  );
+  const simpleSettings = systemPages.find((page) => page.slug === 'settings');
+  assert(
+    simpleSettings?.accessPolicy?.ownerOnly === true,
+    'Settings page must be owner-only',
+    simpleSettings,
   );
 
   const initialProfile = await request(
@@ -334,9 +340,68 @@ async function main() {
     },
   );
   const rbacId = rbac.data.application.id;
+  const rbacSystemPages = await prisma.builderPage.findMany({
+    where: { applicationId: rbacId, type: 'SYSTEM', deletedAt: null },
+    select: { slug: true, accessPolicy: true, presentation: true },
+  });
+  assert(
+    rbacSystemPages.length === 6,
+    'RBAC system page count is invalid',
+    rbacSystemPages,
+  );
+  for (const slug of ['users', 'roles']) {
+    const page = rbacSystemPages.find((candidate) => candidate.slug === slug);
+    assert(page, `RBAC ${slug} page was not materialized`);
+    assert(
+      page.accessPolicy?.ownerOnly === true,
+      `RBAC ${slug} page must be owner-only`,
+      page,
+    );
+    assert(
+      page.presentation?.systemBinding?.resource,
+      `RBAC ${slug} page has no runtime binding`,
+      page,
+    );
+  }
   const rbacMembership = await prisma.applicationMembership.create({
     data: { applicationId: rbacId, userId: member.id, role: 'USER' },
   });
+  const rbacDraft = await request('GET', `/az/applications/${rbacId}/draft`, {
+    token: owner.token,
+  });
+  await request('POST', `/az/applications/${rbacId}/publish`, {
+    token: owner.token,
+    expected: [201],
+    body: { expectedRevision: rbacDraft.data.draft.revision },
+  });
+  const ownerNavigation = await request(
+    'GET',
+    `/az/applications/${rbacId}/runtime/bootstrap`,
+    { token: owner.token },
+  );
+  const memberNavigation = await request(
+    'GET',
+    `/az/applications/${rbacId}/runtime/bootstrap`,
+    { token: member.token },
+  );
+  const ownerSlugs = ownerNavigation.data.panels.flatMap((panel) =>
+    panel.pages.map((page) => page.slug),
+  );
+  const memberSlugs = memberNavigation.data.panels.flatMap((panel) =>
+    panel.pages.map((page) => page.slug),
+  );
+  assert(
+    ownerSlugs.includes('users') && ownerSlugs.includes('roles'),
+    'Owner RBAC navigation is missing management pages',
+    ownerSlugs,
+  );
+  assert(
+    !memberSlugs.includes('users') &&
+      !memberSlugs.includes('roles') &&
+      !memberSlugs.includes('settings'),
+    'Owner-only system pages leaked into member navigation',
+    memberSlugs,
+  );
   const rbacSettings = await request(
     'GET',
     `/az/applications/${rbacId}/system/settings`,

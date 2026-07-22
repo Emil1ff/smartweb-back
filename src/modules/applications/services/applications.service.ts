@@ -30,49 +30,11 @@ import {
   type TranslationKey,
 } from '@/common/i18n/translations';
 import {
-  APPLICATION_SYSTEM_PAGE_BINDINGS,
   APPLICATION_SYSTEM_PERMISSIONS,
+  applicationSystemPages,
 } from '@/modules/application-system/constants/application-system.constants';
 import { ApplicationCatalogService } from '@/modules/applications/services/application-catalog.service';
 import { ApplicationTemplateMaterializerService } from '@/modules/applications/services/application-template-materializer.service';
-
-const systemPages = [
-  {
-    key: 'home',
-    name: 'Dashboard',
-    slug: 'home',
-    type: BuilderPageType.DASHBOARD,
-    isHome: true,
-  },
-  {
-    key: 'system-profile',
-    name: 'Profile',
-    slug: 'profile',
-    type: BuilderPageType.SYSTEM,
-    binding: APPLICATION_SYSTEM_PAGE_BINDINGS.profile,
-  },
-  {
-    key: 'system-notifications',
-    name: 'Notifications',
-    slug: 'notifications',
-    type: BuilderPageType.SYSTEM,
-    binding: APPLICATION_SYSTEM_PAGE_BINDINGS.notifications,
-  },
-  {
-    key: 'system-audit',
-    name: 'Audit logs',
-    slug: 'audit',
-    type: BuilderPageType.SYSTEM,
-    binding: APPLICATION_SYSTEM_PAGE_BINDINGS.audit,
-  },
-  {
-    key: 'system-settings',
-    name: 'Settings',
-    slug: 'settings',
-    type: BuilderPageType.SYSTEM,
-    binding: APPLICATION_SYSTEM_PAGE_BINDINGS.settings,
-  },
-] as const;
 
 @Injectable()
 export class ApplicationsService {
@@ -231,22 +193,23 @@ export class ApplicationsService {
             isSystem: true,
           },
         });
+        const systemPages = applicationSystemPages(application.accessMode);
         await tx.builderPage.createMany({
           data: systemPages.map((page, order) => ({
             applicationId: application.id,
             panelId: panel.id,
-            key: page.key,
+            key: page.isHome ? page.key : `system-${page.key}`,
             name: page.name,
             slug: page.slug,
             type: page.type,
             status: BuilderPageStatus.DRAFT,
             layout: { version: 1, grid: { columns: 12 } },
-            presentation:
-              'binding' in page
-                ? { version: 1, systemBinding: page.binding }
-                : undefined,
+            presentation: page.binding
+              ? { version: 1, systemBinding: page.binding }
+              : undefined,
+            accessPolicy: page.accessPolicy,
             order,
-            isHome: 'isHome' in page ? page.isHome : false,
+            isHome: page.isHome ?? false,
             isSystem: page.type === BuilderPageType.SYSTEM,
           })),
         });
