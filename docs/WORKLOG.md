@@ -1361,3 +1361,20 @@ Yoxlama:
 - Mail delivery unit testləri — `2/2` uğurlu.
 - Real Mailtrap quota xətası ilə startup — backend çökmədi və `/api/health/live` `200` qaytardı.
 - Backend build — uğurlu.
+
+## 2026-07-23 — Published runtime record management UI
+
+- Yayımlanmış tətbiqin data komponentləri frontend-də ayrıca `RuntimeDataComponent` qatına çıxarıldı; böyük runtime səhifəsi daxilindəki köhnə, məhdud record renderer silindi.
+- TABLE komponentinə server-side axtarış, səhifələmə, ümumi nəticə sayı, detail baxışı, create, update və delete əməliyyatları əlavə edildi.
+- Backend-in flat record response kontraktına uyğunlaşdırma edildi; əvvəlki səhv `record.data[field]` oxunuşu `record[field]` ilə əvəzləndi.
+- Update əməliyyatı backend `version` dəyərini ötürür və `RECORD_VERSION_CONFLICT` halını istifadəçiyə aydın göstərir.
+- SIMPLE tətbiqdə üzv əməliyyatları, RBAC tətbiqdə isə `{modelKey}.Create/Update/Delete` permission-ları və owner bypass frontend görünüşünə tətbiq edildi; təhlükəsizlik qərarının əsas mənbəyi yenə backend-dir.
+- ONE_TO_ONE, ONE_TO_MANY və MANY_TO_MANY relation-ları runtime sxemindən oxunur, əlaqəli model qeydləri real API-dən yüklənir və create/update payload-ına relation key + record ID-lərlə daxil edilir.
+- FORM, TABLE, DETAIL və STATISTIC komponentləri mutation event-i üzərindən sinxron yenilənir; statistic artıq cari səhifə uzunluğunu deyil backend aggregate COUNT nəticəsini göstərir.
+- Preview rejimi production record-larını oxumur və mutation düymələrini açmır.
+
+Yoxlama:
+
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+- Record engine real HTTP audit — `54/54` uğurlu.
