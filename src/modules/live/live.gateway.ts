@@ -8,7 +8,7 @@ import {
 } from '@nestjs/websockets';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import type { OutboxEvent } from '@prisma/client';
+import { ApplicationMembershipStatus, type OutboxEvent } from '@prisma/client';
 import type { Server, Socket } from 'socket.io';
 import { PrismaService } from '@/database/prisma.service';
 import type { LiveDomainEvent, LivePrincipal } from '@/modules/live/live.types';
@@ -84,6 +84,17 @@ export class LiveGateway implements OnGatewayConnection, OnGatewayDisconnect {
       for (const { workspaceId } of memberships) {
         await client.join(`workspace:${workspaceId}`);
       }
+      const applications = await this.prisma.applicationMembership.findMany({
+        where: {
+          userId: principal.userId,
+          status: ApplicationMembershipStatus.ACTIVE,
+          deletedAt: null,
+        },
+        select: { applicationId: true },
+      });
+      for (const { applicationId } of applications) {
+        await client.join(`application:${applicationId}`);
+      }
       client.data.expiryTimer = setTimeout(
         () => client.disconnect(true),
         Math.max(0, Math.min(principal.expiresAt - Date.now(), 2_147_483_647)),
@@ -118,17 +129,23 @@ export class LiveGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   publish(event: OutboxEvent): boolean {
     if (!this.server) return false;
+    const payload = this.asRecord(event.payload);
+    const workspaceId =
+      this.stringValue(payload.workspaceId) ??
+      (event.aggregateType === 'Workspace' ? event.aggregateId : undefined);
+    const applicationId = this.stringValue(payload.applicationId);
+    const modelId = this.stringValue(payload.modelId);
+    const modelKey = this.stringValue(payload.modelKey);
     const message: LiveDomainEvent = {
       id: event.id,
       type: event.eventType,
       aggregateType: event.aggregateType,
       aggregateId: event.aggregateId,
       occurredAt: event.occurredAt.toISOString(),
+      ...(workspaceId || applicationId || modelId || modelKey
+        ? { scope: { workspaceId, applicationId, modelId, modelKey } }
+        : {}),
     };
-    const payload = this.asRecord(event.payload);
-    const workspaceId =
-      this.stringValue(payload.workspaceId) ??
-      (event.aggregateType === 'Workspace' ? event.aggregateId : undefined);
     const userIds = new Set(
       ['userId', 'actorId', 'ownerId', 'targetUserId']
         .map((key) => this.stringValue(payload[key]))
@@ -136,13 +153,13 @@ export class LiveGateway implements OnGatewayConnection, OnGatewayDisconnect {
     );
     if (event.aggregateType === 'User') userIds.add(event.aggregateId);
 
-    this.server.to('platform').emit('domain:event', message);
-    if (workspaceId) {
-      this.server.to(`workspace:${workspaceId}`).emit('domain:event', message);
-    }
+    const rooms = new Set(['platform']);
+    if (workspaceId) rooms.add(`workspace:${workspaceId}`);
+    if (applicationId) rooms.add(`application:${applicationId}`);
     for (const userId of userIds) {
-      this.server.to(`user:${userId}`).emit('domain:event', message);
+      rooms.add(`user:${userId}`);
     }
+    this.server.to([...rooms]).emit('domain:event', message);
     if (
       event.aggregateType === 'Session' &&
       [

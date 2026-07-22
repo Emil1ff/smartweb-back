@@ -1386,3 +1386,19 @@ Yoxlama:
 - Frontend production build — uğurlu.
 - Record engine real HTTP audit — `54/54` uğurlu.
 - Deterministik 10 MiB quota ilə file asset real HTTP audit — `32/32` uğurlu.
+
+## 2026-07-23 — Published runtime live record synchronization
+
+- Authenticated Socket.IO bağlantıları aktiv application membership-ləri əsasında `application:{id}` room-larına daxil edilir; runtime istifadəçisi artıq yalnız workspace üzvlüyündən asılı deyil.
+- Outbox hadisəsinin frontend-ə açıq kontraktına təhlükəsiz `scope` metadata-sı əlavə edildi: `workspaceId`, `applicationId`, `modelId` və `modelKey`. Record-un şəxsi data payload-ı WebSocket üzərindən yayımlanmır.
+- Platform, workspace, application və hədəf user room-ları vahid broadcast əməliyyatında birləşdirildi; bir socket bir neçə room-a daxil olsa belə eyni outbox hadisəsi ona təkrar göndərilmir.
+- Published runtime səhifəsi mövcud authenticated live client ilə bağlandı. `application.record.created.v1`, `updated.v1` və `deleted.v1` hadisələri yalnız uyğun application və model komponentlərinə ötürülür.
+- TABLE nəticələri, STATISTIC aggregate sayı və seçilmiş DETAIL qeydi uzaq mutation-dan sonra səhifəni yeniləmədən təzələnir; uzaqdan silinmiş seçili qeyd detail görünüşündən çıxarılır.
+- Frontend lokal mutation event-i saxlanıldı; eyni tabdakı komponentlər dərhal, digər tab və istifadəçilər isə durable outbox/WebSocket çatdırılması ilə sinxronlaşır.
+
+Yoxlama:
+
+- Backend dəyişən live scope-u üzrə ESLint və production build — uğurlu.
+- Frontend ESLint və production build — uğurlu.
+- Real Socket.IO auth/outbox/session revoke audit — `4/4` uğurlu.
+- Record engine real HTTP regression audit — `54/54` uğurlu.
