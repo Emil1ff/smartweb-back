@@ -9,6 +9,10 @@ system.audit
 system.settings
 ```
 
+Bu səhifələr Builder Studio application sidebar-ının deyil, yaradılmış application runtime-ının hissəsidir.
+Studio-dan `Məlumatlar`, `İstifadəçilər`, `Rol və icazələr`, `Bildirişlər` və `Audit` idarəetmə səhifələri çıxarılır;
+onlar runtime navigation-da membership/access policy-yə görə görünür.
+
 System page normal page kimi hard delete və identity rename edilmir. Display adı, ikon, navigation mövqeyi və icazəli panel binding-i dəyişə bilər.
 
 ## Profile
@@ -108,9 +112,13 @@ SETTINGS_UPDATED
 - retention;
 - integration və təhlükəsizlik.
 
-SIMPLE mode-da yalnız Application Owner idarə edir. RBAC mode-da settings permission-ları security/billing/delete kimi riskli hissələrə bölünür.
+SIMPLE mode-da yalnız Application Owner idarə edir. Gələcək enterprise mərhələsində settings permission-ları
+security/billing/delete kimi hissələrə bölünə bilər, amma dashboard MVP-də bu səlahiyyət custom rola verilmir.
+
+Dashboard MVP məhsul qərarına görə application-level Settings navigation və mutation-u yalnız Site Root
+(`ApplicationMembership.role=OWNER`) üçün açıqdır. Digər application rolları Settings link-i almır. Application
+creator ilk Site Root-dur; son aktiv owner invariant-i qorunur.
 
 ## Çoxpanelli görünüş
 
 System page registry application səviyyəsində birdir, panel binding-i ayrıdır. Admin panel bütün səhifələri, Customer panel yalnız Profile və Notifications göstərə bilər. Settings və Audit-in gizlədilməsi backend access-i avtomatik açmır.
-

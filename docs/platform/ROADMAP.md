@@ -119,3 +119,16 @@ Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, loca
 ## MVP sərhədi
 
 MVP P0–P7-nin əsas hissələridir. Landing builder, arbitrary JavaScript, realtime multiplayer editing, visual automation, many-to-many UI, custom component marketplace və dedicated database provisioning sonrakı buraxılışlara qalır.
+
+## UX remediation və runtime ayrılığı
+
+Mövcud backend foundation üzərində növbəti implementasiya sırasının normativ mənbəyi
+[BUILDER-STUDIO-UX.md](BUILDER-STUDIO-UX.md)-dir:
+
+1. Studio navigation cleanup və `Dizayn` template səhifəsi.
+2. Cədvəl kartından contextual field/relation/delete UX-i və PK/FK diagramı.
+3. Panel-context page creation və runtime sidebar materialization.
+4. Studio shell-dən müstəqil Preview Runtime.
+5. Published Runtime record və system səhifələri, Site Root qaydası.
+6. Preview daxilindən publish və eyni tabda live keçid.
+7. SmartWeb subdomain/same-origin gateway və production E2E hardening.

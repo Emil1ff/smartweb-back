@@ -9,6 +9,8 @@ import {
   ApplicationAccessMode,
   ApplicationMemberRole,
   ApplicationMembershipStatus,
+  BuilderPageStatus,
+  BuilderPageType,
   Prisma,
 } from '@prisma/client';
 import {
@@ -27,7 +29,11 @@ import {
 } from '@/modules/application-access/services/application-access-mode-impact.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { ApplicationMutationService } from '@/modules/applications/services/application-mutation.service';
-import { APPLICATION_SYSTEM_PERMISSIONS } from '@/modules/application-system/constants/application-system.constants';
+import {
+  APPLICATION_OWNER_ONLY_POLICY,
+  APPLICATION_SYSTEM_PAGE_BINDINGS,
+  APPLICATION_SYSTEM_PERMISSIONS,
+} from '@/modules/application-system/constants/application-system.constants';
 
 @Injectable()
 export class ApplicationAccessModeService {
@@ -96,6 +102,11 @@ export class ApplicationAccessModeService {
         dto.targetMode === ApplicationAccessMode.RBAC
           ? await this.enableRbac(tx, state, actor.id)
           : this.emptyBootstrap();
+      const systemPages = await this.syncRbacSystemPages(
+        tx,
+        state.id,
+        dto.targetMode,
+      );
       await this.updateMode(tx, state, dto, actor.id);
       await this.mutation.audit(tx, {
         actorId: actor.id,
@@ -104,7 +115,11 @@ export class ApplicationAccessModeService {
         resource: 'Application',
         resourceId: applicationId,
         oldValue: { accessMode: state.accessMode },
-        newValue: { accessMode: dto.targetMode, impact, bootstrap },
+        newValue: {
+          accessMode: dto.targetMode,
+          impact,
+          bootstrap: { ...bootstrap, systemPages },
+        },
       });
       await this.mutation.event(
         tx,
@@ -117,13 +132,13 @@ export class ApplicationAccessModeService {
           actorId: actor.id,
           previousMode: state.accessMode,
           accessMode: dto.targetMode,
-          bootstrap,
+          bootstrap: { ...bootstrap, systemPages },
         },
       );
       return {
         previousMode: state.accessMode,
         accessMode: dto.targetMode,
-        bootstrap,
+        bootstrap: { ...bootstrap, systemPages },
       };
     });
     return this.response(lang, 'applicationAccess.mode.changed', result);
@@ -312,6 +327,100 @@ export class ApplicationAccessModeService {
       select: { id: true },
     });
     return role.id;
+  }
+
+  private async syncRbacSystemPages(
+    tx: Prisma.TransactionClient,
+    applicationId: string,
+    targetMode: ApplicationAccessMode,
+  ) {
+    const panels = await tx.applicationPanel.findMany({
+      where: { applicationId },
+      select: { id: true, key: true },
+      orderBy: [{ order: 'asc' }, { id: 'asc' }],
+    });
+    if (targetMode === ApplicationAccessMode.SIMPLE) {
+      const removed = await tx.builderPage.updateMany({
+        where: {
+          applicationId,
+          slug: { in: ['users', 'roles'] },
+          type: BuilderPageType.SYSTEM,
+          deletedAt: null,
+        },
+        data: { deletedAt: new Date(), version: { increment: 1 } },
+      });
+      return { created: 0, restored: 0, removed: removed.count };
+    }
+
+    let created = 0;
+    let restored = 0;
+    for (const panel of panels) {
+      const pageCount = await tx.builderPage.count({
+        where: { panelId: panel.id, deletedAt: null },
+      });
+      for (const [offset, definition] of [
+        {
+          key: 'users',
+          name: 'Users',
+          slug: 'users',
+          binding: APPLICATION_SYSTEM_PAGE_BINDINGS.members,
+        },
+        {
+          key: 'roles',
+          name: 'Roles and permissions',
+          slug: 'roles',
+          binding: APPLICATION_SYSTEM_PAGE_BINDINGS.access,
+        },
+      ].entries()) {
+        const existing = await tx.builderPage.findUnique({
+          where: {
+            panelId_slug: { panelId: panel.id, slug: definition.slug },
+          },
+          select: { id: true, deletedAt: true },
+        });
+        if (existing) {
+          await tx.builderPage.update({
+            where: { id: existing.id },
+            data: {
+              deletedAt: null,
+              name: definition.name,
+              type: BuilderPageType.SYSTEM,
+              status: BuilderPageStatus.DRAFT,
+              presentation: {
+                version: 1,
+                systemBinding: definition.binding,
+              },
+              accessPolicy: APPLICATION_OWNER_ONLY_POLICY,
+              isSystem: true,
+              version: { increment: 1 },
+            },
+          });
+          if (existing.deletedAt) restored += 1;
+          continue;
+        }
+        await tx.builderPage.create({
+          data: {
+            applicationId,
+            panelId: panel.id,
+            key: `${panel.key}_${definition.key}`,
+            name: definition.name,
+            slug: definition.slug,
+            type: BuilderPageType.SYSTEM,
+            status: BuilderPageStatus.DRAFT,
+            layout: { version: 1, grid: { columns: 12 } },
+            presentation: {
+              version: 1,
+              systemBinding: definition.binding,
+            },
+            accessPolicy: APPLICATION_OWNER_ONLY_POLICY,
+            order: pageCount + offset,
+            isSystem: true,
+          },
+        });
+        created += 1;
+      }
+    }
+    return { created, restored, removed: 0 };
   }
 
   private async lockApplication(

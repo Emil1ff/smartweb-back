@@ -31,6 +31,14 @@ export class AuthMailProcessor extends WorkerHost {
       });
       return;
     }
+    if (job.data.type === 'APPLICATION_INVITATION') {
+      await this.mailDelivery.send({
+        to,
+        subject: `${translateMessage('email.application.invitation.subject', language)} — ${job.data.applicationName}`,
+        text: `${translateMessage('email.application.invitation.intro', language)} ${job.data.applicationName}: ${job.data.invitationUrl}\n${translateMessage('email.application.invitation.expires', language)} ${job.data.expiresAt}`,
+      });
+      return;
+    }
     await this.mailDelivery.send({
       to,
       subject: translateMessage('email.password.changed.subject', language),

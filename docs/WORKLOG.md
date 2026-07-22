@@ -237,6 +237,139 @@ Yoxlama:
 - Application UI runtime regression audit — `30/30` uğurlu.
 - Record engine regression audit — `54/54` uğurlu.
 - Backend build — uğurlu.
+
+## 2026-07-22 — Builder Studio və müstəqil runtime frontend
+
+- Builder Studio platform dashboard shell-indən ayrıldı və ayrıca tam ekran layout-a keçirildi.
+- Studio informasiya arxitekturası yalnız builder məsuliyyətlərinə endirildi: İcmal, Dizayn, Məlumat modeli,
+  Səhifələr, Fayllar, Önizləmə və yayım, Layihə tənzimləmələri.
+- İlk vizual şablon `Smart Dashboard 01` Dizayn səhifəsinə əlavə edildi və mövcud theme update API-sinə bağlandı.
+- Cədvəl üzrə “Sütun əlavə et” və “Əlaqələndir” əməliyyatları kontekstli edildi; istifadəçi mənbə cədvəli
+  ikinci dəfə seçmir. PK/FK işarələri və təhlükəsiz model/relation deletion-impact təsdiqi əlavə edildi.
+- Preview token yaratma, ayrıca runtime layout, revision banneri və preview ekranından publish axını frontend-ə bağlandı.
+- Published runtime ayrıca `/app/{applicationId}` route-u ilə yaradıldı; Studio/admin header və sidebar-ı daşımır.
+- Runtime naviqasiyası serverin permission-filtered bootstrap cavabından qurulur. Table/Form/Statistic komponentləri
+  real record API ilə işləyir; preview rejimi production məlumatlarını oxumur və dəyişmir.
+- Runtime Profile, Notifications, Audit, Settings, Users və Roles səhifələri application-system/application-access
+  endpoint-lərinə bağlandı; server icazəsi UI görünüşündən asılı deyil.
+- Redux-da builder state və runtime/preview state ayrıldı.
+
+Yoxlama:
+
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+
+- Dashboard builder API audit — `50/50` uğurlu.
+- Page templates + preview API audit — `29/29` uğurlu.
+- Schema impact API audit — `25/25` uğurlu.
+- Application UI runtime API audit — `30/30` uğurlu.
+- Interaktiv browser runtime bu sessiyada mövcud olmadığı üçün avtomatik vizual klik testi icra edilmədi.
+
+## 2026-07-22 — Application RBAC sistem naviqasiyası
+
+- Application sistem səhifələri vahid katalogda toplandı; ilkin application və sonradan yaradılan panellər eyni müqavilədən materializasiya olunur.
+- RBAC application üçün `Users` və `Roles and permissions` səhifələri avtomatik yaradılır; SIMPLE application bu səhifələri almır.
+- UI access policy müqaviləsinə `ownerOnly` əlavə edildi. Settings, Users və Roles səhifələri adi üzvün runtime bootstrap cavabına daxil edilmir.
+- SIMPLE → RBAC keçidində idarəetmə səhifələri yaradılır/bərpa olunur, RBAC → SIMPLE keçidində soft-delete edilir; təkrar keçid idempotentdir.
+- Mövcud RBAC application-ları və Settings siyasəti üçün production-safe data migration əlavə edildi.
+- Runtime naviqasiyasının owner və adi member üçün həqiqətən fərqli olduğu API audit ilə təsdiqləndi.
+
+Yoxlama:
+
+- Backend build — uğurlu.
+- Prisma migration deploy — uğurlu.
+- Application system API audit — `34/34` uğurlu.
+- Application access-mode API audit — `29/29` uğurlu.
+- Application UI runtime API audit — `30/30` uğurlu.
+- Application access API audit — `51/51` uğurlu.
+
+## 2026-07-22 — Published runtime sistem idarəetmə ekranları
+
+- Runtime `Users` səhifəsi real application membership və invitation endpoint-ləri ilə tam idarəetmə ekranına çevrildi.
+- Site Root yeni üzv dəvət edə, dəvəti ləğv edə, üzvü dayandıra/aktivləşdirə, silə və bir üzvə çoxlu application rolu verə bilir.
+- Runtime `Roles and permissions` səhifəsində rol yaratma/silmə və permission assignment bağlandı; immutable system/default/owner rolları UI-dan dəyişdirilmir.
+- Profil səhifəsi application-local profil məlumatlarını version-aware formada redaktə edir.
+- Bildiriş səhifəsi oxunmuş statusunu, `read-all` əməliyyatını və Site Root üçün bütün üzvlərə bildiriş göndərməni dəstəkləyir.
+- Settings səhifəsi application system settings endpoint-inə bağlandı və optimistic version ilə saxlanılır.
+- Model tələb edən page template üçün cədvəl yoxdursa frontend sorğunu göndərmədən aydın xəbərdarlıq göstərir.
+- Studio preview event listener-i stabil callback/dependency lifecycle-a keçirildi.
+- Studio `ResourceSections` faylından artıq route-u olmayan Data, Access və application notification/audit ekranları çıxarıldı;
+  Files və Studio Settings yalnız builder məsuliyyətləri ilə yenidən quruldu.
+- Studio Settings request-i DTO allow-list ilə məhdudlaşdırıldı; database-dən gələn `id`, timestamp və digər artıq sahələr
+  artıq PATCH sorğusuna göndərilmir.
+
+Yoxlama:
+
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+- Backend system/access endpoint müqavilələri əvvəlki `34/34` və `51/51` auditləri ilə təsdiqlənib.
+
+## 2026-07-22 — Data relation pair invariant and schema diagram
+
+- Eyni application daxilində eyni iki cədvəl arasında yalnız bir aktiv əlaqə qaydası backend-də tətbiq edildi.
+- Cədvəl cütünün istiqaməti tərsinə çevrilərək ikinci əlaqə yaradılması da `RELATION_PAIR_TAKEN` (`409`) ilə bloklanır.
+- Paralel sorğuların qaydanı keçməməsi üçün sıralanmış model cütü əsasında PostgreSQL transaction advisory lock əlavə edildi.
+- Bir cədvəlin özü ilə əlaqəsi `RELATION_SELF_REFERENCE_NOT_ALLOWED` (`400`) ilə bloklandı.
+- Builder API audit-inə tərs istiqamətli təkrar cədvəl cütü ssenarisi əlavə edildi.
+- Frontend relation formu backend kontraktına tam uyğunlaşdırıldı: mənbə/hədəf açarları, cardinality, silinmə davranışı,
+  məcburilik və explicit CASCADE təsdiqi daxil edildi.
+- Frontend mövcud əlaqəsi olan cədvəl cütlərini seçimdən çıxarır və ikinci əlaqəni sorğu göndərmədən əvvəl aydın xəta ilə bloklayır.
+- Studio schema bölməsinə SQL diagram üslublu qraf əlavə edildi: cədvəl kartları, istiqamətli oxlar, relation açar etiketləri,
+  cardinality rəngləri və seçilmiş əlaqənin texniki detalları göstərilir.
+- Frontend publish axını stale local revision-dan ayrıldı: hər publish-dən dərhal əvvəl serverdən son draft revision alınır.
+- Həqiqi paralel dəyişiklik zamanı `DRAFT_REVISION_CONFLICT` latest draft-ı Redux state-ə yükləyir və istifadəçiyə yenidən baxıb
+  publish etməsi üçün aydın konflikt mesajı göstərir; uğurlu publish-dən sonra application və builder state yenilənir.
+
+Yoxlama:
+
+- Dashboard builder API audit — `50/50` uğurlu; self-reference `400`, təkrar cədvəl cütü isə `409 RELATION_PAIR_TAKEN` qaytardı.
+- Backend build və dəyişən service scope-u üzrə ESLint — uğurlu.
+- Frontend ESLint və production build — uğurlu.
+- Latest-revision publish frontend regression yoxlaması — ESLint və production build uğurlu.
+
+## 2026-07-22 — Builder Studio və runtime UX contract freeze
+
+- Bu mərhələdə istifadəçi göstərişinə uyğun olaraq kod dəyişdirilmədi; əvvəlcə məhsul, frontend və backend
+  qərarları sənədləşdirildi.
+- Builder Studio, Preview Runtime və Published Runtime sərhədi ayrıca normativ sənəddə müəyyən edildi.
+- Studio application navigation-dan runtime-a aid Data, Users, Roles/Permissions, Notifications və Audit
+  səhifələrinin çıxarılması qərara alındı.
+- Dizayn katalogu, ilk `Smart Dashboard 01` template-i, contextual table/field/relation action-ları, immutable
+  UUID primary key, virtual FK presentation və delete-impact UX-i dəqiqləşdirildi.
+- Panel page-lərinin runtime sidebar-a materialization-u, SIMPLE/RBAC navigation filtering-i və record CRUD-un
+  runtime Table/Form/Detail səhifələrində aparılması müəyyən edildi.
+- Preview-nin Studio chrome-dan ayrı açılması, fixed preview banner, banner daxilindən authenticated publish və
+  eyni tabda published manifestə keçid axını müəyyən edildi.
+- Application creator üçün runtime-da `Site Root` təqdimatı və application Settings-in yalnız owner membership
+  üçün görünməsi/security qaydası donduruldu.
+- İcra planı `UX0–UX7` mərhələlərinə və 12 maddəlik MVP acceptance criteria-ya bölündü.
+
+Sənədlər:
+
+- `docs/platform/BUILDER-STUDIO-UX.md`
+- `docs/platform/{README,DATA-ENGINE,PAGE-BUILDER,PUBLISHING,SYSTEM-PAGES,APPLICATION-ACCESS,ROADMAP}.md`
+- `docs/technical/{README,FRONTEND-HANDOFF,API-BUILDER-RUNTIME}.md`
+
+## 2026-07-22 — Frontend/backend tam Studio inteqrasiyası
+
+- Frontend işi `feature/full-backend-integration` branch-ində davam etdirildi; mövcud istifadəçi dəyişiklikləri qorundu.
+- HTTP client multipart `FormData` upload-u dəstəkləyəcək şəkildə düzəldildi; token refresh single-flight davranışı saxlanıldı.
+- Application, builder, data schema, records, files, application access/RBAC, publishing və application system endpoint-ləri üçün ayrıca API qatları əlavə edildi.
+- Workspace kartından yeni tabda application siyahısına, oradan isə ayrıca Application Studio-ya keçid quruldu.
+- Real application yaratma formunda panel rejimi, layout, SIMPLE/RBAC, qeydiyyat rejimi və ilk panel seçimi backend DTO-su ilə uyğunlaşdırıldı.
+- Redux-a application, builder və application resource state-ləri əlavə edildi.
+- Studio daxilində overview, data schema, relation, səhifə, responsive component canvas, record data, üzv/dəvət, application RBAC, file asset, notification, audit, publish və settings bölmələri backendə qoşuldu.
+- Draft application-da record yaradılmasının bloklanması frontend axınında nəzərə alındı; Data bölməsi publish-dən sonra açılır.
+- Application domain event-ləri Studio-nun backend state-ni debounce ilə yenidən yükləyir.
+- Pozulmuş route Azərbaycan mətnləri UTF-8 mətnlərlə yenidən quruldu.
+- Studio create form-larında DTO allow-list tətbiq edildi; model request-indən qadağan `slug`, relation request-indən isə artıq `key/slug` sahələri çıxarıldı.
+- Application access response mapper-i backend-in `memberships` kontraktına uyğunlaşdırıldı, kolleksiyalar defensive array fallback ilə qorundu və route-level Error Boundary əlavə edildi.
+
+Yoxlama:
+
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+- Real lokal API contract ssenarisi — login, workspace, application, panel, page, model, field, component, publish validation, publish, record create/query, access, members, roles və assets uğurlu.
 - Dəyişən backend scope-u üzrə ESLint — uğurlu.
 
 ## 2026-07-21 — Application runtime authorization və record permission enforcement
@@ -1229,3 +1362,115 @@ Yoxlama:
 - Mail delivery unit testləri — `2/2` uğurlu.
 - Real Mailtrap quota xətası ilə startup — backend çökmədi və `/api/health/live` `200` qaytardı.
 - Backend build — uğurlu.
+
+## 2026-07-23 — Published runtime record management UI
+
+- Yayımlanmış tətbiqin data komponentləri frontend-də ayrıca `RuntimeDataComponent` qatına çıxarıldı; böyük runtime səhifəsi daxilindəki köhnə, məhdud record renderer silindi.
+- TABLE komponentinə server-side axtarış, səhifələmə, ümumi nəticə sayı, detail baxışı, create, update və delete əməliyyatları əlavə edildi.
+- Backend-in flat record response kontraktına uyğunlaşdırma edildi; əvvəlki səhv `record.data[field]` oxunuşu `record[field]` ilə əvəzləndi.
+- Update əməliyyatı backend `version` dəyərini ötürür və `RECORD_VERSION_CONFLICT` halını istifadəçiyə aydın göstərir.
+- SIMPLE tətbiqdə üzv əməliyyatları, RBAC tətbiqdə isə `{modelKey}.Create/Update/Delete` permission-ları və owner bypass frontend görünüşünə tətbiq edildi; təhlükəsizlik qərarının əsas mənbəyi yenə backend-dir.
+- ONE_TO_ONE, ONE_TO_MANY və MANY_TO_MANY relation-ları runtime sxemindən oxunur, əlaqəli model qeydləri real API-dən yüklənir və create/update payload-ına relation key + record ID-lərlə daxil edilir.
+- FORM, TABLE, DETAIL və STATISTIC komponentləri mutation event-i üzərindən sinxron yenilənir; statistic artıq cari səhifə uzunluğunu deyil backend aggregate COUNT nəticəsini göstərir.
+- Preview rejimi production record-larını oxumur və mutation düymələrini açmır.
+- IMAGE, FILE və MULTIPLE_FILES sahələri runtime formunda real multipart asset upload ilə bağlandı; non-owner upload üçün model/field scope metadata-sı göndərilir.
+- Mövcud asset metadata-sı form açıldıqda application scope daxilində yüklənir, tək və çoxlu fayl sahələrində seçim record saxlanmazdan əvvəl idarə olunur.
+- `sortable` schema sahələri TABLE başlığından server-side ASC/DESC sıralamaya bağlandı; səhifələmə yeni sıra ilə birinci səhifədən davam edir.
+- Field `validation` və `presentation` metadata-sındakı min/max, minLength/maxLength, pattern və placeholder qaydaları uyğun HTML input atributlarına ötürüldü.
+- TABLE üçün schema allow-list əsasında çoxsətirli server-side filter qurucusu əlavə edildi; text, numeric, boolean və date operatorları backend `RecordFilterOperator` kontraktına uyğun typed payload yaradır.
+- Aktiv filter sayı görünür, filterlər bir kliklə təmizlənir və hər dəyişiklik səhifələməni birinci səhifəyə qaytarır.
+- IMAGE sahələri 5 dəqiqəlik signed access URL ilə thumbnail, FILE/MULTIPLE_FILES sahələri isə metadata adı ilə təhlükəsiz açma/download linki kimi TABLE və DETAIL görünüşündə render edilir.
+
+Yoxlama:
+
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+- Record engine real HTTP audit — `54/54` uğurlu.
+- Deterministik 10 MiB quota ilə file asset real HTTP audit — `32/32` uğurlu.
+
+## 2026-07-23 — Published runtime live record synchronization
+
+- Authenticated Socket.IO bağlantıları aktiv application membership-ləri əsasında `application:{id}` room-larına daxil edilir; runtime istifadəçisi artıq yalnız workspace üzvlüyündən asılı deyil.
+- Outbox hadisəsinin frontend-ə açıq kontraktına təhlükəsiz `scope` metadata-sı əlavə edildi: `workspaceId`, `applicationId`, `modelId` və `modelKey`. Record-un şəxsi data payload-ı WebSocket üzərindən yayımlanmır.
+- Platform, workspace, application və hədəf user room-ları vahid broadcast əməliyyatında birləşdirildi; bir socket bir neçə room-a daxil olsa belə eyni outbox hadisəsi ona təkrar göndərilmir.
+- Published runtime səhifəsi mövcud authenticated live client ilə bağlandı. `application.record.created.v1`, `updated.v1` və `deleted.v1` hadisələri yalnız uyğun application və model komponentlərinə ötürülür.
+- TABLE nəticələri, STATISTIC aggregate sayı və seçilmiş DETAIL qeydi uzaq mutation-dan sonra səhifəni yeniləmədən təzələnir; uzaqdan silinmiş seçili qeyd detail görünüşündən çıxarılır.
+- Frontend lokal mutation event-i saxlanıldı; eyni tabdakı komponentlər dərhal, digər tab və istifadəçilər isə durable outbox/WebSocket çatdırılması ilə sinxronlaşır.
+
+Yoxlama:
+
+- Backend dəyişən live scope-u üzrə ESLint və production build — uğurlu.
+- Frontend ESLint və production build — uğurlu.
+- Real Socket.IO auth/outbox/session revoke audit — `4/4` uğurlu.
+- Record engine real HTTP regression audit — `54/54` uğurlu.
+
+## 2026-07-23 — Published application system pages live refresh
+
+- Published application daxilində açıq olan bildiriş, audit, profil, tənzimləmə, üzv və rol/icazə səhifələri uyğun application-scoped WebSocket hadisələrinə bağlandı.
+- Hər sistem səhifəsi yalnız öz domain event ailəsini izləyir: bildiriş səhifəsi notification, profil member-profile, tənzimləmə settings/registration, üzvlər membership/registration, rollar role/membership hadisələrində yenilənir.
+- Audit səhifəsi application daxilindəki bütün domain event-lərdə təzələnir; başqa application-a aid hadisələr heç bir runtime system sorğusu yaratmır.
+
+Yoxlama:
+
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+
+## 2026-07-23 — Authentication return-to-application flow
+
+- Qorunan published application URL-indən auth səhifəsinə yönləndirilən istifadəçinin tam `pathname + search + hash` ünvanı təhlükəsiz return path kimi saxlanılır.
+- Password login, yeni hesab qeydiyyatı, 2FA, Google OAuth callback və QR login uğurla tamamlandıqda istifadəçi platform dashboard-una yox, başladığı application səhifəsinə qaytarılır.
+- Login və register arasındakı keçidlər, eləcə də 2FA geri keçidi application return context-i itirmir; OAuth full-page redirect üçün context `sessionStorage` daxilində qorunur və uğurlu girişdən sonra təmizlənir.
+- External və auth-loop redirect-ləri bloklanır: yalnız `/` ilə başlayan local path qəbul edilir, protocol-relative `//...` və `/auth/*` hədəfləri rədd olunur.
+
+Yoxlama:
+
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+
+## 2026-07-23 — Published application authentication gate
+
+- Published runtime-un böyük page və data component faylları davranış dəyişmədən oxunaqlı çoxsətirli JSX formatına salındı; funksional auth dəyişikliyindən ayrıca Git commit-ində saxlanıldı.
+- Published application route-u ümumi `ProtectedRoute` redirect-indən application-aware giriş qapısına keçirildi; anonim istifadəçi artıq platform dashboard auth səhifəsinə məcburi atılmır.
+- Giriş qapısı application membership-i serverdən yoxlayır. Aktiv owner/member runtime-a keçir, PUBLIC qeydiyyatda mövcud və təsdiqlənmiş hesab avtomatik `join` olunur, icazəsiz CLOSED/INVITE_ONLY hesab isə təhlükəsiz access-denied vəziyyəti görür.
+- PUBLIC və published application üçün application adı ilə ayrıca login/register UI yaradıldı. PRIVATE, CLOSED və INVITE_ONLY tətbiq public registration metadata-sı sızdırmır və register seçimini göstərmir.
+- Application qeydiyyatı ayrıca Redux auth thunk-u ilə backend `registration` endpoint-inə bağlandı; token session-da saxlanılır, user yenidən serverdən oxunur və pending membership vəziyyəti qorunur.
+- Yeni application hesabından sonra email verification avtomatik tələb olunur. Backend təsdiq zamanı pending membership-i aktiv edir, frontend isə istifadəçini başladığı tətbiq URL-inə qaytarır.
+- Password login, 2FA, Google OAuth və desktop QR giriş yolları application return context-i saxlayır; uğurlu membership yoxlamasından sonra müvəqqəti return path təmizlənir.
+
+Yoxlama:
+
+- Application public-registration real HTTP audit — `17/17` uğurlu.
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+- Browser skill aktiv browser qaytarmadığı üçün interaktiv vizual smoke test bu sessiyada icra edilmədi.
+
+## 2026-07-23 — Application invitation acceptance flow
+
+- `INVITE_ONLY` və qapalı tətbiqlər üçün `/auth/application-invitation?token=...` frontend qəbul səhifəsi əlavə edildi.
+- Anonim dəvət alan istifadəçi login və ya register səhifəsinə keçdikdə dəvət URL-i təhlükəsiz auth return context-də saxlanılır; password, 2FA və Google girişindən sonra qəbul səhifəsinə qaytarılır.
+- Auth return allow-list yalnız konkret application invitation route-u üçün genişləndirildi; digər `/auth/*`, protocol-relative və xarici redirect-lər yenə bloklanır.
+- Daxil olmuş hesab dəvəti backend-in atomik accept endpoint-i ilə qəbul edir və response-dakı `applicationId` əsasında birbaşa müstəqil published tətbiqə keçir.
+- Dəvət başqa e-poçta aiddirsə istifadəçi cari sessiyanı təhlükəsiz bağlayıb doğru hesabla yenidən daxil ola bilir.
+- Runtime üzv idarəetməsində yaradılan birdəfəlik 72 saatlıq dəvət tokeni dərhal tam qəbul linkinə çevrilir, ayrıca göstərilir və clipboard-a kopyalana bilir; link sonrakı list response-larında saxlanmır və token materialı sızdırılmır.
+- Dəvət səhifəsinin bütün mətnləri AZ/EN/RU locale fayllarına əlavə edildi.
+
+Yoxlama:
+
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+- Application access backend regression audit-i əvvəlki mərhələdə invitation mismatch, accept, duplicate accept və revoke halları ilə `51/51` uğurlu saxlanılıb.
+
+## 2026-07-23 — Application invitation email delivery
+
+- Application invitation yaradıldıqda birdəfəlik qəbul linki artıq mövcud BullMQ auth mail queue-suna əlavə olunur və SMTP processor tərəfindən dəvət olunan e-poçta göndərilir.
+- Auth mail infrastrukturu üçün real `AuthMailProducer` yaradıldı və `AuthModule`-dan export edildi; application-access modulu queue implementasiyasına birbaşa bağlanmadan producer kontraktından istifadə edir.
+- Dəvət mail job-u tətbiq adı, AZ/EN/RU dili, tam frontend acceptance URL-i və son istifadə vaxtını daşıyır; processor lokalizə edilmiş subject/body yaradır.
+- Raw invitation token database-də saxlanmır. Queue job-u 5 exponential retry-dan sonra həm uğur, həm də yekun xəta halında Redis-dən silinir; token materialının lazımsız retention-u bağlandı.
+- SMTP deaktivdirsə mövcud təhlükəsiz preview-skip davranışı saxlanılır; provider xətasında BullMQ retry işləyir və Nest prosesi çökmür.
+
+Yoxlama:
+
+- Application invitation mail processor unit testi — `1/1` uğurlu.
+- Backend ESLint — uğurlu.
+- Backend production build — uğurlu.
+- Ayrı `3010` portunda Nest dependency-injection startup smoke testi və `/api/health/live` — HTTP `200`.

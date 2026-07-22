@@ -12,4 +12,10 @@ export type LiveDomainEvent = {
   aggregateType: string;
   aggregateId: string;
   occurredAt: string;
+  scope?: {
+    workspaceId?: string;
+    applicationId?: string;
+    modelId?: string;
+    modelKey?: string;
+  };
 };

@@ -23,6 +23,7 @@ Platform
 
 | Mövzu | Sənəd |
 |---|---|
+| Builder Studio UX, müstəqil runtime, contextual schema və preview axını | [BUILDER-STUDIO-UX.md](BUILDER-STUDIO-UX.md) |
 | Ümumi məhsul və domain arxitekturası | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Workspace və builder komandası | [WORKSPACES.md](WORKSPACES.md) |
 | Application, panel və lifecycle | [APPLICATIONS.md](APPLICATIONS.md) |
@@ -42,6 +43,9 @@ Platform
 - Application data modeli ilə səhifə/UI komponenti eyni obyekt deyil.
 - Səhifələr arası deyil, məlumat modelləri arası relation qurulur.
 - Builder draft dəyişiklikləri canlı versiyanı dərhal dəyişmir.
+- Builder Studio ilə yaradılmış application runtime eyni layout/navigation səthi deyil.
+- Field və relation creation cədvəl context-indən başlayır; istifadəçi eyni cədvəli modalda yenidən seçmir.
+- Eyni iki cədvəl arasında maksimum bir aktiv relation olur, amma cədvəl istənilən qədər fərqli cədvəllə əlaqələnə bilər.
 - Application RBAC opsionaldır; platform və builder təhlükəsizliyi opsional deyil.
 - Audit yazılması söndürülmür.
 - Application data üçün istifadəçi modelinə görə runtime Prisma migration yaradılmır.

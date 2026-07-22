@@ -41,6 +41,15 @@ Publish uğursuz olduqda əvvəlki published version işləməyə davam edir.
 
 Preview draft configuration-u isolated URL/token ilə göstərir. Preview link müddətli, revoke edilə bilən və production search indexing-dən bağlıdır. Preview mutation-lar üçün ayrıca sandbox data və ya açıq xəbərdarlıqlı seçilə bilən data mode istifadə olunur.
 
+Studio header-də `Preview` action-u `Yayımla` action-unun yanında yerləşir və runtime-ı yeni tabda açır. Preview
+Studio/Admin shell-i deyil, live saytla eyni application renderer-i istifadə edir. Üstdə yalnız preview-yə aid
+sabit banner görünür: draft revision, Studio-ya qayıt və publish action-u.
+
+MVP `SCHEMA_ONLY` preview-dir: navigation/layout/schema görünür, production record mutation disabled olur.
+Preview banner-dən publish uğurlu olduqda WebSocket event-i eyni tabı published manifestə keçirir, banner itir və
+istifadəçi başqa səhifəyə atılmır. Uğursuzluqda banner qalır və validation/conflict göstərilir. Ətraflı contract
+[BUILDER-STUDIO-UX.md](BUILDER-STUDIO-UX.md)-dədir.
+
 ## Rollback
 
 Rollback köhnə configuration snapshot-ı yenidən aktiv edir. Əgər arada breaking data migration olubsa compatibility check və reverse/forward adapter tələb olunur. “Versiyanı dəyiş” əməliyyatı record-ları səssiz silmir.
