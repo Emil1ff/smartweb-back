@@ -277,6 +277,25 @@ async function main() {
   )
   order = updatedModel.payload.data.model
 
+  const selfRelation = await request('POST', `/az/applications/${application.id}/relations`, {
+    token: owner.token,
+    expected: [400],
+    body: {
+      sourceModelId: customer.id,
+      targetModelId: customer.id,
+      name: 'Invalid self relation',
+      sourceKey: 'self_children',
+      targetKey: 'self_parent',
+      type: 'ONE_TO_MANY',
+      onDelete: 'RESTRICT',
+    },
+  })
+  assert(
+    selfRelation.payload.code === 'RELATION_SELF_REFERENCE_NOT_ALLOWED',
+    'A relation must connect two different models',
+    selfRelation.payload,
+  )
+
   const relationResult = await request('POST', `/az/applications/${application.id}/relations`, {
     token: owner.token,
     expected: [201],
@@ -293,6 +312,24 @@ async function main() {
   let relation = relationResult.payload.data.relation
   state.aggregateIds.push(relation.id)
   await request('GET', `/az/applications/${application.id}/relations`, { token: owner.token })
+  const duplicatePair = await request('POST', `/az/applications/${application.id}/relations`, {
+    token: owner.token,
+    expected: [409],
+    body: {
+      sourceModelId: order.id,
+      targetModelId: customer.id,
+      name: 'Order customer duplicate',
+      sourceKey: 'duplicate_customer',
+      targetKey: 'duplicate_orders',
+      type: 'ONE_TO_ONE',
+      onDelete: 'RESTRICT',
+    },
+  })
+  assert(
+    duplicatePair.payload.code === 'RELATION_PAIR_TAKEN',
+    'The same model pair must allow only one active relation',
+    duplicatePair.payload,
+  )
   const updatedRelation = await request(
     'PATCH',
     `/az/applications/${application.id}/relations/${relation.id}`,

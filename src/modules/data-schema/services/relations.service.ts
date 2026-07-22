@@ -45,6 +45,11 @@ export class RelationsService {
   ) {
     const { application } = await this.support.write(actor, applicationId);
     this.cascade(dto.onDelete, dto.confirmCascade);
+    if (dto.sourceModelId === dto.targetModelId)
+      throw new BadRequestException({
+        code: 'RELATION_SELF_REFERENCE_NOT_ALLOWED',
+        message: 'A relation must connect two different models.',
+      });
     const models = await this.prisma.dataModel.findMany({
       where: {
         applicationId,
@@ -61,6 +66,35 @@ export class RelationsService {
       });
     try {
       const relation = await this.prisma.$transaction(async (tx) => {
+        const pairKey = [dto.sourceModelId, dto.targetModelId].sort().join(':');
+        await tx.$executeRaw`
+          SELECT pg_advisory_xact_lock(
+            hashtextextended(${`${applicationId}:${pairKey}`}, 0)
+          )
+        `;
+        const existingPair = await tx.dataRelation.findFirst({
+          where: {
+            applicationId,
+            deletedAt: null,
+            OR: [
+              {
+                sourceModelId: dto.sourceModelId,
+                targetModelId: dto.targetModelId,
+              },
+              {
+                sourceModelId: dto.targetModelId,
+                targetModelId: dto.sourceModelId,
+              },
+            ],
+          },
+          select: { id: true },
+        });
+        if (existingPair)
+          throw new ConflictException({
+            code: 'RELATION_PAIR_TAKEN',
+            message:
+              'Only one active relation is allowed between the same two models.',
+          });
         const created = await tx.dataRelation.create({
           data: {
             applicationId,
