@@ -1374,6 +1374,8 @@ Yoxlama:
 - Preview rejimi production record-larını oxumur və mutation düymələrini açmır.
 - IMAGE, FILE və MULTIPLE_FILES sahələri runtime formunda real multipart asset upload ilə bağlandı; non-owner upload üçün model/field scope metadata-sı göndərilir.
 - Mövcud asset metadata-sı form açıldıqda application scope daxilində yüklənir, tək və çoxlu fayl sahələrində seçim record saxlanmazdan əvvəl idarə olunur.
+- `sortable` schema sahələri TABLE başlığından server-side ASC/DESC sıralamaya bağlandı; səhifələmə yeni sıra ilə birinci səhifədən davam edir.
+- Field `validation` və `presentation` metadata-sındakı min/max, minLength/maxLength, pattern və placeholder qaydaları uyğun HTML input atributlarına ötürüldü.
 
 Yoxlama:
 
