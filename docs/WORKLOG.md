@@ -6,6 +6,12 @@ saxlanılır; əvvəlki qeydlər silinmir.
 
 # 2026-07-23 — Hosted application context və subdomain frontend V1
 
+Git inteqrasiyası:
+
+- Backend `feature/domain-auth-v1` (`00eb387`) `main`-ə `8f6f5fc` merge commit-i ilə birləşdirilib origin-ə push edildi.
+- Frontend `feature/domain-auth-v1` (`a91fd2c`) `main`-ə `0746b0e` merge commit-i ilə birləşdirilib origin-ə push edildi;
+  istifadəçinin local `.env` dəyişiklikləri merge/commit xaricində qorundu.
+
 - `GET /api/{lang}/runtime/context` əlavə edildi. Endpoint yalnız aktiv `DomainMapping`, aktiv application və yayımlanmış
   version olduqda hosta aid təhlükəsiz public tətbiq kimliyini, auth rejimini, dili, theme məlumatını və canonical domain-i
   qaytarır; client application ID göndərmir.
