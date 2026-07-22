@@ -1443,3 +1443,19 @@ Yoxlama:
 - Frontend ESLint — uğurlu.
 - Frontend production build — uğurlu.
 - Browser skill aktiv browser qaytarmadığı üçün interaktiv vizual smoke test bu sessiyada icra edilmədi.
+
+## 2026-07-23 — Application invitation acceptance flow
+
+- `INVITE_ONLY` və qapalı tətbiqlər üçün `/auth/application-invitation?token=...` frontend qəbul səhifəsi əlavə edildi.
+- Anonim dəvət alan istifadəçi login və ya register səhifəsinə keçdikdə dəvət URL-i təhlükəsiz auth return context-də saxlanılır; password, 2FA və Google girişindən sonra qəbul səhifəsinə qaytarılır.
+- Auth return allow-list yalnız konkret application invitation route-u üçün genişləndirildi; digər `/auth/*`, protocol-relative və xarici redirect-lər yenə bloklanır.
+- Daxil olmuş hesab dəvəti backend-in atomik accept endpoint-i ilə qəbul edir və response-dakı `applicationId` əsasında birbaşa müstəqil published tətbiqə keçir.
+- Dəvət başqa e-poçta aiddirsə istifadəçi cari sessiyanı təhlükəsiz bağlayıb doğru hesabla yenidən daxil ola bilir.
+- Runtime üzv idarəetməsində yaradılan birdəfəlik 72 saatlıq dəvət tokeni dərhal tam qəbul linkinə çevrilir, ayrıca göstərilir və clipboard-a kopyalana bilir; link sonrakı list response-larında saxlanmır və token materialı sızdırılmır.
+- Dəvət səhifəsinin bütün mətnləri AZ/EN/RU locale fayllarına əlavə edildi.
+
+Yoxlama:
+
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+- Application access backend regression audit-i əvvəlki mərhələdə invitation mismatch, accept, duplicate accept və revoke halları ilə `51/51` uğurlu saxlanılıb.
