@@ -26,5 +26,17 @@ export type PasswordChangedJob = {
   ipAddress?: string;
 };
 
+export type ApplicationInvitationJob = {
+  type: 'APPLICATION_INVITATION';
+  to: string;
+  language: LanguageCode;
+  applicationName: string;
+  invitationUrl: string;
+  expiresAt: string;
+};
+
 export type AuthMailJob =
-  VerifyEmailJob | ResetPasswordJob | PasswordChangedJob;
+  | VerifyEmailJob
+  | ResetPasswordJob
+  | PasswordChangedJob
+  | ApplicationInvitationJob;

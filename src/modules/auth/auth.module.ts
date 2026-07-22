@@ -26,6 +26,7 @@ import { TokenService } from '@/modules/auth/services/tokens/token.service';
 import { RefreshTokenService } from '@/modules/auth/services/tokens/refresh-token.service';
 import { TokenRevocationService } from '@/modules/auth/services/tokens/token-revocation.service';
 import { UserRegistrationService } from '@/modules/auth/services/user-registration.service';
+import { AuthMailProducer } from '@/modules/auth/queues/producers/auth-mail.producer';
 
 @Module({
   imports: [
@@ -74,6 +75,7 @@ import { UserRegistrationService } from '@/modules/auth/services/user-registrati
     RefreshTokenService,
     TokenRevocationService,
     UserRegistrationService,
+    AuthMailProducer,
   ],
   exports: [
     AuthService,
@@ -81,6 +83,7 @@ import { UserRegistrationService } from '@/modules/auth/services/user-registrati
     TokenService,
     AuthOutboxService,
     UserRegistrationService,
+    AuthMailProducer,
   ],
 })
 export class AuthModule {}
