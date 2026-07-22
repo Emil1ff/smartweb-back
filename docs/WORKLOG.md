@@ -258,6 +258,7 @@ Yoxlama:
 
 - Frontend ESLint — uğurlu.
 - Frontend production build — uğurlu.
+
 - Dashboard builder API audit — `50/50` uğurlu.
 - Page templates + preview API audit — `29/29` uğurlu.
 - Schema impact API audit — `25/25` uğurlu.
@@ -1408,6 +1409,18 @@ Yoxlama:
 - Published application daxilində açıq olan bildiriş, audit, profil, tənzimləmə, üzv və rol/icazə səhifələri uyğun application-scoped WebSocket hadisələrinə bağlandı.
 - Hər sistem səhifəsi yalnız öz domain event ailəsini izləyir: bildiriş səhifəsi notification, profil member-profile, tənzimləmə settings/registration, üzvlər membership/registration, rollar role/membership hadisələrində yenilənir.
 - Audit səhifəsi application daxilindəki bütün domain event-lərdə təzələnir; başqa application-a aid hadisələr heç bir runtime system sorğusu yaratmır.
+
+Yoxlama:
+
+- Frontend ESLint — uğurlu.
+- Frontend production build — uğurlu.
+
+## 2026-07-23 — Authentication return-to-application flow
+
+- Qorunan published application URL-indən auth səhifəsinə yönləndirilən istifadəçinin tam `pathname + search + hash` ünvanı təhlükəsiz return path kimi saxlanılır.
+- Password login, yeni hesab qeydiyyatı, 2FA, Google OAuth callback və QR login uğurla tamamlandıqda istifadəçi platform dashboard-una yox, başladığı application səhifəsinə qaytarılır.
+- Login və register arasındakı keçidlər, eləcə də 2FA geri keçidi application return context-i itirmir; OAuth full-page redirect üçün context `sessionStorage` daxilində qorunur və uğurlu girişdən sonra təmizlənir.
+- External və auth-loop redirect-ləri bloklanır: yalnız `/` ilə başlayan local path qəbul edilir, protocol-relative `//...` və `/auth/*` hədəfləri rədd olunur.
 
 Yoxlama:
 
