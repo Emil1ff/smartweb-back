@@ -1539,3 +1539,15 @@ Yoxlama:
 - Multi-panel audience real HTTP audit — `17/17` uğurlu: Admin yalnız admin paneli, Resident yalnız resident paneli, iki rollu üzv hər iki paneli, rolesiz üzv heç bir paneli almadı.
 - Permission/component runtime real HTTP audit — `30/30` uğurlu; bağlı və bağlı olmayan permission metadata-sı ayrıca təsdiqləndi.
 - Browser skill aktiv browser qaytarmadığı üçün interaktiv vizual smoke test bu sessiyada icra edilmədi.
+
+## 2026-07-23 — Workspace-dən application onboarding keçidi
+
+- Workspace və Application məsuliyyətləri qarışdırılmadan ilkin yaratma axını birləşdirildi: workspace yaradılan kimi istifadəçi həmin workspace-in sistemlər səhifəsinə keçirilir və application wizard avtomatik açılır.
+- SINGLE/MULTIPLE panel qərarı istifadəçinin gözündə ilk onboarding axınının hissəsidir, amma data modelində düzgün olaraq yayımlanan Application-a məxsus qalır.
+- Mövcud workspace kartından Studio-ya keçidin yeni tab davranışı dəyişdirilmədi.
+- Route state wizard açıldıqdan dərhal sonra təmizlənir; refresh və browser back əməliyyatları modalı səbəbsiz yenidən açmır.
+
+Yoxlama:
+
+- Frontend production build — uğurlu.
+- Frontend ESLint — uğurlu.
