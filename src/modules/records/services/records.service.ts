@@ -1,10 +1,15 @@
-import { ConflictException, Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
+import { ApplicationRecordScope, Prisma } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { ApplicationMutationService } from '@/modules/applications/services/application-mutation.service';
 import {
   CreateRecordDto,
+  RecordPrincipalAction,
   UpdateRecordDto,
 } from '@/modules/records/dto/record.dto';
 import { RecordAccessService } from '@/modules/records/services/record-access.service';
@@ -27,6 +32,81 @@ export class RecordsService {
     private readonly fileReferences: FileAssetReferenceService,
   ) {}
 
+  async principals(
+    lang: string,
+    actor: AuthenticatedUser,
+    applicationId: string,
+    modelKey: string,
+    action: RecordPrincipalAction,
+  ) {
+    const { role, recordScopes } = await this.schema.resolve(
+      actor,
+      applicationId,
+      modelKey,
+      action,
+    );
+    if (
+      !this.access.isManager(actor, role, recordScopes) ||
+      (!actor.isRoot &&
+        role !== 'APPLICATION_OWNER' &&
+        !recordScopes.includes(ApplicationRecordScope.ALL))
+    )
+      throw new ForbiddenException({
+        code: 'RECORD_PRINCIPAL_DIRECTORY_FORBIDDEN',
+        message:
+          'ALL record scope is required to access the assignment directory.',
+      });
+    const memberships = await this.prisma.applicationMembership.findMany({
+      where: {
+        applicationId,
+        status: 'ACTIVE',
+        deletedAt: null,
+        user: { isActive: true, deletedAt: null },
+      },
+      select: {
+        userId: true,
+        role: true,
+        profile: { select: { displayName: true, avatar: true } },
+        user: {
+          select: {
+            username: true,
+            email: true,
+            profile: {
+              select: { firstName: true, lastName: true, avatar: true },
+            },
+          },
+        },
+        roles: {
+          where: { role: { isActive: true, deletedAt: null } },
+          select: { role: { select: { id: true, name: true } } },
+        },
+      },
+      orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }],
+    });
+    return this.response(lang, 'records.principals.retrieved', {
+      principals: memberships.map((membership) => {
+        const profileName = [
+          membership.user.profile?.firstName,
+          membership.user.profile?.lastName,
+        ]
+          .filter(Boolean)
+          .join(' ');
+        return {
+          id: membership.userId,
+          displayName:
+            membership.profile?.displayName ||
+            profileName ||
+            membership.user.username,
+          username: membership.user.username,
+          email: membership.user.email,
+          avatar: membership.profile?.avatar ?? membership.user.profile?.avatar,
+          membershipRole: membership.role,
+          roles: membership.roles.map(({ role: assignedRole }) => assignedRole),
+        };
+      }),
+    });
+  }
+
   async create(
     lang: string,
     actor: AuthenticatedUser,
@@ -34,24 +114,20 @@ export class RecordsService {
     modelKey: string,
     dto: CreateRecordDto,
   ) {
-    const { application, model, role } = await this.schema.resolve(
-      actor,
-      applicationId,
-      modelKey,
-      'Create',
-    );
+    const { application, model, role, recordScopes } =
+      await this.schema.resolve(actor, applicationId, modelKey, 'Create');
     const data = this.schema.normalize(dto.data, model.fields);
     const fileReferences = await this.fileReferences.validate(
       applicationId,
       data,
       model.fields,
     );
-    const manager = this.access.isManager(actor, role);
+    const manager = this.access.isManager(actor, role, recordScopes);
     const ownerId = manager && dto.ownerId ? dto.ownerId : actor.id;
     const assignedTo = manager && dto.assignedTo ? dto.assignedTo : actor.id;
-    await this.principals(applicationId, [ownerId, assignedTo]);
+    await this.validatePrincipals(applicationId, [ownerId, assignedTo]);
     try {
-      const recordId = await this.prisma.$transaction(async (tx) => {
+      const createdRecord = await this.prisma.$transaction(async (tx) => {
         const record = await tx.applicationRecord.create({
           data: {
             applicationId,
@@ -103,16 +179,11 @@ export class RecordsService {
             actorId: actor.id,
           },
         );
-        return record.id;
+        return record;
       });
-      return this.getWithMessage(
-        lang,
-        actor,
-        applicationId,
-        modelKey,
-        recordId,
-        'records.created',
-      );
+      return this.response(lang, 'records.created', {
+        record: this.view(createdRecord),
+      });
     } catch (error) {
       this.unique(error);
     }
@@ -143,12 +214,8 @@ export class RecordsService {
     recordId: string,
     dto: UpdateRecordDto,
   ) {
-    const { application, model, role } = await this.schema.resolve(
-      actor,
-      applicationId,
-      modelKey,
-      'Update',
-    );
+    const { application, model, role, recordScopes } =
+      await this.schema.resolve(actor, applicationId, modelKey, 'Update');
     const current = await this.access.find(
       actor,
       role,
@@ -156,6 +223,7 @@ export class RecordsService {
       model.id,
       model.ownershipMode,
       recordId,
+      recordScopes,
     );
     const currentData = this.object(current.data);
     const patch = dto.data
@@ -167,15 +235,15 @@ export class RecordsService {
       data as Record<string, Prisma.JsonValue>,
       model.fields,
     );
-    const manager = this.access.isManager(actor, role);
-    await this.principals(
+    const manager = this.access.isManager(actor, role, recordScopes);
+    await this.validatePrincipals(
       applicationId,
       [dto.ownerId, dto.assignedTo].filter(
         (value): value is string => manager && Boolean(value),
       ),
     );
     try {
-      await this.prisma.$transaction(async (tx) => {
+      const updatedRecord = await this.prisma.$transaction(async (tx) => {
         const result = await tx.applicationRecord.updateMany({
           where: {
             id: recordId,
@@ -245,15 +313,13 @@ export class RecordsService {
             actorId: actor.id,
           },
         );
+        return tx.applicationRecord.findUniqueOrThrow({
+          where: { id: recordId },
+        });
       });
-      return this.getWithMessage(
-        lang,
-        actor,
-        applicationId,
-        modelKey,
-        recordId,
-        'records.updated',
-      );
+      return this.response(lang, 'records.updated', {
+        record: this.view(updatedRecord),
+      });
     } catch (error) {
       this.unique(error);
     }
@@ -267,7 +333,7 @@ export class RecordsService {
     recordId: string,
     relationKey: string,
   ) {
-    const { model, role } = await this.schema.resolve(
+    const { model, role, recordScopes } = await this.schema.resolve(
       actor,
       applicationId,
       modelKey,
@@ -280,6 +346,7 @@ export class RecordsService {
       model.id,
       model.ownershipMode,
       recordId,
+      recordScopes,
     );
     const relation = await this.prisma.dataRelation.findFirst({
       where: {
@@ -315,12 +382,8 @@ export class RecordsService {
     const relatedModel = currentIsSource
       ? relation.targetModel
       : relation.sourceModel;
-    const { role: relatedRole } = await this.schema.resolve(
-      actor,
-      applicationId,
-      relatedModel.key,
-      'View',
-    );
+    const { role: relatedRole, recordScopes: relatedRecordScopes } =
+      await this.schema.resolve(actor, applicationId, relatedModel.key, 'View');
     const ids = edges.map((edge) =>
       currentIsSource
         ? (edge as { targetRecordId: string }).targetRecordId
@@ -332,7 +395,12 @@ export class RecordsService {
         applicationId,
         modelId: relatedModel.id,
         deletedAt: null,
-        ...this.access.scope(actor, relatedRole, relatedModel.ownershipMode),
+        ...this.access.scope(
+          actor,
+          relatedRole,
+          relatedModel.ownershipMode,
+          relatedRecordScopes,
+        ),
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
     });
@@ -354,12 +422,8 @@ export class RecordsService {
     modelKey: string,
     recordId: string,
   ) {
-    const { application, model, role } = await this.schema.resolve(
-      actor,
-      applicationId,
-      modelKey,
-      'Delete',
-    );
+    const { application, model, role, recordScopes } =
+      await this.schema.resolve(actor, applicationId, modelKey, 'Delete');
     await this.access.find(
       actor,
       role,
@@ -367,6 +431,7 @@ export class RecordsService {
       model.id,
       model.ownershipMode,
       recordId,
+      recordScopes,
     );
     const deletedIds = await this.prisma.$transaction(async (tx) => {
       const ids = await this.relations.deleteGraph(
@@ -414,7 +479,7 @@ export class RecordsService {
     recordId: string,
     key: Parameters<typeof buildLocalizedResponse>[1]['messageKey'],
   ) {
-    const { model, role } = await this.schema.resolve(
+    const { model, role, recordScopes } = await this.schema.resolve(
       actor,
       applicationId,
       modelKey,
@@ -427,6 +492,7 @@ export class RecordsService {
       model.id,
       model.ownershipMode,
       recordId,
+      recordScopes,
     );
     return this.response(lang, key, { record: this.view(record) });
   }
@@ -469,7 +535,7 @@ export class RecordsService {
     if (unique.length) await tx.recordUniqueValue.createMany({ data: unique });
   }
 
-  private async principals(applicationId: string, userIds: string[]) {
+  private async validatePrincipals(applicationId: string, userIds: string[]) {
     const ids = [...new Set(userIds)];
     if (!ids.length) return;
     const count = await this.prisma.applicationMembership.count({

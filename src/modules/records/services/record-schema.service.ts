@@ -54,12 +54,14 @@ export class RecordSchemaService {
         message:
           'The model must be published and active before storing records.',
       });
-    this.runtime.assertPermission(scope, `${model.key}.${action}`);
+    const permissionCode = `${model.key}.${action}`;
+    this.runtime.assertPermission(scope, permissionCode);
     return {
       application,
       model,
       role: scope.isOwner ? 'APPLICATION_OWNER' : undefined,
       membership: scope.membership,
+      recordScopes: scope.recordScopes[permissionCode] ?? [],
     };
   }
 

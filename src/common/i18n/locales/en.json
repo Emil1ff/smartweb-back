@@ -230,6 +230,7 @@
   "records.updated": "Record updated successfully.",
   "records.deleted": "Record deleted successfully.",
   "records.relations.retrieved": "Related records retrieved successfully.",
+  "records.principals.retrieved": "Active users for record assignment retrieved successfully.",
   "files.asset.created": "File uploaded and passed security inspection successfully.",
   "files.assets.retrieved": "Files retrieved successfully.",
   "files.asset.retrieved": "File metadata retrieved successfully.",

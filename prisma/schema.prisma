@@ -138,6 +138,12 @@ enum DataOwnershipMode {
   ASSIGNED
 }
 
+enum ApplicationRecordScope {
+  ALL
+  OWN
+  ASSIGNED
+}
+
 enum DataFieldType {
   TEXT
   LONG_TEXT
@@ -1002,10 +1008,11 @@ model ApplicationPermission {
 }
 
 model ApplicationRolePermission {
-  roleId       String   @db.Uuid
-  permissionId String   @db.Uuid
-  grantedBy    String   @db.Uuid
-  grantedAt    DateTime @default(now())
+  roleId       String                  @db.Uuid
+  permissionId String                  @db.Uuid
+  grantedBy    String                  @db.Uuid
+  grantedAt    DateTime                @default(now())
+  recordScope  ApplicationRecordScope?
 
   role       ApplicationRole       @relation(fields: [roleId], references: [id], onDelete: Cascade)
   permission ApplicationPermission @relation(fields: [permissionId], references: [id], onDelete: Cascade)

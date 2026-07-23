@@ -3,6 +3,7 @@ import {
   ApplicationAccessMode,
   ApplicationMembershipStatus,
   ApplicationRegistrationMode,
+  ApplicationRecordScope,
 } from '@prisma/client';
 import {
   ArrayUnique,
@@ -12,6 +13,7 @@ import {
   IsInt,
   IsIn,
   IsOptional,
+  IsObject,
   IsString,
   IsUUID,
   Max,
@@ -147,6 +149,14 @@ export class ReplaceApplicationRolePermissionsDto {
   @ArrayUnique()
   @IsUUID('4', { each: true })
   permissionIds!: string[];
+
+  @ApiPropertyOptional({
+    type: Object,
+    example: { 'permission-uuid': ApplicationRecordScope.ASSIGNED },
+  })
+  @IsOptional()
+  @IsObject()
+  recordScopes?: Record<string, ApplicationRecordScope>;
 
   @ApiProperty({ minimum: 1 })
   @IsInt()

@@ -49,6 +49,7 @@ export class ApplicationAccessService {
       membership: scope.membership,
       roles: scope.roles,
       permissionCodes: scope.permissionCodes,
+      recordScopes: scope.recordScopes,
       isOwner: scope.isOwner,
     });
   }

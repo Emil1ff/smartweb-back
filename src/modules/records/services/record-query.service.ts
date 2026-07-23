@@ -34,7 +34,7 @@ export class RecordQueryService {
     modelKey: string,
     dto: QueryRecordsDto,
   ) {
-    const { model, role } = await this.schema.resolve(
+    const { model, role, recordScopes } = await this.schema.resolve(
       actor,
       applicationId,
       modelKey,
@@ -45,7 +45,7 @@ export class RecordQueryService {
       applicationId,
       modelId: model.id,
       deletedAt: null,
-      ...this.access.scope(actor, role, model.ownershipMode),
+      ...this.access.scope(actor, role, model.ownershipMode, recordScopes),
       AND: dto.filters.map((filter) => this.filter(filter, fields)),
       ...(dto.search
         ? {
@@ -160,7 +160,7 @@ export class RecordQueryService {
     modelKey: string,
     dto: AggregateRecordsDto,
   ) {
-    const { model, role } = await this.schema.resolve(
+    const { model, role, recordScopes } = await this.schema.resolve(
       actor,
       applicationId,
       modelKey,
@@ -171,7 +171,7 @@ export class RecordQueryService {
       applicationId,
       modelId: model.id,
       deletedAt: null,
-      ...this.access.scope(actor, role, model.ownershipMode),
+      ...this.access.scope(actor, role, model.ownershipMode, recordScopes),
       AND: dto.filters.map((filter) => this.filter(filter, fields)),
     };
     if (dto.aggregation === RecordAggregation.COUNT) {

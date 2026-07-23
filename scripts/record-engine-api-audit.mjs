@@ -596,6 +596,14 @@ async function main() {
     token: member.token,
     expected: [403],
   });
+  await request(
+    'GET',
+    `/az/applications/${rbacApplicationId}/data/note/principals?action=Create`,
+    {
+      token: member.token,
+      expected: [403],
+    },
+  );
   const runtimeRoleResult = await request(
     'POST',
     `/az/applications/${rbacApplicationId}/roles`,
@@ -618,12 +626,31 @@ async function main() {
   const noteCreate = runtimePermissions.payload.data.permissions.find(
     ({ code }) => code === 'note.Create',
   );
+  const ownerPrincipalDirectory = await request(
+    'GET',
+    `/az/applications/${rbacApplicationId}/data/note/principals?action=Create`,
+    { token: owner.token },
+  );
+  assert(
+    ownerPrincipalDirectory.payload.data.principals.some(
+      ({ id }) => id === member.id,
+    ) &&
+      !ownerPrincipalDirectory.payload.data.principals.some(
+        ({ id }) => id === outsider.id,
+      ),
+    'Record principal directory did not stay inside active application membership',
+    ownerPrincipalDirectory.payload.data,
+  );
   const roleWithView = await request(
     'PUT',
     `/az/applications/${rbacApplicationId}/roles/${runtimeRole.id}/permissions`,
     {
       token: owner.token,
-      body: { permissionIds: [noteView.id], version: runtimeRole.version },
+      body: {
+        permissionIds: [noteView.id],
+        recordScopes: { [noteView.id]: 'ASSIGNED' },
+        version: runtimeRole.version,
+      },
     },
   );
   const memberWithRole = await request(
@@ -644,9 +671,42 @@ async function main() {
       readerEffectiveAccess.payload.data.permissionCodes[0] === 'note.View',
     'Effective access did not reflect the assigned application role',
   );
-  await request('GET', `/az/applications/${rbacApplicationId}/data/note`, {
+  const assignedNote = await request(
+    'POST',
+    `/az/applications/${rbacApplicationId}/data/note`,
+    {
+      token: owner.token,
+      expected: [201],
+      body: { assignedTo: member.id, data: { title: 'Member note' } },
+    },
+  );
+  const hiddenNote = await request(
+    'POST',
+    `/az/applications/${rbacApplicationId}/data/note`,
+    {
+      token: owner.token,
+      expected: [201],
+      body: { assignedTo: owner.id, data: { title: 'Other note' } },
+    },
+  );
+  state.aggregateIds.push(
+    assignedNote.payload.data.record.id,
+    hiddenNote.payload.data.record.id,
+  );
+  const scopedNotes = await request(
+    'GET',
+    `/az/applications/${rbacApplicationId}/data/note`,
+    {
     token: member.token,
-  });
+    },
+  );
+  assert(
+    scopedNotes.payload.data.pagination.total === 1 &&
+      scopedNotes.payload.data.records[0].id ===
+        assignedNote.payload.data.record.id,
+    'ASSIGNED record scope leaked another principal record',
+    scopedNotes.payload.data,
+  );
   await request('POST', `/az/applications/${rbacApplicationId}/data/note`, {
     token: member.token,
     expected: [403],
@@ -659,9 +719,24 @@ async function main() {
       token: owner.token,
       body: {
         permissionIds: [noteView.id, noteCreate.id],
+        recordScopes: {
+          [noteView.id]: 'ASSIGNED',
+          [noteCreate.id]: 'ALL',
+        },
         version: roleWithView.payload.data.role.version,
       },
     },
+  );
+  const delegatedPrincipalDirectory = await request(
+    'GET',
+    `/az/applications/${rbacApplicationId}/data/note/principals?action=Create`,
+    { token: member.token },
+  );
+  assert(
+    delegatedPrincipalDirectory.payload.data.principals.some(
+      ({ id }) => id === owner.id,
+    ),
+    'ALL Create scope did not unlock the scoped principal directory',
   );
   const allowedNote = await request(
     'POST',
@@ -669,8 +744,15 @@ async function main() {
     {
       token: member.token,
       expected: [201],
-      body: { data: { title: 'Allowed note' } },
+      body: {
+        assignedTo: owner.id,
+        data: { title: 'Allowed delegated note' },
+      },
     },
+  );
+  assert(
+    allowedNote.payload.data.record.assignedTo === owner.id,
+    'ALL Create scope did not preserve delegated record assignment',
   );
   state.aggregateIds.push(allowedNote.payload.data.record.id);
   await request(
