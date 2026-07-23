@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -7,6 +8,7 @@ import {
 import {
   ApplicationMemberRole,
   ApplicationMembershipStatus,
+  ApplicationRecordScope,
   Prisma,
 } from '@prisma/client';
 import {
@@ -349,6 +351,19 @@ export class ApplicationRbacService {
           code: 'APPLICATION_PERMISSION_NOT_FOUND',
           message: 'One or more application permissions were not found.',
         });
+      const scopeEntries = Object.entries(dto.recordScopes ?? {});
+      if (
+        scopeEntries.some(
+          ([permissionId, scope]) =>
+            !dto.permissionIds.includes(permissionId) ||
+            !Object.values(ApplicationRecordScope).includes(scope),
+        )
+      )
+        throw new BadRequestException({
+          code: 'APPLICATION_RECORD_SCOPE_INVALID',
+          message:
+            'Record scopes must reference selected permissions and use ALL, OWN or ASSIGNED.',
+        });
       const version = await tx.applicationRole.updateMany({
         where: {
           id: roleId,
@@ -366,6 +381,7 @@ export class ApplicationRbacService {
             roleId,
             permissionId,
             grantedBy: actor.id,
+            recordScope: dto.recordScopes?.[permissionId],
           })),
         });
       await this.changed(
@@ -376,6 +392,7 @@ export class ApplicationRbacService {
         roleId,
         {
           permissionIds: dto.permissionIds,
+          recordScopes: dto.recordScopes ?? {},
         },
       );
       return tx.applicationRole.findUniqueOrThrow({
@@ -543,7 +560,10 @@ export class ApplicationRbacService {
   ) {
     return {
       ...role,
-      permissions: role.permissions.map(({ permission }) => permission),
+      permissions: role.permissions.map(({ permission, recordScope }) => ({
+        ...permission,
+        recordScope,
+      })),
     };
   }
 

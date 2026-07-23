@@ -230,6 +230,7 @@
   "records.updated": "Qeyd uğurla yeniləndi.",
   "records.deleted": "Qeyd uğurla silindi.",
   "records.relations.retrieved": "Əlaqəli qeydlər uğurla əldə edildi.",
+  "records.principals.retrieved": "Qeyd təyinatı üçün aktiv istifadəçilər uğurla əldə edildi.",
   "files.asset.created": "Fayl təhlükəsizlik yoxlamasından keçərək uğurla yükləndi.",
   "files.assets.retrieved": "Fayllar uğurla əldə edildi.",
   "files.asset.retrieved": "Fayl məlumatı uğurla əldə edildi.",

@@ -42,6 +42,21 @@ export enum RecordAggregation {
   MAX = 'MAX',
 }
 
+export enum RecordPrincipalAction {
+  CREATE = 'Create',
+  UPDATE = 'Update',
+}
+
+export class QueryRecordPrincipalsDto {
+  @ApiPropertyOptional({
+    enum: RecordPrincipalAction,
+    default: RecordPrincipalAction.CREATE,
+  })
+  @IsOptional()
+  @IsEnum(RecordPrincipalAction)
+  action: RecordPrincipalAction = RecordPrincipalAction.CREATE;
+}
+
 export class RecordRelationInputDto {
   @ApiProperty({ example: 'orders' })
   @IsString()

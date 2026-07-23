@@ -70,6 +70,7 @@ export class ApplicationRuntimePolicyService {
                         permission: {
                           select: { id: true, code: true, name: true },
                         },
+                        recordScope: true,
                       },
                     },
                   },
@@ -102,7 +103,10 @@ export class ApplicationRuntimePolicyService {
     const roles =
       membership?.roles.map(({ role }) => ({
         ...role,
-        permissions: role.permissions.map(({ permission }) => permission),
+        permissions: role.permissions.map(({ permission, recordScope }) => ({
+          ...permission,
+          recordScope,
+        })),
       })) ?? [];
     const membershipInfo = membership
       ? {
@@ -119,6 +123,18 @@ export class ApplicationRuntimePolicyService {
       ),
     ].sort();
     const roleIds = roles.map(({ id }) => id);
+    const recordScopes = roles.reduce<
+      Record<string, Array<'ALL' | 'OWN' | 'ASSIGNED'>>
+    >((result, role) => {
+      for (const permission of role.permissions) {
+        if (!permission.recordScope) continue;
+        const scopes = result[permission.code] ?? [];
+        if (!scopes.includes(permission.recordScope))
+          scopes.push(permission.recordScope);
+        result[permission.code] = scopes;
+      }
+      return result;
+    }, {});
     this.context.setScope({
       workspaceId: application.workspaceId,
       applicationId: application.id,
@@ -129,6 +145,7 @@ export class ApplicationRuntimePolicyService {
       roles,
       roleIds,
       permissionCodes,
+      recordScopes,
       isOwner,
     };
   }

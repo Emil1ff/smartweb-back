@@ -100,6 +100,10 @@ CUSTOM_FILTER
 
 Məsələn `Orders.View + OWN` yalnız `ownerId=currentUser.id` record-larını query edir. Scope frontend filter-i kimi silinə bilməz.
 
+Model ownership fallback-i, role grant override-u, çoxrollu union qaydası və
+principal assignment endpoint-i tam şəkildə
+[`ROLE-RECORD-SCOPES.md`](./ROLE-RECORD-SCOPES.md) sənədində müəyyən edilib.
+
 ## SIMPLE → RBAC keçidi
 
 Keçid avtomatik mapping edir:

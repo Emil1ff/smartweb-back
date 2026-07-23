@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiParam, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
@@ -16,6 +17,7 @@ import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-
 import {
   AggregateRecordsDto,
   CreateRecordDto,
+  QueryRecordPrincipalsDto,
   QueryRecordsDto,
   UpdateRecordDto,
 } from '@/modules/records/dto/record.dto';
@@ -70,6 +72,23 @@ export class RecordsController {
     @Body() dto: AggregateRecordsDto,
   ) {
     return this.query.aggregate(lang, actor, applicationId, modelKey, dto);
+  }
+
+  @Get('principals')
+  principals(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('modelKey') modelKey: string,
+    @Query() dto: QueryRecordPrincipalsDto,
+  ) {
+    return this.records.principals(
+      lang,
+      actor,
+      applicationId,
+      modelKey,
+      dto.action,
+    );
   }
 
   @Post()

@@ -1551,3 +1551,39 @@ Yoxlama:
 
 - Frontend production build — uğurlu.
 - Frontend ESLint — uğurlu.
+
+## 2026-07-23 — Role-level record scope və təhlükəsiz qeyd təyinatı
+
+- Eyni published data model üçün Admin və Resident kimi rolların fərqli qeyd
+  sahəsi görməsi backend data modelinə əlavə edildi. Role-permission join-i
+  artıq optional `ALL`, `OWN` və `ASSIGNED` scope saxlayır; `null` köhnə
+  `DataModel.ownershipMode` davranışını qoruyur.
+- Runtime effective access cavabları permission kodları ilə yanaşı
+  `recordScopes` xəritəsini qaytarır. Bir neçə rol olduqda scope-lar union
+  qaydası ilə birləşdirilir.
+- List, search, aggregate, detail, related, create, update və delete axınları
+  əməliyyata məxsus effective scope-u serverdə tətbiq edir. Explicit role scope
+  `SHARED` model fallback-ini də təhlükəsiz şəkildə daralda bilir.
+- Role və icazələr runtime səhifəsində hər model permission-u üçün “Model
+  qaydası”, “Bütün qeydlər”, “Öz yaratdıqları” və “Ona təyin edilənlər” seçimi
+  əlavə edildi.
+- `GET /applications/:applicationId/data/:modelKey/principals` endpoint-i
+  yaradıldı. Yalnız application owner/root və uyğun Create/Update əməliyyatında
+  `ALL` scope-u olan rol application-un aktiv üzvlərini görə bilir.
+- Published record formunda səlahiyyətli admin qeyd sahibini və təyin olunan
+  istifadəçini seçə bilir. Resident üçün bu selector-lar render olunmur.
+- Başqa principal-a qeyd yaradan və ya ötürən səlahiyyətli istifadəçinin uğurlu
+  transaction-dan sonra `View` scope səbəbilə yalnış `404` alması aradan
+  qaldırıldı; mutation response-u birbaşa əməliyyat nəticəsini qaytarır,
+  sonrakı read isə ayrıca `View` scope ilə qorunur.
+- Arxitektura və təhlükəsizlik invariantları
+  `docs/platform/ROLE-RECORD-SCOPES.md` sənədində sabitləndi.
+
+Yoxlama:
+
+- Prisma migration lokal PostgreSQL bazasına uğurla tətbiq edildi.
+- Backend production build və ESLint — uğurlu.
+- Frontend production build və ESLint — uğurlu.
+- Record engine real HTTP audit — `59/59` uğurlu; owner directory, resident
+  denial, `ASSIGNED` məlumat izolyasiyası, `Create + ALL` delegation və
+  application sərhədi ayrıca yoxlanıldı.

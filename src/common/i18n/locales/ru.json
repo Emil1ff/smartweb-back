@@ -230,6 +230,7 @@
   "records.updated": "Запись успешно обновлена.",
   "records.deleted": "Запись успешно удалена.",
   "records.relations.retrieved": "Связанные записи успешно получены.",
+  "records.principals.retrieved": "Активные пользователи для назначения записи успешно получены.",
   "files.asset.created": "Файл успешно загружен и прошёл проверку безопасности.",
   "files.assets.retrieved": "Файлы успешно получены.",
   "files.asset.retrieved": "Метаданные файла успешно получены.",
