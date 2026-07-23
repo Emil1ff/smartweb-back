@@ -521,8 +521,9 @@ model ApplicationPanel {
   createdAt     DateTime        @default(now())
   updatedAt     DateTime        @updatedAt
 
-  application Application   @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  pages       BuilderPage[]
+  application   Application            @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  pages         BuilderPage[]
+  audienceRoles ApplicationPanelRole[]
 
   @@unique([applicationId, key])
   @@unique([applicationId, slug])
@@ -974,6 +975,7 @@ model ApplicationRole {
   permissions ApplicationRolePermission[]
   memberships ApplicationRoleAssignment[]
   invitations ApplicationInvitationRole[]
+  panels      ApplicationPanelRole[]
 
   @@unique([applicationId, normalizedName])
   @@index([applicationId, isActive, deletedAt])
@@ -1022,6 +1024,19 @@ model ApplicationRoleAssignment {
   role       ApplicationRole       @relation(fields: [roleId], references: [id], onDelete: Cascade)
 
   @@id([membershipId, roleId])
+  @@index([roleId])
+}
+
+model ApplicationPanelRole {
+  panelId    String   @db.Uuid
+  roleId     String   @db.Uuid
+  assignedBy String   @db.Uuid
+  assignedAt DateTime @default(now())
+
+  panel ApplicationPanel @relation(fields: [panelId], references: [id], onDelete: Cascade)
+  role  ApplicationRole  @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([panelId, roleId])
   @@index([roleId])
 }
 

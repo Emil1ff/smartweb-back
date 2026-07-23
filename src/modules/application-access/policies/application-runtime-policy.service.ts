@@ -32,6 +32,7 @@ export class ApplicationRuntimePolicyService {
         publishedVersion: true,
         visibility: true,
         accessMode: true,
+        panelMode: true,
         registrationMode: true,
         memberships: {
           where: {
@@ -60,6 +61,7 @@ export class ApplicationRuntimePolicyService {
                     name: true,
                     priority: true,
                     isDefault: true,
+                    isOwner: true,
                     permissions: {
                       where: {
                         permission: { isActive: true, applicationId },
@@ -116,6 +118,7 @@ export class ApplicationRuntimePolicyService {
         roles.flatMap(({ permissions }) => permissions.map(({ code }) => code)),
       ),
     ].sort();
+    const roleIds = roles.map(({ id }) => id);
     this.context.setScope({
       workspaceId: application.workspaceId,
       applicationId: application.id,
@@ -124,6 +127,7 @@ export class ApplicationRuntimePolicyService {
       application: { ...application, memberships: undefined },
       membership: membershipInfo,
       roles,
+      roleIds,
       permissionCodes,
       isOwner,
     };

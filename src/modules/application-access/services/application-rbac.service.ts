@@ -32,7 +32,9 @@ const roleInclude = {
       },
     },
   },
-  _count: { select: { memberships: true, invitations: true } },
+  _count: {
+    select: { memberships: true, invitations: true, panels: true },
+  },
 } as const;
 
 @Injectable()
@@ -49,20 +51,96 @@ export class ApplicationRbacService {
     applicationId: string,
   ) {
     await this.policy.requireRbacOwner(actor, applicationId);
-    const permissions = await this.prisma.applicationPermission.findMany({
-      where: { applicationId, isActive: true },
-      orderBy: [{ code: 'asc' }, { id: 'asc' }],
-      select: {
-        id: true,
-        code: true,
-        name: true,
-        description: true,
-        isSystem: true,
-        version: true,
-      },
-    });
+    const [permissions, models, components] = await Promise.all([
+      this.prisma.applicationPermission.findMany({
+        where: { applicationId, isActive: true },
+        orderBy: [{ code: 'asc' }, { id: 'asc' }],
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          description: true,
+          isSystem: true,
+          version: true,
+        },
+      }),
+      this.prisma.dataModel.findMany({
+        where: { applicationId, deletedAt: null },
+        select: { id: true, key: true, name: true, pluralName: true },
+      }),
+      this.prisma.builderComponent.findMany({
+        where: {
+          applicationId,
+          deletedAt: null,
+          page: { deletedAt: null },
+        },
+        select: {
+          id: true,
+          key: true,
+          type: true,
+          binding: true,
+          page: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              panel: {
+                select: { id: true, name: true, slug: true },
+              },
+            },
+          },
+        },
+      }),
+    ]);
+    const modelByKey = new Map(models.map((model) => [model.key, model]));
+    const usagesByModelId = new Map<string, Array<Record<string, unknown>>>();
+    for (const component of components) {
+      const binding = this.jsonRecord(component.binding);
+      const modelId =
+        typeof binding.modelId === 'string' ? binding.modelId : undefined;
+      if (!modelId) continue;
+      const usages = usagesByModelId.get(modelId) ?? [];
+      usages.push({
+        panelId: component.page.panel.id,
+        panelName: component.page.panel.name,
+        panelSlug: component.page.panel.slug,
+        pageId: component.page.id,
+        pageName: component.page.name,
+        pageSlug: component.page.slug,
+        componentId: component.id,
+        componentKey: component.key,
+        componentType: component.type,
+      });
+      usagesByModelId.set(modelId, usages);
+    }
     return this.response(lang, 'applicationAccess.permissions.retrieved', {
-      permissions,
+      permissions: permissions.map((permission) => {
+        const separator = permission.code.lastIndexOf('.');
+        const resourceKey =
+          separator > 0 ? permission.code.slice(0, separator) : '';
+        const operation =
+          separator > 0 ? permission.code.slice(separator + 1) : '';
+        const model = modelByKey.get(resourceKey);
+        const uiUsages =
+          model && operation === 'View'
+            ? (usagesByModelId.get(model.id) ?? [])
+            : [];
+        return {
+          ...permission,
+          resource: model
+            ? {
+                type: 'MODEL',
+                id: model.id,
+                key: model.key,
+                name: model.name,
+                pluralName: model.pluralName,
+              }
+            : { type: 'SYSTEM', key: resourceKey || permission.code },
+          operation,
+          uiUsages,
+          uiUsageStatus: uiUsages.length ? 'BOUND' : 'UNBOUND',
+        };
+      }),
     });
   }
 
@@ -199,6 +277,11 @@ export class ApplicationRbacService {
     );
     const role = await this.role(applicationId, roleId);
     this.assertMutable(role);
+    if (role._count.panels)
+      throw new ConflictException({
+        code: 'APPLICATION_PANEL_ROLE_IN_USE',
+        message: 'A role used by a panel audience cannot be deleted.',
+      });
     await this.prisma.$transaction(async (tx) => {
       await this.lockApplication(tx, applicationId);
       const assignmentCount = await tx.applicationRoleAssignment.count({
@@ -445,6 +528,14 @@ export class ApplicationRbacService {
 
   private normalize(value: string) {
     return value.trim().replace(/\s+/g, '_').toLocaleUpperCase('en-US');
+  }
+
+  private jsonRecord(
+    value: Prisma.JsonValue,
+  ): Record<string, Prisma.JsonValue> {
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, Prisma.JsonValue>)
+      : {};
   }
 
   private mapRole(

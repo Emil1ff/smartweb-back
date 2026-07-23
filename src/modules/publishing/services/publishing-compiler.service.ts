@@ -1,5 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import {
+  ApplicationAccessMode,
+  ApplicationPanelMode,
+  Prisma,
+} from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import {
   ComponentGridService,
@@ -28,7 +32,14 @@ export class PublishingCompilerService {
       where: { id: applicationId },
       include: {
         draft: true,
-        panels: { orderBy: [{ order: 'asc' }, { id: 'asc' }] },
+        panels: {
+          orderBy: [{ order: 'asc' }, { id: 'asc' }],
+          include: {
+            audienceRoles: {
+              select: { roleId: true },
+            },
+          },
+        },
         pages: {
           where: { deletedAt: null },
           orderBy: [{ panelId: 'asc' }, { order: 'asc' }, { id: 'asc' }],
@@ -82,6 +93,17 @@ export class PublishingCompilerService {
         message: 'Exactly one active default panel is required.',
       });
     for (const panel of activePanels) {
+      if (
+        snapshot.accessMode === ApplicationAccessMode.RBAC &&
+        snapshot.panelMode === ApplicationPanelMode.MULTIPLE &&
+        !panel.audienceRoles.length
+      )
+        issues.push({
+          code: 'PANEL_AUDIENCE_ROLE_REQUIRED',
+          path: `panels.${panel.id}.audienceRoles`,
+          message:
+            'Every active multi-panel RBAC panel requires an audience role.',
+        });
       issues.push(
         ...this.uiPolicy.validate(
           panel.accessPolicy,

@@ -40,6 +40,7 @@
     "audit:files": "node scripts/file-assets-api-audit.mjs",
     "audit:workspace-lifecycle": "node scripts/workspace-lifecycle-api-audit.mjs",
     "audit:hosted-runtime": "node scripts/hosted-runtime-api-audit.mjs",
+    "audit:panel-audience": "node scripts/panel-audience-api-audit.mjs",
     "audit:production-foundation": "node scripts/production-foundation-audit.mjs",
     "audit:mvp": "node scripts/backend-mvp-audit.mjs",
     "audit:openapi": "node scripts/openapi-contract-audit.mjs",

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -6,6 +7,7 @@ import {
 import {
   ApplicationAccessMode,
   ApplicationMemberRole,
+  ApplicationPanelMode,
   ApplicationStatus,
   BuilderPageStatus,
   BuilderPageType,
@@ -107,6 +109,14 @@ export class ApplicationsService {
       WorkspaceMemberRole.ADMIN,
     ]);
     const slug = dto.slug ?? this.slug(dto.name);
+    if (
+      dto.panelMode === ApplicationPanelMode.MULTIPLE &&
+      dto.accessMode !== ApplicationAccessMode.RBAC
+    )
+      throw new BadRequestException({
+        code: 'MULTI_PANEL_REQUIRES_RBAC',
+        message: 'Multi-panel applications require RBAC access mode.',
+      });
     try {
       const applicationId = await this.prisma.$transaction(async (tx) => {
         const selection = await this.catalog.resolveSelection(
@@ -193,6 +203,35 @@ export class ApplicationsService {
             isSystem: true,
           },
         });
+        if (dto.accessMode === ApplicationAccessMode.RBAC) {
+          const audienceRole =
+            dto.panelMode === ApplicationPanelMode.MULTIPLE
+              ? await tx.applicationRole.create({
+                  data: {
+                    applicationId: application.id,
+                    name: dto.panelName.trim(),
+                    normalizedName: 'PANEL_MAIN',
+                    description: `Automatically created audience role for ${dto.panelName.trim()}.`,
+                    priority: 100,
+                  },
+                  select: { id: true },
+                })
+              : await tx.applicationRole.findFirstOrThrow({
+                  where: {
+                    applicationId: application.id,
+                    isDefault: true,
+                    deletedAt: null,
+                  },
+                  select: { id: true },
+                });
+          await tx.applicationPanelRole.create({
+            data: {
+              panelId: panel.id,
+              roleId: audienceRole.id,
+              assignedBy: actor.id,
+            },
+          });
+        }
         const systemPages = applicationSystemPages(application.accessMode);
         await tx.builderPage.createMany({
           data: systemPages.map((page, order) => ({
