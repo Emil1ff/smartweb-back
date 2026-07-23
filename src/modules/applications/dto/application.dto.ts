@@ -56,15 +56,24 @@ export class CreateApplicationDto {
   @IsEnum(ApplicationVisibility)
   visibility: ApplicationVisibility = ApplicationVisibility.PRIVATE;
 
-  @ApiPropertyOptional({ enum: ApplicationAccessMode })
+  @ApiPropertyOptional({
+    enum: ApplicationAccessMode,
+    description:
+      'MULTIPLE workspaces always use RBAC. SINGLE workspaces default to SIMPLE.',
+  })
   @IsOptional()
   @IsEnum(ApplicationAccessMode)
-  accessMode: ApplicationAccessMode = ApplicationAccessMode.SIMPLE;
+  accessMode?: ApplicationAccessMode;
 
-  @ApiPropertyOptional({ enum: ApplicationPanelMode })
+  @ApiPropertyOptional({
+    enum: ApplicationPanelMode,
+    deprecated: true,
+    description:
+      'Deprecated compatibility field. Panel mode is inherited from the workspace.',
+  })
   @IsOptional()
   @IsEnum(ApplicationPanelMode)
-  panelMode: ApplicationPanelMode = ApplicationPanelMode.SINGLE;
+  panelMode?: ApplicationPanelMode;
 
   @ApiPropertyOptional({ enum: ApplicationRegistrationMode })
   @IsOptional()

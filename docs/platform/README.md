@@ -26,6 +26,7 @@ Platform
 | Builder Studio UX, müstəqil runtime, contextual schema və preview axını | [BUILDER-STUDIO-UX.md](BUILDER-STUDIO-UX.md) |
 | Ümumi məhsul və domain arxitekturası | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Workspace və builder komandası | [WORKSPACES.md](WORKSPACES.md) |
+| Workspace sahiblik modeli, vahid canonical sistem və SINGLE/MULTIPLE panel topologiyası | [WORKSPACE-PANEL-TOPOLOGY.md](WORKSPACE-PANEL-TOPOLOGY.md) |
 | Application, panel və lifecycle | [APPLICATIONS.md](APPLICATIONS.md) |
 | Data model, field, record və relation | [DATA-ENGINE.md](DATA-ENGINE.md) |
 | Page builder, layout və komponentlər | [PAGE-BUILDER.md](PAGE-BUILDER.md) |

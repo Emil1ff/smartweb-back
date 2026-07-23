@@ -3,7 +3,12 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
-import { Prisma, WorkspaceMemberRole, WorkspaceType } from '@prisma/client';
+import {
+  ApplicationPanelMode,
+  Prisma,
+  WorkspaceMemberRole,
+  WorkspaceType,
+} from '@prisma/client';
 import { randomBytes } from 'crypto';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
@@ -73,7 +78,7 @@ export class WorkspacesService {
     if (dto.type === WorkspaceType.PERSONAL) {
       const existing = await this.prisma.workspace.findUnique({
         where: { personalOwnerId: actor.id },
-        select: { id: true, deletedAt: true },
+        select: { id: true, deletedAt: true, panelMode: true },
       });
       if (existing?.deletedAt)
         throw new ConflictException({
@@ -83,13 +88,16 @@ export class WorkspacesService {
             resolveLanguage(lang),
           ),
         });
-      if (existing)
+      if (existing) {
+        if (existing.panelMode !== dto.panelMode)
+          this.panelModeConflict(lang, existing.panelMode);
         return this.detailWithMessage(
           lang,
           actor,
           existing.id,
           'workspaces.detail.retrieved',
         );
+      }
     }
     const slug = dto.slug ?? this.generateSlug(dto.name);
     try {
@@ -99,6 +107,7 @@ export class WorkspacesService {
             name: dto.name.trim(),
             slug,
             type: dto.type,
+            panelMode: dto.panelMode,
             createdBy: actor.id,
             personalOwnerId:
               dto.type === WorkspaceType.PERSONAL ? actor.id : null,
@@ -127,6 +136,7 @@ export class WorkspacesService {
               workspaceId: workspace.id,
               ownerId: actor.id,
               type: dto.type,
+              panelMode: dto.panelMode,
             },
           },
         });
@@ -141,15 +151,18 @@ export class WorkspacesService {
       ) {
         const existing = await this.prisma.workspace.findUnique({
           where: { personalOwnerId: actor.id },
-          select: { id: true },
+          select: { id: true, panelMode: true },
         });
-        if (existing)
+        if (existing) {
+          if (existing.panelMode !== dto.panelMode)
+            this.panelModeConflict(lang, existing.panelMode);
           return this.detailWithMessage(
             lang,
             actor,
             existing.id,
             'workspaces.detail.retrieved',
           );
+        }
       }
       this.rethrowUnique(lang, error);
     }
@@ -339,6 +352,20 @@ export class WorkspacesService {
         'workspaces.error.version_conflict',
         resolveLanguage(lang),
       ),
+    });
+  }
+
+  private panelModeConflict(
+    lang: string,
+    existingPanelMode: ApplicationPanelMode,
+  ): never {
+    throw new ConflictException({
+      code: 'WORKSPACE_PANEL_MODE_IMMUTABLE',
+      message: translateMessage(
+        'workspaces.error.panel_mode_immutable',
+        resolveLanguage(lang),
+      ),
+      panelMode: existingPanelMode,
     });
   }
 }

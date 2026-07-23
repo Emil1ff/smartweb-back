@@ -13,7 +13,7 @@ const prisma = new PrismaClient({
 });
 const state = {
   userIds: [],
-  workspaceId: null,
+  workspaceIds: [],
   catalogIds: [],
 };
 const checks = [];
@@ -122,10 +122,10 @@ const customTemplateDefinition = {
 };
 
 async function cleanup() {
-  const appIds = state.workspaceId
+  const appIds = state.workspaceIds.length
     ? (
         await prisma.application.findMany({
-          where: { workspaceId: state.workspaceId },
+          where: { workspaceId: { in: state.workspaceIds } },
           select: { id: true },
         })
       ).map(({ id }) => id)
@@ -138,8 +138,10 @@ async function cleanup() {
         })),
       },
     });
-  if (state.workspaceId)
-    await prisma.workspace.deleteMany({ where: { id: state.workspaceId } });
+  if (state.workspaceIds.length)
+    await prisma.workspace.deleteMany({
+      where: { id: { in: state.workspaceIds } },
+    });
   if (state.catalogIds.length) {
     await prisma.outboxEvent.deleteMany({
       where: { aggregateId: { in: state.catalogIds } },
@@ -297,27 +299,36 @@ async function main() {
       type: 'PERSONAL',
     },
   });
-  state.workspaceId = workspace.data.workspace.id;
-  await request('POST', `/az/workspaces/${state.workspaceId}/applications`, {
-    token: customer.token,
-    expected: [404],
-    body: {
-      name: 'Unknown template',
-      slug: `unknown-template-${runId}`,
-      templateKey: `missing-${runId}`,
+  const operationsWorkspaceId = workspace.data.workspace.id;
+  state.workspaceIds.push(operationsWorkspaceId);
+  await request(
+    'POST',
+    `/az/workspaces/${operationsWorkspaceId}/applications`,
+    {
+      token: customer.token,
+      expected: [404],
+      body: {
+        name: 'Unknown template',
+        slug: `unknown-template-${runId}`,
+        templateKey: `missing-${runId}`,
+      },
     },
-  });
-  await request('POST', `/az/workspaces/${state.workspaceId}/applications`, {
-    token: customer.token,
-    expected: [400],
-    body: {
-      name: 'Invalid overrides',
-      slug: `invalid-overrides-${runId}`,
-      theme: { colors: { primary: 'red' } },
+  );
+  await request(
+    'POST',
+    `/az/workspaces/${operationsWorkspaceId}/applications`,
+    {
+      token: customer.token,
+      expected: [400],
+      body: {
+        name: 'Invalid overrides',
+        slug: `invalid-overrides-${runId}`,
+        theme: { colors: { primary: 'red' } },
+      },
     },
-  });
+  );
   const failedRows = await prisma.application.count({
-    where: { workspaceId: state.workspaceId },
+    where: { workspaceId: operationsWorkspaceId },
   });
   assert(
     failedRows === 0,
@@ -326,7 +337,7 @@ async function main() {
 
   const operations = await request(
     'POST',
-    `/az/workspaces/${state.workspaceId}/applications`,
+    `/az/workspaces/${operationsWorkspaceId}/applications`,
     {
       token: customer.token,
       expected: [201],
@@ -370,7 +381,10 @@ async function main() {
     ),
     'Template model system fields are incomplete',
   );
-  assert(aggregate.pages.length === 8, 'Template/system page count is invalid');
+  assert(
+    aggregate.pages.length === 10,
+    'RBAC template/system page count is invalid',
+  );
   assert(
     aggregate.pages.reduce((sum, page) => sum + page.components.length, 0) ===
       6,
@@ -401,9 +415,20 @@ async function main() {
     body: { expectedRevision: operationsDraft.data.draft.revision },
   });
 
+  const customWorkspace = await request('POST', '/az/workspaces', {
+    token: customer.token,
+    expected: [201],
+    body: {
+      name: `Custom Catalog Workspace ${runId}`,
+      slug: `custom-catalog-workspace-${runId}`,
+      type: 'COMPANY',
+    },
+  });
+  const customWorkspaceId = customWorkspace.data.workspace.id;
+  state.workspaceIds.push(customWorkspaceId);
   const customApp = await request(
     'POST',
-    `/az/workspaces/${state.workspaceId}/applications`,
+    `/az/workspaces/${customWorkspaceId}/applications`,
     {
       token: customer.token,
       expected: [201],
@@ -507,7 +532,9 @@ async function main() {
     'Catalog audit/outbox is incomplete',
   );
 
-  console.log(`\nApplication catalog API audit passed: ${checks.length}/${checks.length}`);
+  console.log(
+    `\nApplication catalog API audit passed: ${checks.length}/${checks.length}`,
+  );
 }
 
 try {

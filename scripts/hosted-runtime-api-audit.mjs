@@ -212,9 +212,10 @@ async function main() {
 
   const privateSlug = `private-${runId}`;
   const privateHost = `${privateSlug}.smartweb.test`;
+  const privateWorkspace = await workspace(owner, 'private');
   const privateResult = await application(
     owner,
-    ownerWorkspace,
+    privateWorkspace,
     privateSlug,
     'PRIVATE',
   );

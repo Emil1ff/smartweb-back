@@ -131,6 +131,7 @@
   "workspaces.error.not_deleted": "Рабочее пространство не удалено.",
   "workspaces.error.recent_auth": "Войдите снова перед удалением рабочего пространства.",
   "workspaces.error.personal_deleted": "Восстановите существующее личное рабочее пространство.",
+  "workspaces.error.panel_mode_immutable": "Структуру панелей рабочего пространства нельзя изменить после создания.",
   "workspaces.error.member_exists": "Этот пользователь уже является участником рабочего пространства.",
   "workspaces.error.invitation_not_found": "Приглашение в рабочее пространство не найдено.",
   "workspaces.error.invitation_used": "Приглашение в рабочее пространство больше не активно.",

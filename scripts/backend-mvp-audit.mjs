@@ -51,6 +51,7 @@ const sharedEnvironment = {
   SCHEMA_IMPACT_AUDIT_BASE_URL: baseUrl,
   FILE_AUDIT_BASE_URL: baseUrl,
   WORKSPACE_AUDIT_BASE_URL: baseUrl,
+  WORKSPACE_TOPOLOGY_AUDIT_BASE_URL: baseUrl,
   HOSTED_RUNTIME_AUDIT_BASE_URL: baseUrl,
   PRODUCTION_FOUNDATION_AUDIT_BASE_URL: baseUrl,
 };
@@ -73,6 +74,7 @@ const phases = [
   'audit:schema-impact',
   'audit:files',
   'audit:workspace-lifecycle',
+  'audit:workspace-topology',
   'audit:hosted-runtime',
   'audit:production-foundation',
 ];

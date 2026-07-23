@@ -61,3 +61,21 @@ View usage and entitlements
 ## Audit
 
 Membership, ownership, billing, workspace status və application delete əməliyyatları həmişə audit olunur. Invite email-i mövcud account-u açıqlamayan cavab istifadə edir.
+
+## Dashboard topology contract
+
+- `Workspace.panelMode` (`SINGLE | MULTIPLE`) workspace yaradılarkən seçilir və
+  dashboard strukturunun source-of-truth sahəsidir.
+- `SINGLE` bir canonical dashboard application daxilində dəqiq bir aktiv Admin
+  panel saxlayır.
+- `MULTIPLE` bir canonical dashboard application daxilində Admin, Resident,
+  Operator və digər əlaqəli panelləri saxlayır; access mode həmişə `RBAC` olur.
+- Panellər eyni application model/relation, auth, membership, domain və publish
+  sərhədini bölüşür.
+- Bir workspace-də ikinci aktiv canonical dashboard application yaradıla
+  bilməz. Paralel create Workspace row lock və partial unique index ilə
+  qorunur.
+- Landing ayrıca `LANDING_PAGE` surface-dir və hazırkı dashboard topology
+  mərhələsində implement edilməyib.
+- Legacy split application-lar migration zamanı silinmir və avtomatik merge
+  olunmur; biri canonical, digərləri non-canonical qeyd olunur.

@@ -39,6 +39,7 @@
     "audit:schema-impact": "node scripts/schema-impact-api-audit.mjs",
     "audit:files": "node scripts/file-assets-api-audit.mjs",
     "audit:workspace-lifecycle": "node scripts/workspace-lifecycle-api-audit.mjs",
+    "audit:workspace-topology": "node scripts/workspace-panel-topology-api-audit.mjs",
     "audit:hosted-runtime": "node scripts/hosted-runtime-api-audit.mjs",
     "audit:panel-audience": "node scripts/panel-audience-api-audit.mjs",
     "audit:production-foundation": "node scripts/production-foundation-audit.mjs",

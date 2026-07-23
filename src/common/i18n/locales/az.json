@@ -131,6 +131,7 @@
   "workspaces.error.not_deleted": "İş sahəsi silinməyib.",
   "workspaces.error.recent_auth": "İş sahəsini silməzdən əvvəl yenidən giriş edin.",
   "workspaces.error.personal_deleted": "Mövcud şəxsi iş sahəsini bərpa edin.",
+  "workspaces.error.panel_mode_immutable": "İş sahəsinin panel quruluşu yaradıldıqdan sonra dəyişdirilə bilməz.",
   "workspaces.error.member_exists": "Bu istifadəçi artıq iş sahəsinin üzvüdür.",
   "workspaces.error.invitation_not_found": "İş sahəsi dəvəti tapılmadı.",
   "workspaces.error.invitation_used": "İş sahəsi dəvəti artıq aktiv deyil.",

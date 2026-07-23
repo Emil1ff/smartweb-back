@@ -76,12 +76,7 @@ async function cleanup() {
     await prisma.user.deleteMany({ where: { id: { in: state.userIds } } });
 }
 
-async function assignRoles(
-  ownerToken,
-  applicationId,
-  membership,
-  roleIds,
-) {
+async function assignRoles(ownerToken, applicationId, membership, roleIds) {
   await request(
     'PUT',
     `/az/applications/${applicationId}/members/${membership.id}/roles`,
@@ -105,6 +100,7 @@ async function main() {
       name: `Panel Audience Audit ${runId}`,
       slug: `panel-audience-audit-${runId}`,
       type: 'PERSONAL',
+      panelMode: 'MULTIPLE',
     },
   });
   state.workspaceId = workspaceResult.data.workspace.id;
@@ -119,8 +115,6 @@ async function main() {
       body: {
         name: `SmartLife Audit ${runId}`,
         slug: `smartlife-audit-${runId}`,
-        accessMode: 'RBAC',
-        panelMode: 'MULTIPLE',
         panelName: 'SmartLife Admin',
       },
     },

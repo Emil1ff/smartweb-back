@@ -14,7 +14,11 @@ import {
   Max,
   IsUUID,
 } from 'class-validator';
-import { WorkspaceMemberRole, WorkspaceType } from '@prisma/client';
+import {
+  ApplicationPanelMode,
+  WorkspaceMemberRole,
+  WorkspaceType,
+} from '@prisma/client';
 
 export class ListWorkspacesDto {
   @ApiPropertyOptional({ default: false })
@@ -41,6 +45,16 @@ export class CreateWorkspaceDto {
   @IsOptional()
   @IsEnum(WorkspaceType)
   type: WorkspaceType = WorkspaceType.PERSONAL;
+
+  @ApiPropertyOptional({
+    enum: ApplicationPanelMode,
+    default: ApplicationPanelMode.SINGLE,
+    description:
+      'Immutable dashboard topology shared by applications in this workspace.',
+  })
+  @IsOptional()
+  @IsEnum(ApplicationPanelMode)
+  panelMode: ApplicationPanelMode = ApplicationPanelMode.SINGLE;
 }
 
 export class UpdateWorkspaceDto {

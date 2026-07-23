@@ -45,7 +45,7 @@ Unique: normalized username/email, phone when non-null. Index: `(status,deleted_
 
 ## Workspace və builder
 
-- `workspaces`: id/name/slug unique/status/owner_user_id/default_language_id, audit + soft + version.
+- `workspaces`: id/name/slug unique/status/owner_user_id/default_language_id/panel_mode, audit + soft + version.
 - `workspace_memberships`: id/workspace_id/user_id/role/status/joined_at, audit; unique active `(workspace_id,user_id)`.
 - `workspace_invitations`: id/workspace_id/email_normalized/role/token_hash unique/status/expires/invited_by/accepted_by, audit.
 - `subscriptions`: id/workspace_id/provider/customer/subscription IDs/status/plan_code/period/cancel timestamps, audit.
@@ -54,7 +54,12 @@ Unique: normalized username/email, phone when non-null. Index: `(status,deleted_
 
 ## Application core
 
-- `applications`: id/workspace_id/name/slug/status/type/visibility/access_mode/registration_mode/default_language_id/current_draft_id?/published_version_id?/theme_id?/audit+soft+version. Unique `(workspace_id,slug)`.
+- `applications`: id/workspace_id/name/slug/status/type/is_canonical/visibility/access_mode/registration_mode/default_language_id/current_draft_id?/published_version_id?/theme_id?/audit+soft+version. Unique `(workspace_id,slug)`.
+- `workspaces.panel_mode`: `SINGLE|MULTIPLE`; dashboard topology source-of-truth.
+- `applications.is_canonical`: workspace/type üçün aktiv əsas aggregate marker-i.
+  PostgreSQL partial unique index `(workspace_id,type) WHERE is_canonical AND
+deleted_at IS NULL` paralel ikinci canonical create-i bloklayır. Legacy
+  non-canonical rows data itkisi olmadan saxlanılır.
 - `application_memberships`: id/application_id/user_id/status/is_owner/application_profile JSON/joinedAt/audit; unique `(application_id,user_id)`.
 - `application_invitations`: id/application/email/roleIds JSON/tokenHash/status/expires/inviter/acceptedBy/audit.
 - `application_roles`: id/application_id/name/normalized_name/description/priority/system/owner/default/active/audit+soft+version; unique `(application_id,normalized_name)`, partial one owner/default.

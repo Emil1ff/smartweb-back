@@ -182,3 +182,24 @@ membership tələb edir. Naməlum, suspend, publish edilməmiş və silinmiş ma
 | `POST /applications/{id}/system/notifications/read-all`            | aktiv application member | yalnız cari application inbox-u dəyişir                                                 |
 | `POST /applications/{id}/system/notifications/send`                | application Owner/root   | `ALL` və ya membership ID əsaslı `SELECTED`; audit/outbox atomik                        |
 | `GET /applications/{id}/system/audit`                              | aktiv member             | Owner/all, SIMPLE member/own, RBAC permission/all; append-only read projection          |
+
+## Workspace-owned panel topology
+
+`POST /workspaces` body-si `panelMode=SINGLE|MULTIPLE` qəbul edir. Bu seçim
+immutable workspace topology-sidir. `POST /workspaces/{wid}/applications`
+application mode-u həmin workspace-dən inherit edir:
+
+- `SINGLE` → bir canonical DASHBOARD aggregate + dəqiq bir aktiv Admin panel;
+- `MULTIPLE` → bir canonical DASHBOARD aggregate + `RBAC` + application
+  daxilində bir neçə role-a bağlı panel.
+
+Application create body-sindəki `panelMode` yalnız geriyə uyğun contract
+validation üçündür; fərqli dəyər `WORKSPACE_PANEL_MODE_MISMATCH` qaytarır.
+Workspace-də aktiv canonical dashboard varsa ikinci create
+`WORKSPACE_DASHBOARD_EXISTS` qaytarır. `GET .../applications` response-u
+`workspace.panelMode`, `canonicalApplicationId` və `legacyApplicationCount`
+qaytarır.
+
+Landing ayrıca gələcək `LANDING_PAGE` surface-dir. Admin/Resident kimi dashboard
+panelləri landing application-ları deyil və eyni canonical DASHBOARD daxilində
+yaradılmalıdır.

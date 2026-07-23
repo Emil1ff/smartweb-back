@@ -17,6 +17,7 @@ export function mapWorkspace(
     name: workspace.name,
     slug: workspace.slug,
     type: workspace.type,
+    panelMode: workspace.panelMode,
     version: workspace.version,
     membershipRole,
     memberCount: workspace._count.memberships,

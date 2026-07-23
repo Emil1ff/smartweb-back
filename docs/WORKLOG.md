@@ -1587,3 +1587,67 @@ Yoxlama:
 - Record engine real HTTP audit — `59/59` uğurlu; owner directory, resident
   denial, `ASSIGNED` məlumat izolyasiyası, `Create + ALL` delegation və
   application sərhədi ayrıca yoxlanıldı.
+
+## 2026-07-24 — Workspace səviyyəli panel topologiyası və vahid sistem sərhədi
+
+- Workspace sahibliyi (`PERSONAL`/`COMPANY`) ilə sistem topologiyası
+  (`SINGLE`/`MULTIPLE`) ayrıldı. Topologiya workspace yaradılarkən bir dəfə
+  seçilir, sonradan dəyişdirilmir və əvvəlki “hər application öz panel rejimini
+  seçir” qərarını əvəz edir.
+- Hər workspace və application növü üçün yalnız bir aktiv canonical application
+  saxlanılır. Dashboard-un auth sistemi, məlumat modeli, əlaqələri, üzvləri,
+  domeni, draft/publish versiyası və faylları bu vahid aggregate daxilində
+  paylaşılır.
+- `SINGLE` workspace bir Admin dashboard paneli saxlayır; gələcək landing səthi
+  ayrıca dashboard application deyil, həmin sistemin ictimai səthi kimi
+  modelləşdirilir. `MULTIPLE` workspace-də Admin, Resident, Operator kimi
+  panellər eyni application daxilində yaradılır və panel auditoriyası rollarla
+  idarə olunur.
+- Canonical application yaratma və silmə transaction daxilində workspace sətrini
+  `FOR UPDATE` ilə kilidləyir. PostgreSQL partial unique index-i eyni anda gələn
+  sorğularda ikinci aktiv canonical application yaranmasını database
+  səviyyəsində də bloklayır.
+- Application yaratma zamanı `panelMode` workspace-dən miras alınır;
+  `MULTIPLE` topologiya avtomatik RBAC istifadə edir. Publish compiler `SINGLE`
+  üçün məhz bir aktiv panel, `MULTIPLE` üçün RBAC və mövcud panel audience
+  invariantlarını yoxlayır.
+- Application list response-u workspace topologiyasını, canonical application
+  ID-sini, legacy split sayını, əlaqəli panelləri və audience role-larını birlikdə
+  qaytarır. Köhnə ayrı application-lar migration zamanı məlumat itirilmədən
+  legacy kimi qorunur.
+- Frontend onboarding-də workspace modalı sahibliyi və sistem quruluşunu iki
+  ayrı qərar kimi göstərir. Workspace yaradıldıqdan sonra canonical sistem və
+  ilk Admin panel avtomatik qurulur; yarımçıq bootstrap təhlükəsiz recovery
+  axınına keçir.
+- Studio artıq workspace-i sistemlər kolleksiyası kimi yox, bir vahid sistem və
+  onun əlaqəli panelləri kimi göstərir. MULTIPLE sistemdə yeni panel yaratmaq,
+  panel auditoriya rolunu görmək və hər panelə məxsus səhifələri idarə etmək
+  mümkündür; schema və digər sistem resursları ortaq qalır.
+- Frontend-də workspace/application dəyişərkən gecikmiş sorğuların köhnə Redux
+  state-i yeni URL-ə yazması bloklandı. Builder resursları application sərhədi
+  dəyişəndə təmizlənir, panel query-si browser back/forward ilə sinxron qalır və
+  paralel bootstrap klikləri kilidlənir.
+- Lokal Smartlife məlumatı yeni invariantla uyğunlaşdırıldı: əvvəl ayrıca
+  application olan Resident təhlükəsiz şəkildə canonical Smartlife
+  application-ına panel kimi köçürüldü, audience role yaradıldı və boş legacy
+  application arxivləndi. Nəticədə Smartlife bir auth/data sərhədində iki
+  əlaqəli panel saxlayır.
+- Arxitektura qaydaları `WORKSPACE-PANEL-TOPOLOGY.md`,
+  `PANEL-AUDIENCE-ACCESS.md`, `WORKSPACES.md`, API və database sənədlərində
+  sabitləndi.
+
+Yoxlama:
+
+- Prisma schema validation və migration status — uğurlu; lokal baza `29`
+  migration ilə aktualdır.
+- Backend production build, ESLint və dəyişən audit script-lərinin sintaksis
+  yoxlaması — uğurlu.
+- Backend Jest — `18` suite, `46/46` test uğurlu.
+- Workspace topology real HTTP audit — `17/17` uğurlu.
+- Hosted runtime focused audit — `25/25` uğurlu.
+- Production foundation audit — `36/36` uğurlu.
+- Tam backend MVP audit matrisi — `20/20` suite uğurlu.
+- Frontend ESLint və production build — uğurlu; yalnız mövcud `>500 kB` chunk
+  ölçüsü xəbərdarlığı qalır.
+- Browser skill aktiv browser qaytarmadığı üçün interaktiv vizual smoke test bu
+  sessiyada icra edilmədi.

@@ -14,7 +14,7 @@ const prisma = new PrismaClient({
       'postgresql://postgres:1234@127.0.0.1:5433/smart_back',
   }),
 });
-const state = { users: [], workspaceId: null, aggregateIds: [] };
+const state = { users: [], workspaceIds: [], aggregateIds: [] };
 const checks = [];
 
 function assert(condition, message, details) {
@@ -71,8 +71,10 @@ async function register(label) {
 }
 
 async function cleanup() {
-  if (state.workspaceId)
-    await prisma.workspace.deleteMany({ where: { id: state.workspaceId } });
+  if (state.workspaceIds.length)
+    await prisma.workspace.deleteMany({
+      where: { id: { in: state.workspaceIds } },
+    });
   const ids = [...new Set([...state.aggregateIds, ...state.users])];
   if (ids.length) {
     await prisma.outboxEvent.deleteMany({
@@ -115,12 +117,13 @@ async function main() {
       type: 'PERSONAL',
     },
   });
-  state.workspaceId = workspace.payload.data.workspace.id;
-  state.aggregateIds.push(state.workspaceId);
+  const simpleWorkspaceId = workspace.payload.data.workspace.id;
+  state.workspaceIds.push(simpleWorkspaceId);
+  state.aggregateIds.push(simpleWorkspaceId);
 
   const simpleResult = await request(
     'POST',
-    `/az/workspaces/${state.workspaceId}/applications`,
+    `/az/workspaces/${simpleWorkspaceId}/applications`,
     {
       token: owner.token,
       expected: [201],
@@ -342,9 +345,21 @@ async function main() {
     body: { token: expired.token },
   });
 
+  const rbacWorkspace = await request('POST', '/az/workspaces', {
+    token: owner.token,
+    expected: [201],
+    body: {
+      name: `Application Access RBAC ${runId}`,
+      slug: `application-access-rbac-${runId}`,
+      type: 'COMPANY',
+    },
+  });
+  const rbacWorkspaceId = rbacWorkspace.payload.data.workspace.id;
+  state.workspaceIds.push(rbacWorkspaceId);
+  state.aggregateIds.push(rbacWorkspaceId);
   const rbacResult = await request(
     'POST',
-    `/az/workspaces/${state.workspaceId}/applications`,
+    `/az/workspaces/${rbacWorkspaceId}/applications`,
     {
       token: owner.token,
       expected: [201],

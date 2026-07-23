@@ -1,91 +1,129 @@
-# Panel audience və runtime access arxitekturası
+# Workspace panel topologiyası və audience access
 
 ## Məqsəd
 
-Application daxilində admin, resident, operator, mühasib və başqa dashboard panelləri bir-birindən həm naviqasiya,
-həm məlumat, həm də əməliyyat səviyyəsində ayrılmalıdır. İstifadəçinin aktiv application membership-i olması bütün
-panelləri görməsi demək deyil.
+SmartLife kimi bir sistemdə `Admin`, `Resident`, `Operator` və digər dashboard-lar
+ayrı saytlar deyil. Onlar eyni sistemin əlaqəli panelləridir və aşağıdakı
+resursları ortaq istifadə edirlər:
+
+- bir `Application` identity-si;
+- bir məlumat modeli və relation qrafı;
+- bir auth, membership və session sərhədi;
+- bir domain/publish lifecycle;
+- application-a məxsus rol və permission kataloqu.
+
+İstifadəçinin aktiv application membership-i bütün panelləri görməsi demək
+deyil. Runtime yalnız istifadəçinin audience rolları ilə kəsişən panelləri
+qaytarır.
 
 ## Scope sərhədləri
 
-- `Workspace` komanda və layihə konteyneridir; bir workspace birdən çox application saxlaya bilər.
-- `Application` müstəqil yayımlanan sistemdir və `SINGLE`/`MULTIPLE` panel qərarı burada saxlanılır.
-- Workspace yaradıldıqdan sonra UI ilk application wizard-ını dərhal aça bilər, amma panel rejimi database-də Workspace-ə
-  yazılmır.
-- `Landing` dashboard paneli deyil. `SINGLE` bir dashboard paneli, `MULTIPLE` isə bir neçə role-a bağlı dashboard paneli
-  deməkdir; application əlavə olaraq bir landing experience daşıya bilər.
+```text
+Workspace
+├── panelMode: SINGLE | MULTIPLE       # qərarın source-of-truth-u
+├── canonical DASHBOARD Application   # hazırkı builder aggregate-i
+│   ├── shared models + relations + records
+│   ├── shared auth + roles + permissions
+│   ├── shared domain + versions
+│   └── ApplicationPanel[]
+│       ├── Admin
+│       ├── Resident
+│       └── Operator
+└── LANDING_PAGE surface              # ayrıca gələcək mərhələ
+```
 
-## Dəyişməz qaydalar
+- `Workspace.panelMode` workspace yaradılarkən seçilir və sonrakı application
+  wizard-larında yenidən soruşulmur.
+- `Application.panelMode` runtime/published snapshot üçün saxlanılan
+  compatibility sahəsidir; create zamanı həmişə workspace-dən inherit olunur.
+- Bir workspace/type üçün yalnız bir aktiv canonical application ola bilər.
+  Hazırda create API yalnız canonical `DASHBOARD` yaradır.
+- `Landing` dashboard paneli deyil. `LANDING_PAGE` enum-u gələcək surface üçün
+  saxlanılır; hazırkı dəyişiklik landing builder-i implement etmir.
+- Köhnə database-də bir workspace daxilində birdən çox dashboard varsa migration
+  birini canonical seçir, digərlərini data itirmədən legacy saxlayır. Generic
+  auto-merge edilmir.
 
-1. Site Root/Application Owner bütün panellərə və application resurslarına çıxır.
-2. `MULTIPLE` application yalnız `RBAC` access mode ilə yaradıla bilər.
-3. RBAC application-da hər panelin ən az bir audience role-u olmalıdır.
-4. Adi member yalnız öz aktiv role assignment-larından biri panel audience role-ları ilə kəsişəndə paneli görə bilər.
-5. Bir member bir neçə role daşıya və buna görə bir neçə panelə keçə bilər.
-6. Panel role-u panel yaradılarkən atomik yaranır; yarımçıq panel və ya yarımçıq role qalmır.
-7. Panel role silinməsi panel mövcud olduğu müddətdə bloklanır. Panel audience dəyişiklikləri audit və outbox yaradır.
-8. Owner-only system pages audience role-dan asılı olmayaraq yalnız owner-a görünür.
-9. Model permission API capability-dir; modelin ayrıca table page-a bağlanması məcburi deyil.
-10. Modelə bağlı component runtime-da tələb olunan `<modelKey>.View` permission-u olmadan payload-a daxil edilmir.
-11. Create/update/delete/export action-ları ayrıca uyğun model permission-u tələb edir.
-12. UI-də icazəsiz component üçün qırmızı API xətası göstərilmir; component server tərəfindən təhlükəsiz şəkildə gizlədilir.
+## SINGLE
 
-## Data modeli
-
-`ApplicationPanelRole` panel ilə application role arasında many-to-many audience əlaqəsidir:
-
-- `panelId`
-- `roleId`
-- `assignedBy`
-- `assignedAt`
-- primary key: `(panelId, roleId)`
-
-Həm panel, həm role eyni application-a aid olmalıdır; service transaction bunu yoxlayır. Site Root virtual bypass olduğu üçün
-owner role assignment məcburi deyil.
-
-## Yaradılma axını
-
-### SINGLE
-
-1. Application wizard `panelMode=SINGLE` qəbul edir.
-2. Bir dashboard paneli yaranır.
-3. RBAC seçilibsə həmin panel üçün default audience role yaranır və self-register/member default assignment bu role-a
-   bağlanır.
+1. Workspace `panelMode=SINGLE` ilə yaradılır.
+2. Canonical dashboard application yaradılarkən bir default Admin panel yaranır.
+3. Application `SIMPLE` və ya tələb olunarsa `RBAC` access mode istifadə edə bilər.
 4. İkinci panel yaratmaq API səviyyəsində bloklanır.
+5. Publish compiler aktiv panel sayının dəqiq bir olduğunu yoxlayır.
+6. Landing ayrıca surface-dir; dashboard daxilində ikinci panel sayılmır.
 
-### MULTIPLE
+## MULTIPLE
 
-1. Application wizard `panelMode=MULTIPLE`, `accessMode=RBAC` qəbul edir.
-2. İlk panel və onun audience role-u atomik yaranır.
-3. Hər sonrakı panel üçün, məsələn `SmartLife Resident`, avtomatik eyni adlı system-managed audience role yaranır.
-4. Owner Users bölməsində member-a `SmartLife Admin`, `SmartLife Resident` və ya birdən çox role təyin edir.
-5. Login sonrası runtime yalnız həmin role-ların panellərini bootstrap response-da qaytarır.
+1. Workspace `panelMode=MULTIPLE` ilə yaradılır.
+2. Canonical dashboard avtomatik `RBAC` olur.
+3. İlk Admin panel və onun audience role-u eyni transaction-da yaranır.
+4. `Resident`, `Operator` kimi sonrakı panellər həmin application daxilində
+   yaradılır; ayrıca Application yaratmır.
+5. Hər panel üçün dedicated audience role atomik yaradılır.
+6. Bir member bir neçə role daşıya və uyğun bir neçə panelə keçə bilər.
 
-## Permission surface
+## Dəyişməz təhlükəsizlik qaydaları
 
-Permission kataloqu modelin real API imkanlarını göstərir. `mtk.View` permission-u MTK modelini oxumaq üçündür və yalnız
-table page mövcud olduqda yaranmır. Permission UI hər permission üçün istifadə yerlərini ayrıca göstərməlidir:
+1. Application Owner bütün panelləri görür.
+2. `MULTIPLE` həmişə `RBAC` tələb edir.
+3. Hər aktiv multi-panelin ən az bir audience role-u olmalıdır.
+4. Adi member yalnız aktiv role assignment-larından biri panel audience
+   role-ları ilə kəsişəndə paneli görür.
+5. Panel, audience role, system pages, audit və outbox mutation-ları eyni
+   transaction sərhədindədir.
+6. Owner-only system pages audience role-dan asılı olmayaraq yalnız Owner-a
+   görünür.
+7. Model permission API capability-dir; ayrıca table page-in mövcudluğu ilə
+   qarışdırılmır.
+8. Permission-u olmayan component runtime payload-dan fail-closed çıxarılır.
 
-- panel/page/component binding;
-- action binding;
-- hazırda heç bir UI surface-də istifadə olunmur.
+## Concurrency və canonical invariant
 
-Beləliklə “permission mövcuddur” və “table səhifəsi mövcuddur” anlayışları qarışdırılmır.
+Application create transaction-ı əvvəlcə Workspace sətrini `FOR UPDATE` ilə
+kilidləyir. Sonra:
 
-## Session lifecycle
+1. workspace topology-sini yenidən oxuyur;
+2. aktiv canonical dashboard olub-olmadığını yoxlayır;
+3. application, initial panel, membership, domain, draft, roles, system pages,
+   audit və outbox-u atomik yaradır.
 
-- Access token qısaömürlü qala bilər; frontend refresh rotation-u görünmədən aparır.
-- Aktiv istifadə refresh token-i yenilədiyi üçün sessiya manual logout-a qədər davam edə bilər; uzun inactivity security TTL ilə
-  məhdudlaşır.
-- Eyni origin-də açılmış tablar refresh token rotation-u üçün cross-tab lock istifadə edir. İkinci tab köhnə token-i replay
-  etməməli və token family-ni revoke etməməlidir.
-- Runtime sidebar logout düyməsi real `POST /auth/logout` çağırır, local session-u silir və branded login ekranına qaytarır.
+PostgreSQL partial unique index əlavə qoruma verir:
 
-## Təhlükəsizlik acceptance halları
+```sql
+UNIQUE ("workspaceId", "type")
+WHERE "isCanonical" = true AND "deletedAt" IS NULL
+```
 
-- Resident role admin paneli bootstrap response-da almır.
-- Admin və Resident role-ları birlikdə verilən member hər iki paneli alır.
-- Audience role-u olmayan RBAC panel non-owner üçün fail-closed olur.
-- `mtk.View` olmayan member MTK count component-ini payload-da almır və browser əlavə record sorğusu göndərmir.
-- Paralel iki tab eyni refresh token-i iki dəfə rotate etmir.
-- Logout-dan sonra həmin session refresh token-i qəbul edilmir; başqa session-lar aktiv qalır.
+Paralel iki create request-dən yalnız biri qalib gəlir; digəri
+`WORKSPACE_DASHBOARD_EXISTS` conflict-i alır. Canonical application soft-delete
+ediləndən sonra workspace üçün yeni canonical dashboard yaradıla bilər.
+
+## Legacy migration qaydası
+
+Migration mövcud application-ları avtomatik birləşdirmir, çünki iki ayrı
+aggregate-də model key-ləri, record-lar, domain-lər, memberships, publish
+version-ları və role identity-ləri konflikt yarada bilər.
+
+Migration:
+
+- workspace mode-u aktiv application-lardan infer edir;
+- multi-panel application varsa workspace-i `MULTIPLE` seçir;
+- hər workspace/type üçün bir mövcud application-ı canonical işarələyir;
+- qalan application-ları legacy/non-canonical saxlayır;
+- heç bir model, record, user və ya domain silmir.
+
+Legacy split-in real birləşdirilməsi ayrıca dry-run impact hesabatı və explicit
+operator confirmation tələb edən gələcək əməliyyatdır.
+
+## Acceptance halları
+
+- Workspace mode-u application body-si ilə override edilmir.
+- MULTIPLE workspace app-i body boş olsa belə `RBAC/MULTIPLE` yaranır.
+- Admin və Resident eyni `applicationId`, model, auth və domain scope-dadır.
+- İkinci dashboard application create `409 WORKSPACE_DASHBOARD_EXISTS` qaytarır.
+- Paralel create yalnız bir canonical row yaradır.
+- SINGLE workspace-də ikinci panel bloklanır və compiler rogue topology-ni
+  publish etmir.
+- Resident role Admin paneli bootstrap response-da almır.
+- Admin + Resident rolları verilən member hər iki paneli alır.

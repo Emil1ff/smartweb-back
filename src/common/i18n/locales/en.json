@@ -131,6 +131,7 @@
   "workspaces.error.not_deleted": "Workspace is not deleted.",
   "workspaces.error.recent_auth": "Sign in again before deleting this workspace.",
   "workspaces.error.personal_deleted": "Restore the existing personal workspace.",
+  "workspaces.error.panel_mode_immutable": "Workspace panel topology cannot be changed after creation.",
   "workspaces.error.member_exists": "This user is already a workspace member.",
   "workspaces.error.invitation_not_found": "Workspace invitation was not found.",
   "workspaces.error.invitation_used": "Workspace invitation is no longer active.",

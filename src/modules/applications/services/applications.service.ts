@@ -9,6 +9,7 @@ import {
   ApplicationMemberRole,
   ApplicationPanelMode,
   ApplicationStatus,
+  ApplicationType,
   BuilderPageStatus,
   BuilderPageType,
   DomainMappingStatus,
@@ -51,17 +52,54 @@ export class ApplicationsService {
   ) {}
 
   async list(lang: string, actor: AuthenticatedUser, workspaceId: string) {
-    await this.workspacePolicy.require(lang, actor, workspaceId);
+    const { workspace } = await this.workspacePolicy.require(
+      lang,
+      actor,
+      workspaceId,
+    );
     const applications = await this.prisma.application.findMany({
       where: { workspaceId, deletedAt: null },
       orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
       include: {
-        panels: { orderBy: [{ order: 'asc' }, { id: 'asc' }] },
+        panels: {
+          orderBy: [{ order: 'asc' }, { id: 'asc' }],
+          include: {
+            audienceRoles: {
+              include: {
+                role: {
+                  select: {
+                    id: true,
+                    name: true,
+                    normalizedName: true,
+                    isActive: true,
+                  },
+                },
+              },
+            },
+          },
+        },
         draft: true,
         _count: { select: { pages: true, models: true, relations: true } },
       },
     });
-    return this.response(lang, 'applications.list.retrieved', { applications });
+    return this.response(lang, 'applications.list.retrieved', {
+      workspace: {
+        id: workspace.id,
+        name: workspace.name,
+        slug: workspace.slug,
+        panelMode: workspace.panelMode,
+      },
+      canonicalApplicationId:
+        applications.find(
+          ({ type, isCanonical }) =>
+            type === ApplicationType.DASHBOARD && isCanonical,
+        )?.id ?? null,
+      legacyApplicationCount: applications.filter(
+        ({ type, isCanonical }) =>
+          type === ApplicationType.DASHBOARD && !isCanonical,
+      ).length,
+      applications,
+    });
   }
 
   async get(lang: string, actor: AuthenticatedUser, applicationId: string) {
@@ -109,16 +147,46 @@ export class ApplicationsService {
       WorkspaceMemberRole.ADMIN,
     ]);
     const slug = dto.slug ?? this.slug(dto.name);
-    if (
-      dto.panelMode === ApplicationPanelMode.MULTIPLE &&
-      dto.accessMode !== ApplicationAccessMode.RBAC
-    )
-      throw new BadRequestException({
-        code: 'MULTI_PANEL_REQUIRES_RBAC',
-        message: 'Multi-panel applications require RBAC access mode.',
-      });
     try {
       const applicationId = await this.prisma.$transaction(async (tx) => {
+        const workspace = await this.lockWorkspaceTopology(tx, workspaceId);
+        const existingCanonical = await tx.application.findFirst({
+          where: {
+            workspaceId,
+            type: ApplicationType.DASHBOARD,
+            isCanonical: true,
+            deletedAt: null,
+          },
+          select: { id: true },
+        });
+        if (existingCanonical)
+          throw new ConflictException({
+            code: 'WORKSPACE_DASHBOARD_EXISTS',
+            message:
+              'This workspace already has its canonical dashboard. Create related panels inside that dashboard.',
+            applicationId: existingCanonical.id,
+          });
+        const panelMode = workspace.panelMode;
+        if (dto.panelMode && dto.panelMode !== panelMode)
+          throw new BadRequestException({
+            code: 'WORKSPACE_PANEL_MODE_MISMATCH',
+            message:
+              'Application panel mode is inherited from the workspace and cannot be overridden.',
+          });
+        if (
+          panelMode === ApplicationPanelMode.MULTIPLE &&
+          dto.accessMode &&
+          dto.accessMode !== ApplicationAccessMode.RBAC
+        )
+          throw new BadRequestException({
+            code: 'MULTI_PANEL_REQUIRES_RBAC',
+            message:
+              'Multi-panel workspaces require RBAC and share it across their panels.',
+          });
+        const accessMode =
+          panelMode === ApplicationPanelMode.MULTIPLE
+            ? ApplicationAccessMode.RBAC
+            : (dto.accessMode ?? ApplicationAccessMode.SIMPLE);
         const selection = await this.catalog.resolveSelection(
           tx,
           dto.templateKey,
@@ -130,9 +198,11 @@ export class ApplicationsService {
             workspaceId,
             name: dto.name.trim(),
             slug,
+            type: ApplicationType.DASHBOARD,
+            isCanonical: true,
             visibility: dto.visibility,
-            accessMode: dto.accessMode,
-            panelMode: dto.panelMode,
+            accessMode,
+            panelMode,
             registrationMode: dto.registrationMode,
             defaultLanguage: dto.defaultLanguage,
             templateKey: selection.template.key,
@@ -160,7 +230,7 @@ export class ApplicationsService {
             },
           },
         });
-        if (dto.accessMode === ApplicationAccessMode.RBAC)
+        if (accessMode === ApplicationAccessMode.RBAC)
           await Promise.all([
             tx.applicationRole.createMany({
               data: [
@@ -203,9 +273,9 @@ export class ApplicationsService {
             isSystem: true,
           },
         });
-        if (dto.accessMode === ApplicationAccessMode.RBAC) {
+        if (accessMode === ApplicationAccessMode.RBAC) {
           const audienceRole =
-            dto.panelMode === ApplicationPanelMode.MULTIPLE
+            panelMode === ApplicationPanelMode.MULTIPLE
               ? await tx.applicationRole.create({
                   data: {
                     applicationId: application.id,
@@ -270,6 +340,9 @@ export class ApplicationsService {
             name: application.name,
             slug,
             type: application.type,
+            isCanonical: application.isCanonical,
+            panelMode,
+            accessMode,
             templateKey: selection.template.key,
             templateVersion: selection.template.version,
             themeKey: selection.theme.key,
@@ -296,11 +369,28 @@ export class ApplicationsService {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
         error.code === 'P2002'
-      )
+      ) {
+        const canonical = await this.prisma.application.findFirst({
+          where: {
+            workspaceId,
+            type: ApplicationType.DASHBOARD,
+            isCanonical: true,
+            deletedAt: null,
+          },
+          select: { id: true },
+        });
+        if (canonical)
+          throw new ConflictException({
+            code: 'WORKSPACE_DASHBOARD_EXISTS',
+            message:
+              'This workspace already has its canonical dashboard. Create related panels inside that dashboard.',
+            applicationId: canonical.id,
+          });
         throw new ConflictException({
           code: 'APPLICATION_SLUG_TAKEN',
           message: 'Application slug is already used in this workspace.',
         });
+      }
       throw error;
     }
   }
@@ -397,6 +487,7 @@ export class ApplicationsService {
       WorkspaceMemberRole.OWNER,
     ]);
     await this.prisma.$transaction(async (tx) => {
+      await this.lockWorkspaceTopology(tx, application.workspaceId);
       await tx.application.update({
         where: { id: applicationId },
         data: { deletedAt: new Date(), status: ApplicationStatus.ARCHIVED },
@@ -450,6 +541,24 @@ export class ApplicationsService {
       messageKey,
       data,
       domain: 'dashboard-builder',
+    });
+  }
+
+  private async lockWorkspaceTopology(
+    tx: Prisma.TransactionClient,
+    workspaceId: string,
+  ) {
+    const locked = await tx.$queryRaw<{ id: string }[]>(
+      Prisma.sql`SELECT "id" FROM "Workspace" WHERE "id" = ${workspaceId}::uuid AND "deletedAt" IS NULL FOR UPDATE`,
+    );
+    if (!locked.length)
+      throw new NotFoundException({
+        code: 'WORKSPACE_NOT_FOUND',
+        message: 'Workspace was not found.',
+      });
+    return tx.workspace.findUniqueOrThrow({
+      where: { id: workspaceId },
+      select: { id: true, panelMode: true },
     });
   }
 

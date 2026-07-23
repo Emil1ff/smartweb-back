@@ -47,7 +47,23 @@ export class ApplicationPolicyService {
             },
           },
         },
-        panels: { orderBy: [{ order: 'asc' }, { id: 'asc' }] },
+        panels: {
+          orderBy: [{ order: 'asc' }, { id: 'asc' }],
+          include: {
+            audienceRoles: {
+              include: {
+                role: {
+                  select: {
+                    id: true,
+                    name: true,
+                    normalizedName: true,
+                    isActive: true,
+                  },
+                },
+              },
+            },
+          },
+        },
         draft: true,
         _count: { select: { pages: true, models: true, relations: true } },
       },

@@ -86,6 +86,24 @@ export class PublishingCompilerService {
         path: 'panels',
         message: 'At least one active panel is required.',
       });
+    if (
+      snapshot.panelMode === ApplicationPanelMode.SINGLE &&
+      activePanels.length !== 1
+    )
+      issues.push({
+        code: 'SINGLE_PANEL_COUNT_INVALID',
+        path: 'panels',
+        message: 'A single-panel workspace requires exactly one active panel.',
+      });
+    if (
+      snapshot.panelMode === ApplicationPanelMode.MULTIPLE &&
+      snapshot.accessMode !== ApplicationAccessMode.RBAC
+    )
+      issues.push({
+        code: 'MULTI_PANEL_REQUIRES_RBAC',
+        path: 'accessMode',
+        message: 'A multi-panel workspace requires RBAC access mode.',
+      });
     if (activePanels.filter((panel) => panel.isDefault).length !== 1)
       issues.push({
         code: 'DEFAULT_PANEL_INVALID',

@@ -13,7 +13,7 @@ const prisma = new PrismaClient({
       'postgresql://postgres:1234@127.0.0.1:5433/smart_back',
   }),
 });
-const state = { userIds: [], workspaceId: null };
+const state = { userIds: [], workspaceIds: [] };
 const checks = [];
 
 function assert(condition, message, details) {
@@ -66,10 +66,10 @@ async function register(label) {
 }
 
 async function cleanup() {
-  const applicationIds = state.workspaceId
+  const applicationIds = state.workspaceIds.length
     ? (
         await prisma.application.findMany({
-          where: { workspaceId: state.workspaceId },
+          where: { workspaceId: { in: state.workspaceIds } },
           select: { id: true },
         })
       ).map(({ id }) => id)
@@ -82,8 +82,10 @@ async function cleanup() {
         })),
       },
     });
-  if (state.workspaceId)
-    await prisma.workspace.deleteMany({ where: { id: state.workspaceId } });
+  if (state.workspaceIds.length)
+    await prisma.workspace.deleteMany({
+      where: { id: { in: state.workspaceIds } },
+    });
   if (state.userIds.length) {
     await prisma.auditLog.deleteMany({
       where: { userId: { in: state.userIds } },
@@ -106,10 +108,11 @@ async function main() {
       type: 'PERSONAL',
     },
   });
-  state.workspaceId = workspace.data.workspace.id;
+  const simpleWorkspaceId = workspace.data.workspace.id;
+  state.workspaceIds.push(simpleWorkspaceId);
   const created = await request(
     'POST',
-    `/az/workspaces/${state.workspaceId}/applications`,
+    `/az/workspaces/${simpleWorkspaceId}/applications`,
     {
       token: owner.token,
       expected: [201],
@@ -272,9 +275,20 @@ async function main() {
     'Application notification leaked into the platform inbox',
   );
 
+  const isolationWorkspace = await request('POST', '/az/workspaces', {
+    token: owner.token,
+    expected: [201],
+    body: {
+      name: `Application System Isolation ${runId}`,
+      slug: `application-system-isolation-${runId}`,
+      type: 'COMPANY',
+    },
+  });
+  const isolationWorkspaceId = isolationWorkspace.data.workspace.id;
+  state.workspaceIds.push(isolationWorkspaceId);
   const second = await request(
     'POST',
-    `/az/workspaces/${state.workspaceId}/applications`,
+    `/az/workspaces/${isolationWorkspaceId}/applications`,
     {
       token: owner.token,
       expected: [201],
@@ -326,9 +340,20 @@ async function main() {
     'Owner audit is missing scoped events',
   );
 
+  const rbacWorkspace = await request('POST', '/az/workspaces', {
+    token: owner.token,
+    expected: [201],
+    body: {
+      name: `Application System RBAC ${runId}`,
+      slug: `application-system-rbac-${runId}`,
+      type: 'COMPANY',
+    },
+  });
+  const rbacWorkspaceId = rbacWorkspace.data.workspace.id;
+  state.workspaceIds.push(rbacWorkspaceId);
   const rbac = await request(
     'POST',
-    `/az/workspaces/${state.workspaceId}/applications`,
+    `/az/workspaces/${rbacWorkspaceId}/applications`,
     {
       token: owner.token,
       expected: [201],

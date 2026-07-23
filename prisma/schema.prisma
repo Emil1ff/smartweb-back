@@ -376,17 +376,18 @@ model UserNotification {
 }
 
 model Workspace {
-  id              String        @id @default(uuid()) @db.Uuid
+  id              String               @id @default(uuid()) @db.Uuid
   name            String
-  slug            String        @unique
-  type            WorkspaceType @default(PERSONAL)
-  version         Int           @default(1)
-  createdBy       String        @db.Uuid
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  slug            String               @unique
+  type            WorkspaceType        @default(PERSONAL)
+  panelMode       ApplicationPanelMode @default(SINGLE)
+  version         Int                  @default(1)
+  createdBy       String               @db.Uuid
+  createdAt       DateTime             @default(now())
+  updatedAt       DateTime             @updatedAt
   deletedAt       DateTime?
-  deletedBy       String?       @db.Uuid
-  personalOwnerId String?       @unique @db.Uuid
+  deletedBy       String?              @db.Uuid
+  personalOwnerId String?              @unique @db.Uuid
 
   creator       User                  @relation("WorkspaceCreator", fields: [createdBy], references: [id], onDelete: Restrict)
   personalOwner User?                 @relation("PersonalWorkspaceOwner", fields: [personalOwnerId], references: [id], onDelete: Restrict)
@@ -406,6 +407,7 @@ model Application {
   name             String
   slug             String
   type             ApplicationType             @default(DASHBOARD)
+  isCanonical      Boolean                     @default(true)
   status           ApplicationStatus           @default(DRAFT_ONLY)
   visibility       ApplicationVisibility       @default(PRIVATE)
   accessMode       ApplicationAccessMode       @default(SIMPLE)
@@ -450,6 +452,7 @@ model Application {
 
   @@unique([workspaceId, slug])
   @@index([workspaceId, status, deletedAt])
+  @@index([workspaceId, type, isCanonical, deletedAt])
   @@index([createdBy])
 }
 
