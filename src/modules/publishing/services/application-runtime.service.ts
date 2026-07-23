@@ -1,5 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { ApplicationStatus, Prisma } from '@prisma/client';
+import {
+  ApplicationAccessMode,
+  ApplicationPanelMode,
+  ApplicationStatus,
+  Prisma,
+} from '@prisma/client';
 import {
   buildLocalizedResponse,
   resolveLanguage,
@@ -30,7 +35,9 @@ export class ApplicationRuntimeService {
     const panels = snapshot.panels
       .filter(
         (panel) =>
-          panel.isActive && this.uiPolicy.allows(scope, panel.accessPolicy),
+          panel.isActive &&
+          this.panelAllows(scope, panel) &&
+          this.uiPolicy.allows(scope, panel.accessPolicy),
       )
       .map((panel) => ({
         id: panel.id,
@@ -90,6 +97,7 @@ export class ApplicationRuntimeService {
     const panel = snapshot.panels.find(
       (item) =>
         item.isActive &&
+        this.panelAllows(scope, item) &&
         item.slug === panelSlug &&
         this.uiPolicy.allows(scope, item.accessPolicy),
     );
@@ -102,8 +110,10 @@ export class ApplicationRuntimeService {
         )
       : undefined;
     if (!panel || !page) this.missing();
-    const components = page.components.filter((component) =>
-      this.uiPolicy.allows(scope, component.accessPolicy),
+    const components = page.components.filter(
+      (component) =>
+        this.uiPolicy.allows(scope, component.accessPolicy) &&
+        this.componentBindingAllows(scope, snapshot, component.binding),
     );
     const modelIds = new Set(
       components.flatMap((component) => {
@@ -221,6 +231,39 @@ export class ApplicationRuntimeService {
     return value && typeof value === 'object' && !Array.isArray(value)
       ? (value as Record<string, Prisma.JsonValue>)
       : {};
+  }
+
+  private panelAllows(
+    scope: Awaited<ReturnType<ApplicationRuntimePolicyService['resolve']>>,
+    panel: PublishingSnapshot['panels'][number],
+  ) {
+    if (scope.isOwner) return true;
+    if (scope.application.accessMode !== ApplicationAccessMode.RBAC)
+      return true;
+    if (scope.application.panelMode !== ApplicationPanelMode.MULTIPLE)
+      return true;
+    const audienceRoleIds =
+      panel.audienceRoles?.map(({ roleId }) => roleId) ?? [];
+    if (!audienceRoleIds.length) return false;
+    const assigned = new Set(scope.roleIds);
+    return audienceRoleIds.some((roleId) => assigned.has(roleId));
+  }
+
+  private componentBindingAllows(
+    scope: Awaited<ReturnType<ApplicationRuntimePolicyService['resolve']>>,
+    snapshot: PublishingSnapshot,
+    bindingValue: Prisma.JsonValue,
+  ) {
+    if (
+      scope.isOwner ||
+      scope.application.accessMode !== ApplicationAccessMode.RBAC
+    )
+      return true;
+    const binding = this.object(bindingValue);
+    if (typeof binding.modelId !== 'string') return true;
+    const model = snapshot.models.find(({ id }) => id === binding.modelId);
+    if (!model) return false;
+    return scope.permissionCodes.includes(`${model.key}.View`);
   }
 
   private missing(): never {

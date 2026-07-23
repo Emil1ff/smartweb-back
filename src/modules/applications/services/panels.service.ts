@@ -4,6 +4,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import {
+  ApplicationAccessMode,
   ApplicationPanelMode,
   BuilderPageStatus,
   Prisma,
@@ -13,6 +14,7 @@ import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
   CreatePanelDto,
+  ReplacePanelAudienceRolesDto,
   UpdatePanelDto,
 } from '@/modules/applications/dto/panel.dto';
 import { ApplicationPolicyService } from '@/modules/applications/policies/application-policy.service';
@@ -38,6 +40,19 @@ export class PanelsService {
       orderBy: [{ order: 'asc' }, { id: 'asc' }],
       include: {
         _count: { select: { pages: { where: { deletedAt: null } } } },
+        audienceRoles: {
+          include: {
+            role: {
+              select: {
+                id: true,
+                name: true,
+                priority: true,
+                isDefault: true,
+                isActive: true,
+              },
+            },
+          },
+        },
       },
     });
     return this.response(lang, 'builder.panels.retrieved', { panels });
@@ -53,6 +68,14 @@ export class PanelsService {
       WorkspaceMemberRole.OWNER,
       WorkspaceMemberRole.ADMIN,
     ]);
+    if (
+      application.panelMode !== ApplicationPanelMode.MULTIPLE ||
+      application.accessMode !== ApplicationAccessMode.RBAC
+    )
+      throw new BadRequestException({
+        code: 'ADDITIONAL_PANEL_NOT_ALLOWED',
+        message: 'Additional panels require a multi-panel RBAC application.',
+      });
     try {
       const panel = await this.prisma.$transaction(async (tx) => {
         if (dto.isDefault)
@@ -77,6 +100,23 @@ export class PanelsService {
             order,
           },
         });
+        const audienceRole = await tx.applicationRole.create({
+          data: {
+            applicationId,
+            name: dto.name.trim(),
+            normalizedName: `PANEL_${dto.key.toLocaleUpperCase('en-US')}`,
+            description: `Automatically created audience role for ${dto.name.trim()}.`,
+            priority: 100,
+          },
+          select: { id: true },
+        });
+        await tx.applicationPanelRole.create({
+          data: {
+            panelId: created.id,
+            roleId: audienceRole.id,
+            assignedBy: actor.id,
+          },
+        });
         const templates = applicationSystemPages(application.accessMode);
         await tx.builderPage.createMany({
           data: templates.map((page, index) => ({
@@ -96,10 +136,6 @@ export class PanelsService {
             isHome: page.isHome ?? false,
             isSystem: page.type === 'SYSTEM',
           })),
-        });
-        await tx.application.update({
-          where: { id: applicationId },
-          data: { panelMode: ApplicationPanelMode.MULTIPLE },
         });
         await this.mutation.touchDraft(tx, applicationId, actor.id);
         await this.mutation.audit(tx, {
@@ -121,7 +157,14 @@ export class PanelsService {
             actorId: actor.id,
           },
         );
-        return created;
+        return tx.applicationPanel.findUniqueOrThrow({
+          where: { id: created.id },
+          include: {
+            audienceRoles: {
+              include: { role: true },
+            },
+          },
+        });
       });
       return this.response(lang, 'builder.panel.created', { panel });
     } catch (error) {
@@ -200,6 +243,94 @@ export class PanelsService {
       return tx.applicationPanel.findUniqueOrThrow({ where: { id: panelId } });
     });
     return this.response(lang, 'builder.panel.updated', { panel });
+  }
+
+  async replaceAudienceRoles(
+    lang: string,
+    actor: AuthenticatedUser,
+    applicationId: string,
+    panelId: string,
+    dto: ReplacePanelAudienceRolesDto,
+  ) {
+    const { application } = await this.policy.require(actor, applicationId, [
+      WorkspaceMemberRole.OWNER,
+      WorkspaceMemberRole.ADMIN,
+    ]);
+    if (application.accessMode !== ApplicationAccessMode.RBAC)
+      throw new BadRequestException({
+        code: 'PANEL_AUDIENCE_REQUIRES_RBAC',
+        message: 'Panel audience roles require RBAC access mode.',
+      });
+    const panel = await this.prisma.applicationPanel.findFirst({
+      where: { id: panelId, applicationId },
+      select: { id: true },
+    });
+    if (!panel)
+      throw new BadRequestException({
+        code: 'PANEL_NOT_FOUND',
+        message: 'Panel was not found.',
+      });
+    const roles = await this.prisma.applicationRole.findMany({
+      where: {
+        id: { in: dto.roleIds },
+        applicationId,
+        isOwner: false,
+        isActive: true,
+        deletedAt: null,
+      },
+      select: { id: true },
+    });
+    if (roles.length !== dto.roleIds.length)
+      throw new BadRequestException({
+        code: 'PANEL_AUDIENCE_ROLE_INVALID',
+        message:
+          'Every audience role must be an active non-owner application role.',
+      });
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const version = await tx.applicationPanel.updateMany({
+        where: { id: panelId, applicationId, version: dto.version },
+        data: { version: { increment: 1 } },
+      });
+      if (!version.count)
+        throw new ConflictException({
+          code: 'PANEL_VERSION_CONFLICT',
+          message: 'Panel was changed by another request.',
+        });
+      await tx.applicationPanelRole.deleteMany({ where: { panelId } });
+      await tx.applicationPanelRole.createMany({
+        data: dto.roleIds.map((roleId) => ({
+          panelId,
+          roleId,
+          assignedBy: actor.id,
+        })),
+      });
+      await this.mutation.touchDraft(tx, applicationId, actor.id);
+      await this.mutation.audit(tx, {
+        actorId: actor.id,
+        workspaceId: application.workspaceId,
+        action: 'APPLICATION_PANEL_AUDIENCE_UPDATED',
+        resource: 'ApplicationPanel',
+        resourceId: panelId,
+        newValue: { roleIds: dto.roleIds },
+      });
+      await this.mutation.event(
+        tx,
+        'builder.panel.audience.updated.v1',
+        'ApplicationPanel',
+        panelId,
+        {
+          applicationId,
+          workspaceId: application.workspaceId,
+          actorId: actor.id,
+          roleIds: dto.roleIds,
+        },
+      );
+      return tx.applicationPanel.findUniqueOrThrow({
+        where: { id: panelId },
+        include: { audienceRoles: { include: { role: true } } },
+      });
+    });
+    return this.response(lang, 'builder.panel.updated', { panel: updated });
   }
 
   private response(

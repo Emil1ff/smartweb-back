@@ -265,6 +265,19 @@ async function main() {
   const view = permissions.find(({ code }) => code === 'product.View');
   const create = permissions.find(({ code }) => code === 'product.Create');
   assert(view && create, 'Generated model permissions were not found');
+  assert(
+    view.resource?.type === 'MODEL' &&
+      view.resource.key === 'product' &&
+      view.uiUsageStatus === 'BOUND' &&
+      view.uiUsages.length === 2,
+    'View permission did not expose its bound UI surfaces',
+    view,
+  );
+  assert(
+    create.uiUsageStatus === 'UNBOUND' && create.uiUsages.length === 0,
+    'Unbound API permission was incorrectly reported as a UI surface',
+    create,
+  );
 
   const roleResult = await request(
     'POST',

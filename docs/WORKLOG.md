@@ -1513,3 +1513,29 @@ Yoxlama:
 - Merge zamanı frontend-dəki lokal `.env` dəyişiklikləri qorundu və commit tarixçəsinə daxil edilmədi.
 - Merge olunmuş backend `main` ağacında production build uğurla tamamlandı.
 - Merge olunmuş frontend `main` ağacında ESLint və production build uğurla tamamlandı; yalnız mövcud böyük chunk ölçüsü xəbərdarlığı qalır.
+
+## 2026-07-23 — Multi-panel audience, permission surface və davamlı sessiya
+
+- Workspace komanda konteyneri, `SINGLE`/`MULTIPLE` seçimi isə ayrıca yayımlanan Application qərarı kimi dəqiqləşdirildi və texniki qaydalar `docs/platform/PANEL-AUDIENCE-ACCESS.md` sənədində sabitləndi.
+- `ApplicationPanelRole` many-to-many əlaqəsi əlavə edildi. MULTIPLE/RBAC tətbiqdə hər panel yaradılarkən onun ayrıca audience role-u eyni transaction daxilində avtomatik yaranır.
+- Köhnə MULTIPLE/RBAC tətbiqlər migration zamanı panel başına ayrıca role ilə fail-closed vəziyyətə keçirildi; SINGLE/RBAC tətbiqlər mövcud default role ilə uyğunlaşdırıldı.
+- MULTIPLE tətbiqin SIMPLE access mode ilə yaradılması və ya RBAC-dan SIMPLE-a keçirilməsi backend səviyyəsində bloklandı.
+- Panel audience rollarını əvəz edən versioned endpoint əlavə edildi; yalnız eyni tətbiqin aktiv non-owner rolları qəbul edilir, boş auditoriya rədd olunur, dəyişiklik audit/outbox yaradır.
+- Panelə bağlı role silinməsi bloklandı. Rol list response-u panel istifadə sayını qaytarır.
+- Published snapshot panel audience role ID-lərini saxlayır və publish validation auditoriyasız MULTIPLE paneli rədd edir.
+- Runtime bootstrap non-owner üzvə yalnız onun role-ları ilə kəsişən panelləri qaytarır. Owner/root bypass saxlanılır; SINGLE tətbiqdə rol dəyişməsi yeganə paneli gizlətmir.
+- Modelə bağlı TABLE/FORM/STATISTIC və digər komponentlər üçün `<modelKey>.View` permission-u serverdə yoxlanılır; icazəsiz component payload-dan çıxarılır və frontend lazımsız record sorğusu göndərmir.
+- Permission kataloqu hər icazə üçün model metadata-sını və bağlı panel/page/component istifadə yerlərini qaytarır. Frontend bağlı icazələri `UI N` göstəricisi ilə fərqləndirir.
+- Runtime Rol və icazələr səhifəsinə panel auditoriyası idarəetməsi əlavə edildi. Bir istifadəçiyə bir neçə panel role-u verildikdə uyğun panellərin hamısı açılır.
+- Application wizard-da MULTIPLE seçimi RBAC-ı avtomatik aktivləşdirir və SIMPLE seçimini bloklayır.
+- Frontend refresh rotation-u Web Locks ilə origin daxilindəki tablar arasında seriallaşdırıldı; başqa tab token-i artıq yeniləyibsə köhnə refresh token təkrar istifadə olunmur. Local storage session dəyişiklikləri Redux state-lər arasında sinxronlaşdırılır.
+- Runtime sidebar-dakı logout görünüşü real `POST /auth/logout` əməliyyatına bağlandı, lokal sessiyanı təmizləyir və application auth gate-i yenidən açır.
+
+Yoxlama:
+
+- Prisma migration lokal PostgreSQL bazasına uğurla tətbiq edildi.
+- Backend production build və ESLint — uğurlu.
+- Frontend production build və ESLint — uğurlu.
+- Multi-panel audience real HTTP audit — `17/17` uğurlu: Admin yalnız admin paneli, Resident yalnız resident paneli, iki rollu üzv hər iki paneli, rolesiz üzv heç bir paneli almadı.
+- Permission/component runtime real HTTP audit — `30/30` uğurlu; bağlı və bağlı olmayan permission metadata-sı ayrıca təsdiqləndi.
+- Browser skill aktiv browser qaytarmadığı üçün interaktiv vizual smoke test bu sessiyada icra edilmədi.

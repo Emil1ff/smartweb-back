@@ -9,6 +9,7 @@ import {
   ApplicationAccessMode,
   ApplicationMemberRole,
   ApplicationMembershipStatus,
+  ApplicationPanelMode,
   BuilderPageStatus,
   BuilderPageType,
   Prisma,
@@ -77,6 +78,15 @@ export class ApplicationAccessModeService {
       await this.lockApplication(tx, applicationId);
       const state = await this.impactService.state(tx, applicationId);
       this.assertRequest(state, dto);
+      if (
+        dto.targetMode === ApplicationAccessMode.SIMPLE &&
+        state.panelMode === ApplicationPanelMode.MULTIPLE
+      )
+        throw new ConflictException({
+          code: 'MULTI_PANEL_REQUIRES_RBAC',
+          message:
+            'Convert the application to a single panel before disabling RBAC.',
+        });
       const impact = await this.impactService.calculate(
         tx,
         state,
@@ -260,13 +270,72 @@ export class ApplicationAccessModeService {
       })),
       skipDuplicates: true,
     });
+    const panelAudience = await this.bootstrapPanelAudience(
+      tx,
+      state,
+      defaultRoleId,
+      actorId,
+    );
     return {
       permissionsCreated: permissionResult.count,
       permissionsReactivated: permissionReactivation.count,
       rolesCreated: Math.max(0, 2 - beforeRoles),
       rolesReactivated: inactiveSystemRoles,
       assignmentsCreated: assignmentResult.count,
+      panelRolesCreated: panelAudience.rolesCreated,
+      panelAudienceLinksCreated: panelAudience.linksCreated,
     };
+  }
+
+  private async bootstrapPanelAudience(
+    tx: Prisma.TransactionClient,
+    state: ApplicationAccessModeState,
+    defaultRoleId: string,
+    actorId: string,
+  ) {
+    const panels = await tx.applicationPanel.findMany({
+      where: { applicationId: state.id },
+      select: { id: true, key: true, name: true },
+      orderBy: [{ order: 'asc' }, { id: 'asc' }],
+    });
+    let rolesCreated = 0;
+    let linksCreated = 0;
+    for (const panel of panels) {
+      let roleId = defaultRoleId;
+      if (state.panelMode === ApplicationPanelMode.MULTIPLE) {
+        const normalizedName = `PANEL_${panel.key.toLocaleUpperCase('en-US')}`;
+        const existing = await tx.applicationRole.findUnique({
+          where: {
+            applicationId_normalizedName: {
+              applicationId: state.id,
+              normalizedName,
+            },
+          },
+          select: { id: true },
+        });
+        if (existing) roleId = existing.id;
+        else {
+          const role = await tx.applicationRole.create({
+            data: {
+              applicationId: state.id,
+              name: panel.name,
+              normalizedName,
+              description: `Automatically created audience role for ${panel.name}.`,
+              priority: 100,
+            },
+            select: { id: true },
+          });
+          roleId = role.id;
+          rolesCreated += 1;
+        }
+      }
+      const link = await tx.applicationPanelRole.createMany({
+        data: [{ panelId: panel.id, roleId, assignedBy: actorId }],
+        skipDuplicates: true,
+      });
+      linksCreated += link.count;
+    }
+    return { rolesCreated, linksCreated };
   }
 
   private async upsertOwnerRole(

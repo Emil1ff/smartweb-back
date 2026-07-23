@@ -4,6 +4,7 @@ import {
   ApplicationAccessMode,
   ApplicationMemberRole,
   ApplicationMembershipStatus,
+  ApplicationPanelMode,
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
@@ -14,6 +15,7 @@ export type ApplicationAccessModeState = {
   id: string;
   workspaceId: string;
   accessMode: ApplicationAccessMode;
+  panelMode: ApplicationPanelMode;
   version: number;
   publishedVersion: number;
 };
@@ -46,6 +48,7 @@ export class ApplicationAccessModeImpactService {
         id: true,
         workspaceId: true,
         accessMode: true,
+        panelMode: true,
         version: true,
         publishedVersion: true,
       },
