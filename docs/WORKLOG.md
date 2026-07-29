@@ -1899,3 +1899,19 @@ Yoxlama:
 - Backend yekun nəticəsi — `26/26` Jest suite, `76/76` test; workspace topology
   `17/17`, panel audience `17/17`, public registration `21/21`, application UI
   runtime `30/30`, hosted runtime `25/25`.
+
+## 2026-07-29 — Feature branch Git təhvili
+
+- Backend dəyişiklikləri `feature/workspace-panel-topology` branch-ində
+  `d2c5bea` (`feat(platform): harden builder runtime and access invariants`)
+  commit-i ilə `origin` remote-na göndərildi.
+- Frontend tətbiq dəyişiklikləri eyni branch-də `bf152f7`
+  (`feat(builder): complete workspace-aware studio and runtime flow`) commit-i
+  ilə göndərildi.
+- Təmiz təqdimat sübutları ayrıca `c356a75`
+  (`docs(audit): add presentation readiness evidence`) commit-i ilə göndərildi.
+- Frontend lokal `.env` commitə daxil edilmədi. Ad və qismən e-poçt ünvanı
+  görünən köhnə UX audit screenshot-ları da məxfilik səbəbilə remote-a
+  göndərilmədi; yalnız PII olmayan təqdimat audit materialları əlavə edildi.
+- Push-dan sonra hər iki repository-də lokal `HEAD` ilə upstream branch commit-i
+  eyni olduğu ayrıca yoxlanıldı.
