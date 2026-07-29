@@ -54,14 +54,39 @@ export class RecordSchemaService {
         message:
           'The model must be published and active before storing records.',
       });
+    const relations = await this.prisma.dataRelation.findMany({
+      where: {
+        applicationId,
+        deletedAt: null,
+        OR: [{ sourceModelId: model.id }, { targetModelId: model.id }],
+      },
+      select: {
+        sourceModelId: true,
+        targetModelId: true,
+        sourceKey: true,
+        targetKey: true,
+      },
+    });
+    const relationKeys = new Set(
+      relations.map((relation) =>
+        relation.sourceModelId === model.id
+          ? relation.sourceKey
+          : relation.targetKey,
+      ),
+    );
+    const runtimeModel = {
+      ...model,
+      fields: model.fields.filter(({ key }) => !relationKeys.has(key)),
+    };
     const permissionCode = `${model.key}.${action}`;
     this.runtime.assertPermission(scope, permissionCode);
     return {
       application,
-      model,
+      model: runtimeModel,
       role: scope.isOwner ? 'APPLICATION_OWNER' : undefined,
       membership: scope.membership,
       recordScopes: scope.recordScopes[permissionCode] ?? [],
+      runtimeScope: scope,
     };
   }
 

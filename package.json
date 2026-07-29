@@ -45,6 +45,7 @@
     "audit:production-foundation": "node scripts/production-foundation-audit.mjs",
     "audit:mvp": "node scripts/backend-mvp-audit.mjs",
     "audit:openapi": "node scripts/openapi-contract-audit.mjs",
+    "check:presentation": "node scripts/presentation-readiness.mjs",
     "check:integrations": "node scripts/check-integrations.mjs",
     "dev:create-root": "node scripts/create-local-root.mjs"
   },

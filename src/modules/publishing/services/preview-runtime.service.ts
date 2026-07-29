@@ -14,6 +14,7 @@ import {
   PublishingCompilerService,
   type PublishingSnapshot,
 } from '@/modules/publishing/services/publishing-compiler.service';
+import { selectRuntimeSchema } from '@/modules/publishing/services/runtime-schema-selection';
 
 @Injectable()
 export class PreviewRuntimeService {
@@ -82,8 +83,7 @@ export class PreviewRuntimeService {
         return typeof binding.modelId === 'string' ? [binding.modelId] : [];
       }),
     );
-    const models = snapshot.models.filter(({ id }) => modelIds.has(id));
-    const selectedModelIds = new Set(models.map(({ id }) => id));
+    const { models, relations } = selectRuntimeSchema(snapshot, modelIds);
     return this.response(lang, 'publishing.preview.page.retrieved', {
       preview: this.previewMeta(token, snapshot),
       application: this.application(snapshot),
@@ -147,11 +147,7 @@ export class PreviewRuntimeService {
           version: field.version,
         })),
       })),
-      relations: snapshot.relations.filter(
-        (relation) =>
-          selectedModelIds.has(relation.sourceModelId) ||
-          selectedModelIds.has(relation.targetModelId),
-      ),
+      relations,
       records: [],
       dataMode: 'SCHEMA_ONLY',
     });

@@ -14,6 +14,7 @@ import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-
 import { ApplicationRuntimePolicyService } from '@/modules/application-access/policies/application-runtime-policy.service';
 import { ApplicationUiPolicyService } from '@/modules/application-access/policies/application-ui-policy.service';
 import type { PublishingSnapshot } from '@/modules/publishing/services/publishing-compiler.service';
+import { selectRuntimeSchema } from '@/modules/publishing/services/runtime-schema-selection';
 
 @Injectable()
 export class ApplicationRuntimeService {
@@ -71,7 +72,7 @@ export class ApplicationRuntimeService {
       application: this.application(
         snapshot,
         publishedVersion,
-        scope.application.accessMode,
+        scope.application,
       ),
       access: {
         membership: scope.membership,
@@ -122,13 +123,16 @@ export class ApplicationRuntimeService {
         return typeof binding.modelId === 'string' ? [binding.modelId] : [];
       }),
     );
-    const models = snapshot.models.filter(({ id }) => modelIds.has(id));
-    const selectedModelIds = new Set(models.map(({ id }) => id));
+    const { models, relations } = selectRuntimeSchema(
+      snapshot,
+      modelIds,
+      (model) => this.modelAllows(scope, model),
+    );
     return this.response(lang, 'publishing.runtime.page.retrieved', {
       application: this.application(
         snapshot,
         publishedVersion,
-        scope.application.accessMode,
+        scope.application,
       ),
       panel: {
         id: panel.id,
@@ -171,11 +175,7 @@ export class ApplicationRuntimeService {
         version: model.version,
         fields: model.fields,
       })),
-      relations: snapshot.relations.filter(
-        (relation) =>
-          selectedModelIds.has(relation.sourceModelId) ||
-          selectedModelIds.has(relation.targetModelId),
-      ),
+      relations,
       records: [],
       dataMode: 'SCHEMA_ONLY',
     });
@@ -211,17 +211,22 @@ export class ApplicationRuntimeService {
   private application(
     snapshot: PublishingSnapshot,
     publishedVersion: number,
-    accessMode: PublishingSnapshot['accessMode'],
+    runtimeApplication: Pick<
+      Awaited<
+        ReturnType<ApplicationRuntimePolicyService['resolve']>
+      >['application'],
+      'visibility' | 'accessMode' | 'panelMode' | 'registrationMode'
+    >,
   ) {
     return {
       id: snapshot.id,
       name: snapshot.name,
       slug: snapshot.slug,
       type: snapshot.type,
-      visibility: snapshot.visibility,
-      accessMode,
-      panelMode: snapshot.panelMode,
-      registrationMode: snapshot.registrationMode,
+      visibility: runtimeApplication.visibility,
+      accessMode: runtimeApplication.accessMode,
+      panelMode: runtimeApplication.panelMode,
+      registrationMode: runtimeApplication.registrationMode,
       defaultLanguage: snapshot.defaultLanguage,
       theme: snapshot.theme,
       publishedVersion,
@@ -255,15 +260,22 @@ export class ApplicationRuntimeService {
     snapshot: PublishingSnapshot,
     bindingValue: Prisma.JsonValue,
   ) {
+    const binding = this.object(bindingValue);
+    if (typeof binding.modelId !== 'string') return true;
+    const model = snapshot.models.find(({ id }) => id === binding.modelId);
+    if (!model) return false;
+    return this.modelAllows(scope, model);
+  }
+
+  private modelAllows(
+    scope: Awaited<ReturnType<ApplicationRuntimePolicyService['resolve']>>,
+    model: PublishingSnapshot['models'][number],
+  ) {
     if (
       scope.isOwner ||
       scope.application.accessMode !== ApplicationAccessMode.RBAC
     )
       return true;
-    const binding = this.object(bindingValue);
-    if (typeof binding.modelId !== 'string') return true;
-    const model = snapshot.models.find(({ id }) => id === binding.modelId);
-    if (!model) return false;
     return scope.permissionCodes.includes(`${model.key}.View`);
   }
 

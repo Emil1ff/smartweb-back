@@ -69,7 +69,9 @@ async function cleanup() {
     await prisma.workspace.deleteMany({
       where: { id: { in: state.workspaceIds } },
     });
-  const ids = [...new Set([...state.aggregateIds, ...state.users])];
+  const ids = [
+    ...new Set([...state.aggregateIds, ...state.users].filter(Boolean)),
+  ];
   if (ids.length) {
     await prisma.outboxEvent.deleteMany({
       where: { aggregateId: { in: ids } },
@@ -86,6 +88,18 @@ async function main() {
   const owner = await register('owner');
   const member = await register('member');
   const outsider = await register('outsider');
+  const platformRoot = await register('platformroot');
+  const rootRole = await prisma.role.findFirstOrThrow({
+    where: { isRoot: true, isActive: true },
+    select: { id: true },
+  });
+  await prisma.userRole.create({
+    data: {
+      userId: platformRoot.id,
+      roleId: rootRole.id,
+      assignedBy: 'record-engine-audit',
+    },
+  });
   const workspaceResult = await request('POST', '/az/workspaces', {
     token: owner.token,
     expected: [201],
@@ -109,6 +123,12 @@ async function main() {
   );
   const applicationId = appResult.payload.data.application.id;
   state.aggregateIds.push(applicationId);
+  assert(
+    (await prisma.applicationMembership.count({
+      where: { applicationId, userId: platformRoot.id },
+    })) === 0,
+    'Platform root unexpectedly became an application member',
+  );
   const memberAccess = await prisma.applicationMembership.create({
     data: { applicationId, userId: member.id, role: 'USER' },
   });
@@ -240,6 +260,25 @@ async function main() {
     token: outsider.token,
     expected: [404],
   });
+
+  const rootRecordResult = await request(
+    'POST',
+    `/az/applications/${applicationId}/data/order`,
+    {
+      token: platformRoot.token,
+      expected: [201],
+      body: { data: { total: 1 } },
+    },
+  );
+  const rootRecord = rootRecordResult.payload.data.record;
+  state.aggregateIds.push(rootRecord.id);
+  assert(
+    rootRecord.ownerId === owner.id &&
+      rootRecord.assignedTo === owner.id &&
+      rootRecord.createdBy === platformRoot.id,
+    'Virtual platform root record principals were not delegated to the active application owner',
+    rootRecord,
+  );
 
   const orderRecordResult = await request(
     'POST',
@@ -583,6 +622,41 @@ async function main() {
     noteModelResult.payload.data.model.id,
     ...noteModelResult.payload.data.model.fields.map(({ id }) => id),
   );
+  const tagModelResult = await request(
+    'POST',
+    `/az/applications/${rbacApplicationId}/models`,
+    {
+      token: owner.token,
+      expected: [201],
+      body: {
+        key: 'tag',
+        name: 'Tag',
+        pluralName: 'Tags',
+        ownershipMode: 'OWNER',
+        fields: [{ key: 'name', label: 'Name', type: 'TEXT', required: true }],
+      },
+    },
+  );
+  const tagModel = tagModelResult.payload.data.model;
+  state.aggregateIds.push(tagModel.id, ...tagModel.fields.map(({ id }) => id));
+  const noteTagRelationResult = await request(
+    'POST',
+    `/az/applications/${rbacApplicationId}/relations`,
+    {
+      token: owner.token,
+      expected: [201],
+      body: {
+        sourceModelId: tagModel.id,
+        targetModelId: noteModelResult.payload.data.model.id,
+        name: 'Tag notes',
+        sourceKey: 'notes',
+        targetKey: 'tag',
+        type: 'ONE_TO_MANY',
+        onDelete: 'RESTRICT',
+      },
+    },
+  );
+  state.aggregateIds.push(noteTagRelationResult.payload.data.relation.id);
   const rbacDraft = await request(
     'GET',
     `/az/applications/${rbacApplicationId}/draft`,
@@ -640,6 +714,13 @@ async function main() {
   );
   const noteCreate = runtimePermissions.payload.data.permissions.find(
     ({ code }) => code === 'note.Create',
+  );
+  const tagView = runtimePermissions.payload.data.permissions.find(
+    ({ code }) => code === 'tag.View',
+  );
+  assert(
+    noteView && noteCreate && tagView,
+    'Runtime model permissions were not generated for relation scope audit',
   );
   const ownerPrincipalDirectory = await request(
     'GET',
@@ -708,6 +789,16 @@ async function main() {
     assignedNote.payload.data.record.id,
     hiddenNote.payload.data.record.id,
   );
+  const ownerTag = await request(
+    'POST',
+    `/az/applications/${rbacApplicationId}/data/tag`,
+    {
+      token: owner.token,
+      expected: [201],
+      body: { data: { name: 'Owner tag' } },
+    },
+  );
+  state.aggregateIds.push(ownerTag.payload.data.record.id);
   const scopedNotes = await request(
     'GET',
     `/az/applications/${rbacApplicationId}/data/note`,
@@ -727,7 +818,7 @@ async function main() {
     expected: [403],
     body: { data: { title: 'Denied note' } },
   });
-  await request(
+  const roleWithCreate = await request(
     'PUT',
     `/az/applications/${rbacApplicationId}/roles/${runtimeRole.id}/permissions`,
     {
@@ -739,6 +830,30 @@ async function main() {
           [noteCreate.id]: 'ALL',
         },
         version: roleWithView.payload.data.role.version,
+      },
+    },
+  );
+  await request('POST', `/az/applications/${rbacApplicationId}/data/note`, {
+    token: member.token,
+    expected: [403],
+    body: {
+      data: { title: 'Denied hidden relation' },
+      relations: [{ key: 'tag', recordIds: [ownerTag.payload.data.record.id] }],
+    },
+  });
+  await request(
+    'PUT',
+    `/az/applications/${rbacApplicationId}/roles/${runtimeRole.id}/permissions`,
+    {
+      token: owner.token,
+      body: {
+        permissionIds: [noteView.id, noteCreate.id, tagView.id],
+        recordScopes: {
+          [noteView.id]: 'ASSIGNED',
+          [noteCreate.id]: 'ALL',
+          [tagView.id]: 'ALL',
+        },
+        version: roleWithCreate.payload.data.role.version,
       },
     },
   );
@@ -762,6 +877,9 @@ async function main() {
       body: {
         assignedTo: owner.id,
         data: { title: 'Allowed delegated note' },
+        relations: [
+          { key: 'tag', recordIds: [ownerTag.payload.data.record.id] },
+        ],
       },
     },
   );
@@ -770,6 +888,17 @@ async function main() {
     'ALL Create scope did not preserve delegated record assignment',
   );
   state.aggregateIds.push(allowedNote.payload.data.record.id);
+  const allowedRelatedTag = await request(
+    'GET',
+    `/az/applications/${rbacApplicationId}/data/note/${allowedNote.payload.data.record.id}/relations/tag`,
+    { token: owner.token },
+  );
+  assert(
+    allowedRelatedTag.payload.data.records.length === 1 &&
+      allowedRelatedTag.payload.data.records[0].id ===
+        ownerTag.payload.data.record.id,
+    'Related-model View ALL scope did not authorize the selected relation',
+  );
   await request(
     'PATCH',
     `/az/applications/${rbacApplicationId}/members/${rbacMember.id}`,

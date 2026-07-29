@@ -43,8 +43,11 @@ export class ApplicationAccessPolicyService {
         name: true,
         slug: true,
         accessMode: true,
+        panelMode: true,
+        publishedVersion: true,
         version: true,
         registrationMode: true,
+        registrationRoleId: true,
       },
     });
     if (!application)

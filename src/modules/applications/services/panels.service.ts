@@ -275,6 +275,9 @@ export class PanelsService {
         id: { in: dto.roleIds },
         applicationId,
         isOwner: false,
+        ...(application.panelMode === ApplicationPanelMode.MULTIPLE
+          ? { isDefault: false }
+          : {}),
         isActive: true,
         deletedAt: null,
       },
@@ -284,7 +287,7 @@ export class PanelsService {
       throw new BadRequestException({
         code: 'PANEL_AUDIENCE_ROLE_INVALID',
         message:
-          'Every audience role must be an active non-owner application role.',
+          'Every audience role must be active and non-owner; default roles cannot be multi-panel audiences.',
       });
     const updated = await this.prisma.$transaction(async (tx) => {
       const version = await tx.applicationPanel.updateMany({

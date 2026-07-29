@@ -8,6 +8,7 @@ import {
   ApplicationAccessMode,
   ApplicationMemberRole,
   ApplicationMembershipStatus,
+  ApplicationPanelMode,
   ApplicationRegistrationMode,
   ApplicationStatus,
   Prisma,
@@ -27,6 +28,7 @@ import { UserRegistrationService } from '@/modules/auth/services/user-registrati
 import { ApplicationMutationService } from '@/modules/applications/services/application-mutation.service';
 import { ApplicationAccessPolicyService } from '@/modules/application-access/policies/application-access-policy.service';
 import type { UpdateApplicationRegistrationDto } from '@/modules/application-access/dto/application-access.dto';
+import { ApplicationRegistrationRoleService } from '@/modules/application-access/services/application-registration-role.service';
 
 @Injectable()
 export class ApplicationRegistrationService {
@@ -38,6 +40,7 @@ export class ApplicationRegistrationService {
     private readonly users: UserRegistrationService,
     private readonly mutation: ApplicationMutationService,
     private readonly policy: ApplicationAccessPolicyService,
+    private readonly registrationRoles: ApplicationRegistrationRoleService,
   ) {}
 
   async update(
@@ -48,6 +51,13 @@ export class ApplicationRegistrationService {
   ) {
     const application = await this.policy.requireOwner(actor, applicationId);
     const changed = await this.prisma.$transaction(async (tx) => {
+      const registrationRoleId =
+        await this.registrationRoles.resolveConfiguration(
+          tx,
+          application,
+          dto.registrationMode,
+          dto.audienceRoleId,
+        );
       const updated = await tx.application.updateMany({
         where: {
           id: applicationId,
@@ -56,10 +66,11 @@ export class ApplicationRegistrationService {
         },
         data: {
           registrationMode: dto.registrationMode,
+          registrationRoleId,
           version: { increment: 1 },
         },
       });
-      if (!updated.count) return false;
+      if (!updated.count) return null;
       await tx.applicationDraft.update({
         where: { applicationId },
         data: {
@@ -76,8 +87,14 @@ export class ApplicationRegistrationService {
         action: 'APPLICATION_REGISTRATION_MODE_CHANGED',
         resource: 'Application',
         resourceId: applicationId,
-        oldValue: { registrationMode: application.registrationMode },
-        newValue: { registrationMode: dto.registrationMode },
+        oldValue: {
+          registrationMode: application.registrationMode,
+          audienceRoleId: application.registrationRoleId,
+        },
+        newValue: {
+          registrationMode: dto.registrationMode,
+          audienceRoleId: registrationRoleId,
+        },
       });
       await this.mutation.event(
         tx,
@@ -90,9 +107,11 @@ export class ApplicationRegistrationService {
           actorId: actor.id,
           previousMode: application.registrationMode,
           registrationMode: dto.registrationMode,
+          previousAudienceRoleId: application.registrationRoleId,
+          audienceRoleId: registrationRoleId,
         },
       );
-      return true;
+      return { registrationRoleId };
     });
     if (!changed)
       throw new ConflictException({
@@ -102,6 +121,7 @@ export class ApplicationRegistrationService {
     return this.response(lang, 'applicationAccess.registration.updated', {
       applicationId,
       registrationMode: dto.registrationMode,
+      audienceRoleId: changed.registrationRoleId,
       version: dto.version + 1,
     });
   }
@@ -115,6 +135,7 @@ export class ApplicationRegistrationService {
         slug: application.slug,
         defaultLanguage: application.defaultLanguage,
         registrationMode: application.registrationMode,
+        audienceRoleId: application.registrationRoleId,
       },
     });
   }
@@ -136,10 +157,9 @@ export class ApplicationRegistrationService {
             status: ApplicationMembershipStatus.PENDING_VERIFICATION,
           },
         });
-        await this.assignDefaultRole(
+        await this.registrationRoles.assign(
           tx,
-          application.id,
-          application.accessMode,
+          application,
           membership.id,
           user.id,
         );
@@ -238,6 +258,12 @@ export class ApplicationRegistrationService {
               version: { increment: 1 },
             },
           });
+          await this.registrationRoles.assign(
+            tx,
+            application,
+            activated.id,
+            actor.id,
+          );
           await this.registrationAudit(
             tx,
             application.workspaceId,
@@ -262,10 +288,9 @@ export class ApplicationRegistrationService {
           status: ApplicationMembershipStatus.ACTIVE,
         },
       });
-      await this.assignDefaultRole(
+      await this.registrationRoles.assign(
         tx,
-        application.id,
-        application.accessMode,
+        application,
         membership.id,
         actor.id,
       );
@@ -301,6 +326,7 @@ export class ApplicationRegistrationService {
         slug: true,
         defaultLanguage: true,
         registrationMode: true,
+        registrationRoleId: true,
       },
     });
     if (!application) this.unavailable();
@@ -316,9 +342,13 @@ export class ApplicationRegistrationService {
         id: string;
         workspaceId: string;
         accessMode: ApplicationAccessMode;
+        panelMode: ApplicationPanelMode;
+        publishedVersion: number;
+        registrationRoleId: string | null;
       }>
     >`
-      SELECT "id", "workspaceId", "accessMode"
+      SELECT "id", "workspaceId", "accessMode", "panelMode", "publishedVersion",
+             "registrationRoleId"
       FROM "Application"
       WHERE "id" = ${applicationId}::uuid
         AND "status" = 'ACTIVE'::"ApplicationStatus"
@@ -329,33 +359,6 @@ export class ApplicationRegistrationService {
     `;
     if (!rows.length) this.unavailable();
     return rows[0];
-  }
-
-  private async assignDefaultRole(
-    tx: Prisma.TransactionClient,
-    applicationId: string,
-    accessMode: ApplicationAccessMode,
-    membershipId: string,
-    actorId: string,
-  ) {
-    if (accessMode !== ApplicationAccessMode.RBAC) return;
-    const role = await tx.applicationRole.findFirst({
-      where: {
-        applicationId,
-        isDefault: true,
-        isActive: true,
-        deletedAt: null,
-      },
-      select: { id: true },
-    });
-    if (!role)
-      throw new ConflictException({
-        code: 'APPLICATION_DEFAULT_ROLE_REQUIRED',
-        message: 'Public registration requires an active default role.',
-      });
-    await tx.applicationRoleAssignment.create({
-      data: { membershipId, roleId: role.id, assignedBy: actorId },
-    });
   }
 
   private async registrationAudit(

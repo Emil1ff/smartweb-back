@@ -116,6 +116,10 @@ export class ComponentsService {
             code: 'PAGE_COMPONENT_LIMIT_REACHED',
             message: 'A page can contain at most 100 active components.',
           });
+        const orderState = await tx.builderComponent.aggregate({
+          where: { pageId, deletedAt: null },
+          _max: { order: true },
+        });
         const currentGrids = await tx.builderComponent.findMany({
           where: { pageId, deletedAt: null },
           select: { id: true, grid: true },
@@ -138,7 +142,7 @@ export class ComponentsService {
             config,
             binding,
             accessPolicy: dto.accessPolicy as Prisma.InputJsonValue | undefined,
-            order: currentCount,
+            order: (orderState._max.order ?? -1) + 1,
             createdBy: actor.id,
             updatedBy: actor.id,
           },

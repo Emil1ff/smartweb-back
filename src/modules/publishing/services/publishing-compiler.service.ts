@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   ApplicationAccessMode,
   ApplicationPanelMode,
+  ApplicationRegistrationMode,
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
@@ -68,6 +69,16 @@ export class PublishingCompilerService {
           where: { isActive: true },
           orderBy: [{ code: 'asc' }, { id: 'asc' }],
         },
+        accessRoles: {
+          where: { deletedAt: null },
+          orderBy: [{ priority: 'desc' }, { name: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            isActive: true,
+            isDefault: true,
+            isOwner: true,
+          },
+        },
       },
     });
   }
@@ -78,6 +89,9 @@ export class PublishingCompilerService {
     const issues: ValidationIssue[] = [];
     const permissionCodes = new Set(
       snapshot.accessPermissions.map(({ code }) => code),
+    );
+    const accessRoles = new Map(
+      snapshot.accessRoles.map((role) => [role.id, role]),
     );
     const activePanels = snapshot.panels.filter((panel) => panel.isActive);
     if (!activePanels.length)
@@ -122,6 +136,27 @@ export class PublishingCompilerService {
           message:
             'Every active multi-panel RBAC panel requires an audience role.',
         });
+      if (
+        snapshot.accessMode === ApplicationAccessMode.RBAC &&
+        snapshot.panelMode === ApplicationPanelMode.MULTIPLE
+      )
+        for (const { roleId } of panel.audienceRoles) {
+          const role = accessRoles.get(roleId);
+          if (role?.isDefault)
+            issues.push({
+              code: 'PANEL_AUDIENCE_DEFAULT_ROLE_NOT_ALLOWED',
+              path: `panels.${panel.id}.audienceRoles`,
+              message:
+                'Default application roles cannot be multi-panel audience roles.',
+            });
+          else if (!role || !role.isActive || role.isOwner)
+            issues.push({
+              code: 'PANEL_AUDIENCE_ROLE_INVALID',
+              path: `panels.${panel.id}.audienceRoles`,
+              message:
+                'Every multi-panel audience role must be active and non-owner.',
+            });
+        }
       issues.push(
         ...this.uiPolicy.validate(
           panel.accessPolicy,
@@ -155,6 +190,43 @@ export class PublishingCompilerService {
             message: 'Page layout must use version 1 and a 12-column grid.',
           });
         this.validateComponents(snapshot, page, permissionCodes, issues);
+      }
+    }
+    if (
+      snapshot.registrationMode === ApplicationRegistrationMode.PUBLIC &&
+      snapshot.accessMode === ApplicationAccessMode.RBAC &&
+      snapshot.panelMode === ApplicationPanelMode.MULTIPLE
+    ) {
+      const registrationRoleId = snapshot.registrationRoleId;
+      const registrationRole = registrationRoleId
+        ? accessRoles.get(registrationRoleId)
+        : undefined;
+      if (
+        !registrationRoleId ||
+        !registrationRole ||
+        !registrationRole.isActive ||
+        registrationRole.isOwner ||
+        registrationRole.isDefault
+      )
+        issues.push({
+          code: 'REGISTRATION_AUDIENCE_ROLE_INVALID',
+          path: 'registrationRoleId',
+          message:
+            'Public multi-panel registration requires an active non-owner, non-default audience role.',
+        });
+      else {
+        const audiencePanelCount = activePanels.filter((panel) =>
+          panel.audienceRoles.some(
+            ({ roleId }) => roleId === registrationRoleId,
+          ),
+        ).length;
+        if (audiencePanelCount !== 1)
+          issues.push({
+            code: 'REGISTRATION_AUDIENCE_PANEL_COUNT_INVALID',
+            path: 'registrationRoleId',
+            message:
+              'The public registration audience role must expose exactly one active panel.',
+          });
       }
     }
     const modelIds = new Set(snapshot.models.map(({ id }) => id));

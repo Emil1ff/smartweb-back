@@ -82,14 +82,17 @@ export class PagesService {
     const key = dto.key ?? slug.replace(/-/g, '_');
     try {
       const page = await this.prisma.$transaction(async (tx) => {
+        await this.lockPanel(tx, applicationId, dto.panelId, true);
         if (dto.isHome)
           await tx.builderPage.updateMany({
             where: { panelId: dto.panelId, isHome: true, deletedAt: null },
             data: { isHome: false },
           });
-        const order = await tx.builderPage.count({
+        const orderState = await tx.builderPage.aggregate({
           where: { panelId: dto.panelId, deletedAt: null },
+          _max: { order: true },
         });
+        const order = (orderState._max.order ?? -1) + 1;
         const created = await tx.builderPage.create({
           data: {
             applicationId,
@@ -227,6 +230,7 @@ export class PagesService {
         message: 'System and home pages cannot be deleted.',
       });
     await this.prisma.$transaction(async (tx) => {
+      await this.lockPanel(tx, applicationId, page.panelId);
       await tx.builderPage.update({
         where: { id: pageId },
         data: { deletedAt: new Date() },
@@ -274,25 +278,56 @@ export class PagesService {
       WorkspaceMemberRole.OWNER,
       WorkspaceMemberRole.ADMIN,
     ]);
-    const existing = await this.prisma.builderPage.findMany({
-      where: { applicationId, panelId, deletedAt: null },
-      select: { id: true },
-    });
-    const expected = new Set(existing.map(({ id }) => id));
-    if (
-      dto.pages.length !== expected.size ||
-      dto.pages.some(({ id }) => !expected.has(id))
-    )
+    const versionCount = dto.pages.filter(
+      ({ version }) => version !== undefined,
+    ).length;
+    if (versionCount > 0 && versionCount !== dto.pages.length)
       throw new BadRequestException({
-        code: 'PAGE_REORDER_SET_INVALID',
-        message: 'Reorder request must contain every active page exactly once.',
+        code: 'PAGE_REORDER_VERSION_SET_INVALID',
+        message:
+          'Page versions must be supplied for every page or omitted for every page.',
       });
+    const versionProtected = versionCount === dto.pages.length;
     await this.prisma.$transaction(async (tx) => {
-      await Promise.all(
-        dto.pages.map(({ id, order }) =>
-          tx.builderPage.update({ where: { id }, data: { order } }),
-        ),
+      await this.lockPanel(tx, applicationId, panelId);
+      const existing = await tx.builderPage.findMany({
+        where: { applicationId, panelId, deletedAt: null },
+        select: { id: true },
+      });
+      const expected = new Set(existing.map(({ id }) => id));
+      if (
+        dto.pages.length !== expected.size ||
+        dto.pages.some(({ id }) => !expected.has(id))
+      )
+        throw new BadRequestException({
+          code: 'PAGE_REORDER_SET_INVALID',
+          message:
+            'Reorder request must contain every active page exactly once.',
+        });
+      const orderedUpdates = [...dto.pages].sort((left, right) =>
+        left.id.localeCompare(right.id),
       );
+      for (const { id, order, version } of orderedUpdates) {
+        const updated = await tx.builderPage.updateMany({
+          where: {
+            id,
+            applicationId,
+            panelId,
+            deletedAt: null,
+            ...(versionProtected ? { version } : {}),
+          },
+          data: { order, version: { increment: 1 } },
+        });
+        if (!updated.count)
+          throw new ConflictException({
+            code: versionProtected
+              ? 'PAGE_REORDER_VERSION_CONFLICT'
+              : 'PAGE_REORDER_SET_CHANGED',
+            message: versionProtected
+              ? 'A page was changed after the reorder view was loaded.'
+              : 'Page set changed while the order was being saved.',
+          });
+      }
       await this.mutation.touchDraft(tx, applicationId, actor.id);
       await this.mutation.audit(tx, {
         actorId: actor.id,
@@ -300,9 +335,33 @@ export class PagesService {
         action: 'BUILDER_PAGES_REORDERED',
         resource: 'ApplicationPanel',
         resourceId: panelId,
+        newValue: {
+          versionProtected,
+          pages: dto.pages.map(({ id, order }) => ({ id, order })),
+        },
       });
     });
     return this.list(lang, actor, applicationId);
+  }
+
+  private async lockPanel(
+    tx: Prisma.TransactionClient,
+    applicationId: string,
+    panelId: string,
+    requireActive = false,
+  ) {
+    const rows = await tx.$queryRaw<Array<{ id: string; isActive: boolean }>>`
+      SELECT "id", "isActive"
+      FROM "ApplicationPanel"
+      WHERE "id" = ${panelId}::uuid
+        AND "applicationId" = ${applicationId}::uuid
+      FOR UPDATE
+    `;
+    if (!rows.length || (requireActive && !rows[0].isActive))
+      throw new NotFoundException({
+        code: 'PANEL_NOT_FOUND',
+        message: 'Panel was not found.',
+      });
   }
 
   private async find(applicationId: string, pageId: string) {

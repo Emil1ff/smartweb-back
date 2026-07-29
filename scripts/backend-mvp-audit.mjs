@@ -42,6 +42,7 @@ const sharedEnvironment = {
   COMPONENT_AUDIT_BASE_URL: baseUrl,
   PREVIEW_AUDIT_BASE_URL: baseUrl,
   APPLICATION_ACCESS_AUDIT_BASE_URL: baseUrl,
+  PANEL_AUDIENCE_AUDIT_BASE_URL: baseUrl,
   RECORD_AUDIT_BASE_URL: baseUrl,
   UI_RUNTIME_AUDIT_BASE_URL: baseUrl,
   ACCESS_MODE_AUDIT_BASE_URL: baseUrl,
@@ -54,6 +55,7 @@ const sharedEnvironment = {
   WORKSPACE_TOPOLOGY_AUDIT_BASE_URL: baseUrl,
   HOSTED_RUNTIME_AUDIT_BASE_URL: baseUrl,
   PRODUCTION_FOUNDATION_AUDIT_BASE_URL: baseUrl,
+  OPENAPI_AUDIT_BASE_URL: socketUrl,
 };
 
 const phases = [
@@ -65,6 +67,7 @@ const phases = [
   'audit:components',
   'audit:preview',
   'audit:application-access',
+  'audit:panel-audience',
   'audit:records',
   'audit:ui-runtime',
   'audit:access-mode',
@@ -77,6 +80,7 @@ const phases = [
   'audit:workspace-topology',
   'audit:hosted-runtime',
   'audit:production-foundation',
+  'audit:openapi',
 ];
 
 const isWindows = process.platform === 'win32';

@@ -12,6 +12,7 @@ import { ApplicationAccessModeService } from '@/modules/application-access/servi
 import { ApplicationAccessModeImpactService } from '@/modules/application-access/services/application-access-mode-impact.service';
 import { ApplicationRegistrationController } from '@/modules/application-access/controllers/application-registration.controller';
 import { ApplicationRegistrationService } from '@/modules/application-access/services/application-registration.service';
+import { ApplicationRegistrationRoleService } from '@/modules/application-access/services/application-registration-role.service';
 
 @Module({
   imports: [ApplicationsModule, AuthModule],
@@ -28,6 +29,7 @@ import { ApplicationRegistrationService } from '@/modules/application-access/ser
     ApplicationRbacService,
     ApplicationAccessModeService,
     ApplicationAccessModeImpactService,
+    ApplicationRegistrationRoleService,
     ApplicationRegistrationService,
   ],
   exports: [

@@ -8,6 +8,7 @@ import {
   ApplicationAccessMode,
   ApplicationMemberRole,
   ApplicationPanelMode,
+  ApplicationRegistrationMode,
   ApplicationStatus,
   ApplicationType,
   BuilderPageStatus,
@@ -182,6 +183,15 @@ export class ApplicationsService {
             code: 'MULTI_PANEL_REQUIRES_RBAC',
             message:
               'Multi-panel workspaces require RBAC and share it across their panels.',
+          });
+        if (
+          panelMode === ApplicationPanelMode.MULTIPLE &&
+          dto.registrationMode === ApplicationRegistrationMode.PUBLIC
+        )
+          throw new BadRequestException({
+            code: 'MULTI_PANEL_PUBLIC_REGISTRATION_CONFIGURATION_REQUIRED',
+            message:
+              'Create the application first, publish its panels, and then select one registration audience role before enabling public registration.',
           });
         const accessMode =
           panelMode === ApplicationPanelMode.MULTIPLE

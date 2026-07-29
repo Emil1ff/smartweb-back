@@ -105,6 +105,7 @@ async function main() {
       name: `Public Registration Audit ${runId}`,
       slug: `public-registration-audit-${runId}`,
       type: 'PERSONAL',
+      panelMode: 'MULTIPLE',
     },
   });
   state.workspaceId = workspaceResult.payload.data.workspace.id;
@@ -127,6 +128,37 @@ async function main() {
   const application = appResult.payload.data.application;
   const applicationId = application.id;
   state.aggregateIds.push(applicationId);
+
+  const initialPanels = await request(
+    'GET',
+    `/az/applications/${applicationId}/panels`,
+    { token: owner.token },
+  );
+  const adminPanel = initialPanels.payload.data.panels[0];
+  const adminRoleId = adminPanel.audienceRoles[0]?.roleId;
+  assert(adminRoleId, 'Initial admin panel audience role was not created');
+
+  const publicPanelResult = await request(
+    'POST',
+    `/az/applications/${applicationId}/panels`,
+    {
+      token: owner.token,
+      expected: [201],
+      body: {
+        key: 'public_members',
+        name: 'Public Members',
+        slug: 'public-members',
+        layoutType: 'SIDEBAR',
+      },
+    },
+  );
+  const publicPanel = publicPanelResult.payload.data.panel;
+  const publicRoleId = publicPanel.audienceRoles[0]?.roleId;
+  assert(publicRoleId, 'Public panel audience role was not created');
+  assert(
+    publicRoleId !== adminRoleId,
+    'Public registration role must not reuse the admin panel role',
+  );
   await publish(owner.token, applicationId);
 
   await request('GET', `/az/applications/${applicationId}/registration`, {
@@ -143,9 +175,20 @@ async function main() {
   });
   await request('PATCH', `/az/applications/${applicationId}/registration`, {
     token: owner.token,
-    body: { registrationMode: 'PUBLIC', version: current.version },
+    body: {
+      registrationMode: 'PUBLIC',
+      audienceRoleId: publicRoleId,
+      version: current.version,
+    },
   });
-  await request('GET', `/az/applications/${applicationId}/registration`);
+  const publicInfo = await request(
+    'GET',
+    `/az/applications/${applicationId}/registration`,
+  );
+  assert(
+    publicInfo.payload.data.application.audienceRoleId === publicRoleId,
+    'Public registration did not expose the configured audience role',
+  );
 
   const registration = await request(
     'POST',
@@ -170,6 +213,20 @@ async function main() {
   assert(
     registration.payload.data.membership.status === 'PENDING_VERIFICATION',
     'Anonymous registration must remain pending',
+  );
+  const pendingRoleIds = (
+    await prisma.applicationRoleAssignment.findMany({
+      where: { membershipId: registration.payload.data.membership.id },
+      select: { roleId: true },
+      orderBy: { roleId: 'asc' },
+    })
+  ).map(({ roleId }) => roleId);
+  assert(
+    pendingRoleIds.length === 2 &&
+      pendingRoleIds.includes(publicRoleId) &&
+      !pendingRoleIds.includes(adminRoleId),
+    'Anonymous registration received an unsafe panel audience',
+    pendingRoleIds,
   );
   await request('GET', `/az/applications/${applicationId}/access/me`, {
     token: newTokens.accessToken,
@@ -197,6 +254,17 @@ async function main() {
   await request('GET', `/az/applications/${applicationId}/access/me`, {
     token: newTokens.accessToken,
   });
+  const registeredRuntime = await request(
+    'GET',
+    `/az/applications/${applicationId}/runtime/bootstrap`,
+    { token: newTokens.accessToken },
+  );
+  assert(
+    registeredRuntime.payload.data.panels.map(({ id }) => id).join() ===
+      publicPanel.id,
+    'Verified public registrant received a panel outside the configured audience',
+    registeredRuntime.payload.data.panels,
+  );
 
   const joined = await request(
     'POST',
@@ -210,6 +278,26 @@ async function main() {
     ),
     'RBAC self-registration must assign the default role',
     joined.payload.data.membership.roles,
+  );
+  const joinedRoleIds = joined.payload.data.membership.roles.map(
+    ({ role }) => role.id,
+  );
+  assert(
+    joinedRoleIds.includes(publicRoleId) &&
+      !joinedRoleIds.includes(adminRoleId),
+    'Verified self-join received an unsafe panel audience',
+    joinedRoleIds,
+  );
+  const joinedRuntime = await request(
+    'GET',
+    `/az/applications/${applicationId}/runtime/bootstrap`,
+    { token: existing.token },
+  );
+  assert(
+    joinedRuntime.payload.data.panels.map(({ id }) => id).join() ===
+      publicPanel.id,
+    'Verified self-join received a panel outside the configured audience',
+    joinedRuntime.payload.data.panels,
   );
   await request('POST', `/az/applications/${applicationId}/registration/join`, {
     token: existing.token,

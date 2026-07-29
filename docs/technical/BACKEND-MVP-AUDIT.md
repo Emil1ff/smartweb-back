@@ -6,10 +6,10 @@ Bu sənəd backend MVP-nin frontend inteqrasiyasına buraxılmadan əvvəl keçm
 
 Backend yalnız aşağıdakı şərtlərin hamısı ödənəndə frontend üçün hazır sayılır:
 
-- 25 Prisma migration boş database-ə uğurla tətbiq olunur;
+- 32 Prisma migration boş database-ə uğurla tətbiq olunur;
 - catalog seed və ROOT bootstrap uğurla tamamlanır;
 - PostgreSQL və Redis readiness yoxlamaları `up` qaytarır;
-- `npm run audit:mvp` daxilindəki 19 suite ardıcıl keçir;
+- `npm run audit:mvp` daxilindəki 22 suite ardıcıl keçir;
 - unit test, ESLint, TypeScript build və Prisma schema drift yoxlamaları təmizdir.
 - `npm run audit:openapi` auth metadata-sı daxil olmaqla frontend kontraktını təsdiqləyir.
 
@@ -61,9 +61,12 @@ $env:GOOGLE_OAUTH_ENABLED = 'false'
 npm run audit:mvp
 ```
 
-Auditor ilk uğursuz suite-də dayanır və non-zero exit code qaytarır. Bütün mərhələlər keçəndə `Backend MVP audit passed (19/19 suites)` nəticəsi buraxılış sübutudur.
+Auditor ilk uğursuz suite-də dayanır və non-zero exit code qaytarır. Bütün
+mərhələlər keçəndə `Backend MVP audit passed (22/22 suites)` nəticəsi buraxılış
+sübutudur. Matris panel-auditoriya sərhədini və OpenAPI drift yoxlamasını da
+öz daxilində icra edir.
 
-## 2026-07-22 nəticəsi
+## 2026-07-22 tarixi nəticəsi
 
 Tamamilə yeni əsas və retention database-lərində:
 
@@ -73,3 +76,12 @@ Tamamilə yeni əsas və retention database-lərində:
 - file assets `32/32`, workspace lifecycle `30/30`, hosted runtime `23/23` keçdi;
 - production foundation `36/36` keçdi.
 - OpenAPI kontraktı `194 operation` və `91 schema` ilə keçdi.
+
+## 2026-07-29 cari vəziyyət
+
+- 32 migration lokal audit bazasında tətbiq olunub və schema aktualdır;
+- tam Jest yoxlaması `21 suite / 61 test` nəticəsi ilə keçib;
+- public registration auditi `21/21` ssenaridə keçib;
+- OpenAPI kontraktı `197 operation / 92 schema` səviyyəsində dondurulub;
+- `audit:mvp` matrisi `audit:panel-audience` və `audit:openapi` daxil olmaqla
+  `22` mərhələyə genişləndirilib.

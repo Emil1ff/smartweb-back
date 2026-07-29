@@ -8,6 +8,7 @@ import { RecordRelationService } from '@/modules/records/services/record-relatio
 import { RecordSchemaService } from '@/modules/records/services/record-schema.service';
 import { RecordsService } from '@/modules/records/services/records.service';
 import { FilesModule } from '@/modules/files/files.module';
+import { RecordPrincipalService } from '@/modules/records/services/record-principal.service';
 
 @Module({
   imports: [ApplicationsModule, ApplicationAccessModule, FilesModule],
@@ -15,6 +16,7 @@ import { FilesModule } from '@/modules/files/files.module';
   providers: [
     RecordSchemaService,
     RecordAccessService,
+    RecordPrincipalService,
     RecordRelationService,
     RecordQueryService,
     RecordsService,

@@ -4,16 +4,23 @@ import {
   Injectable,
 } from '@nestjs/common';
 import {
-  DataOwnershipMode,
+  ApplicationRecordScope,
   DataRelationType,
   Prisma,
   RelationDeleteBehavior,
 } from '@prisma/client';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
+import { ApplicationRuntimePolicyService } from '@/modules/application-access/policies/application-runtime-policy.service';
 import type { RecordRelationInputDto } from '@/modules/records/dto/record.dto';
+import { RecordAccessService } from '@/modules/records/services/record-access.service';
 
 @Injectable()
 export class RecordRelationService {
+  constructor(
+    private readonly runtime: ApplicationRuntimePolicyService,
+    private readonly access: RecordAccessService,
+  ) {}
+
   async replace(
     tx: Prisma.TransactionClient,
     input: {
@@ -22,7 +29,7 @@ export class RecordRelationService {
       modelId: string;
       recordId: string;
       relations: RecordRelationInputDto[];
-      manager: boolean;
+      scope: Awaited<ReturnType<ApplicationRuntimePolicyService['resolve']>>;
       requireComplete?: boolean;
     },
   ) {
@@ -68,8 +75,8 @@ export class RecordRelationService {
           ],
         },
         include: {
-          sourceModel: { select: { ownershipMode: true } },
-          targetModel: { select: { ownershipMode: true } },
+          sourceModel: { select: { key: true, ownershipMode: true } },
+          targetModel: { select: { key: true, ownershipMode: true } },
         },
       });
       if (!relation)
@@ -104,20 +111,26 @@ export class RecordRelationService {
           'REQUIRED_RELATION_MISSING',
           `Relation ${relationInput.key} requires a related record.`,
         );
-      const relatedOwnership = currentIsSource
-        ? relation.targetModel.ownershipMode
-        : relation.sourceModel.ownershipMode;
+      const relatedModel = currentIsSource
+        ? relation.targetModel
+        : relation.sourceModel;
+      const relatedPermissionCode = `${relatedModel.key}.View`;
+      this.runtime.assertPermission(input.scope, relatedPermissionCode);
+      const relatedRecordScopes = (input.scope.recordScopes[
+        relatedPermissionCode
+      ] ?? []) as ApplicationRecordScope[];
       const related = await tx.applicationRecord.findMany({
         where: {
           applicationId: input.applicationId,
           modelId: relatedModelId,
           id: { in: uniqueIds },
           deletedAt: null,
-          ...(input.manager || relatedOwnership === DataOwnershipMode.SHARED
-            ? {}
-            : relatedOwnership === DataOwnershipMode.OWNER
-              ? { ownerId: input.actor.id }
-              : { assignedTo: input.actor.id }),
+          ...this.access.scope(
+            input.actor,
+            input.scope.isOwner ? 'APPLICATION_OWNER' : undefined,
+            relatedModel.ownershipMode,
+            relatedRecordScopes,
+          ),
         },
         select: { id: true },
       });

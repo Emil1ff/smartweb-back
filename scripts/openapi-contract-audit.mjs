@@ -44,8 +44,8 @@ async function main() {
   const schemas = Object.keys(document.components?.schemas ?? {});
 
   assert(document.openapi === '3.0.0', 'Unexpected OpenAPI version.');
-  assert(operations.length === 194, 'OpenAPI operation count drifted.');
-  assert(schemas.length === 91, 'OpenAPI schema count drifted.');
+  assert(operations.length === 197, 'OpenAPI operation count drifted.');
+  assert(schemas.length === 92, 'OpenAPI schema count drifted.');
   assert(
     operations.every((value) => value.operationId && value.tags?.length),
     'Every operation must have operationId and at least one tag.',
@@ -86,6 +86,36 @@ async function main() {
       (requirement) => Object.keys(requirement ?? {}).length === 0,
     ) && isBearerRequirement(hostedSecurity),
     'Hosted runtime must document optional bearer authentication.',
+  );
+  const hostedContext = operation(
+    document,
+    'get',
+    '/api/{lang}/runtime/context',
+  );
+  const hostedContextSecurity = resolvedSecurity(document, hostedContext);
+  assert(
+    hostedContextSecurity.some(
+      (requirement) => Object.keys(requirement ?? {}).length === 0,
+    ) && isBearerRequirement(hostedContextSecurity),
+    'Hosted runtime context must document optional bearer authentication.',
+  );
+  const panelAudienceRoles = operation(
+    document,
+    'put',
+    '/api/{lang}/applications/{applicationId}/panels/{panelId}/audience-roles',
+  );
+  assert(
+    isBearerRequirement(resolvedSecurity(document, panelAudienceRoles)),
+    'Panel audience-role endpoint must require bearer auth.',
+  );
+  const recordPrincipals = operation(
+    document,
+    'get',
+    '/api/{lang}/applications/{applicationId}/data/{modelKey}/principals',
+  );
+  assert(
+    isBearerRequirement(resolvedSecurity(document, recordPrincipals)),
+    'Record-principal endpoint must require bearer auth.',
   );
 
   console.log(

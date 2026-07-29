@@ -32,6 +32,16 @@ export class UpdateApplicationRegistrationDto {
   @IsEnum(ApplicationRegistrationMode)
   registrationMode!: ApplicationRegistrationMode;
 
+  @ApiPropertyOptional({
+    format: 'uuid',
+    nullable: true,
+    description:
+      'Audience role assigned to public registrants in a multi-panel RBAC application. The role must expose exactly one active panel.',
+  })
+  @IsOptional()
+  @IsUUID('4')
+  audienceRoleId?: string | null;
+
   @ApiProperty({ minimum: 1 })
   @IsInt()
   @Min(1)

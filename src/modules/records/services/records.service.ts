@@ -20,6 +20,7 @@ import {
   resolveLanguage,
 } from '@/common/i18n/translations';
 import { FileAssetReferenceService } from '@/modules/files/services/file-asset-reference.service';
+import { RecordPrincipalService } from '@/modules/records/services/record-principal.service';
 
 @Injectable()
 export class RecordsService {
@@ -30,6 +31,7 @@ export class RecordsService {
     private readonly relations: RecordRelationService,
     private readonly mutation: ApplicationMutationService,
     private readonly fileReferences: FileAssetReferenceService,
+    private readonly recordPrincipals: RecordPrincipalService,
   ) {}
 
   async principals(
@@ -114,7 +116,7 @@ export class RecordsService {
     modelKey: string,
     dto: CreateRecordDto,
   ) {
-    const { application, model, role, recordScopes } =
+    const { application, model, role, recordScopes, runtimeScope } =
       await this.schema.resolve(actor, applicationId, modelKey, 'Create');
     const data = this.schema.normalize(dto.data, model.fields);
     const fileReferences = await this.fileReferences.validate(
@@ -123,9 +125,14 @@ export class RecordsService {
       model.fields,
     );
     const manager = this.access.isManager(actor, role, recordScopes);
-    const ownerId = manager && dto.ownerId ? dto.ownerId : actor.id;
-    const assignedTo = manager && dto.assignedTo ? dto.assignedTo : actor.id;
-    await this.validatePrincipals(applicationId, [ownerId, assignedTo]);
+    const { ownerId, assignedTo } = await this.recordPrincipals.resolveCreate({
+      actor,
+      applicationId,
+      membershipUserId: runtimeScope.membership?.userId,
+      manager,
+      requestedOwnerId: dto.ownerId,
+      requestedAssigneeId: dto.assignedTo,
+    });
     try {
       const createdRecord = await this.prisma.$transaction(async (tx) => {
         const record = await tx.applicationRecord.create({
@@ -155,7 +162,7 @@ export class RecordsService {
           modelId: model.id,
           recordId: record.id,
           relations: dto.relations,
-          manager,
+          scope: runtimeScope,
           requireComplete: true,
         });
         await this.mutation.audit(tx, {
@@ -214,7 +221,7 @@ export class RecordsService {
     recordId: string,
     dto: UpdateRecordDto,
   ) {
-    const { application, model, role, recordScopes } =
+    const { application, model, role, recordScopes, runtimeScope } =
       await this.schema.resolve(actor, applicationId, modelKey, 'Update');
     const current = await this.access.find(
       actor,
@@ -236,7 +243,7 @@ export class RecordsService {
       model.fields,
     );
     const manager = this.access.isManager(actor, role, recordScopes);
-    await this.validatePrincipals(
+    await this.recordPrincipals.assertActive(
       applicationId,
       [dto.ownerId, dto.assignedTo].filter(
         (value): value is string => manager && Boolean(value),
@@ -286,7 +293,7 @@ export class RecordsService {
             modelId: model.id,
             recordId,
             relations: dto.relations,
-            manager,
+            scope: runtimeScope,
           });
         await this.mutation.audit(tx, {
           actorId: actor.id,
@@ -533,24 +540,6 @@ export class RecordsService {
         : [];
     });
     if (unique.length) await tx.recordUniqueValue.createMany({ data: unique });
-  }
-
-  private async validatePrincipals(applicationId: string, userIds: string[]) {
-    const ids = [...new Set(userIds)];
-    if (!ids.length) return;
-    const count = await this.prisma.applicationMembership.count({
-      where: {
-        applicationId,
-        userId: { in: ids },
-        status: 'ACTIVE',
-        deletedAt: null,
-      },
-    });
-    if (count !== ids.length)
-      throw new ConflictException({
-        code: 'RECORD_PRINCIPAL_SCOPE_INVALID',
-        message: 'Owner and assignee must be active application members.',
-      });
   }
 
   private view(record: {

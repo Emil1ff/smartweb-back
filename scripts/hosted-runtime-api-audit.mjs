@@ -5,6 +5,8 @@ import { request as httpRequest } from 'node:http';
 
 const baseUrl =
   process.env.HOSTED_RUNTIME_AUDIT_BASE_URL ?? 'http://127.0.0.1:3000/api';
+const platformBaseDomain =
+  process.env.PLATFORM_BASE_DOMAIN?.trim().toLowerCase() || 'localhost';
 const runId = Date.now().toString().slice(-9);
 const password = 'HostedRuntime123!';
 const prisma = new PrismaClient({
@@ -144,7 +146,7 @@ async function main() {
   const outsider = await register('outsider');
   const ownerWorkspace = await workspace(owner, 'owner');
   const slug = `public-${runId}`;
-  const host = `${slug}.smartweb.test`;
+  const host = `${slug}.${platformBaseDomain}`;
   const publicResult = await application(owner, ownerWorkspace, slug, 'PUBLIC');
   const publicId = publicResult.payload.data.application.id;
   const mapping = await prisma.domainMapping.findUnique({
@@ -197,7 +199,7 @@ async function main() {
   await request('GET', '/az/runtime/bootstrap', { host: `${host}:3322` });
   await request('GET', '/az/runtime/panels/main/pages/home', { host });
   await request('GET', '/az/runtime/bootstrap', {
-    host: `unknown-${runId}.smartweb.test`,
+    host: `unknown-${runId}.${platformBaseDomain}`,
     expected: [404],
   });
   await request('GET', '/az/runtime/bootstrap', {
@@ -211,7 +213,7 @@ async function main() {
   });
 
   const privateSlug = `private-${runId}`;
-  const privateHost = `${privateSlug}.smartweb.test`;
+  const privateHost = `${privateSlug}.${platformBaseDomain}`;
   const privateWorkspace = await workspace(owner, 'private');
   const privateResult = await application(
     owner,

@@ -72,6 +72,14 @@ export class RelationsService {
             hashtextextended(${`${applicationId}:${pairKey}`}, 0)
           )
         `;
+        const keyScopes = [
+          `${applicationId}:schema-key:${dto.sourceModelId}:${dto.sourceKey}`,
+          `${applicationId}:schema-key:${dto.targetModelId}:${dto.targetKey}`,
+        ].sort();
+        for (const keyScope of keyScopes)
+          await tx.$executeRaw`
+            SELECT pg_advisory_xact_lock(hashtextextended(${keyScope}, 0))
+          `;
         const existingPair = await tx.dataRelation.findFirst({
           where: {
             applicationId,
@@ -94,6 +102,53 @@ export class RelationsService {
             code: 'RELATION_PAIR_TAKEN',
             message:
               'Only one active relation is allowed between the same two models.',
+          });
+        const fieldCollision = await tx.dataField.findFirst({
+          where: {
+            isDeprecated: false,
+            OR: [
+              { modelId: dto.sourceModelId, key: dto.sourceKey },
+              { modelId: dto.targetModelId, key: dto.targetKey },
+            ],
+          },
+          select: { key: true, modelId: true },
+        });
+        if (fieldCollision)
+          throw new ConflictException({
+            code: 'SCHEMA_KEY_RESERVED_BY_FIELD',
+            message:
+              'A relation key collides with an ordinary field. Remove or rename that field before creating the relation.',
+          });
+        const relationKeyCollision = await tx.dataRelation.findFirst({
+          where: {
+            applicationId,
+            deletedAt: null,
+            OR: [
+              {
+                sourceModelId: dto.sourceModelId,
+                sourceKey: dto.sourceKey,
+              },
+              {
+                targetModelId: dto.sourceModelId,
+                targetKey: dto.sourceKey,
+              },
+              {
+                sourceModelId: dto.targetModelId,
+                sourceKey: dto.targetKey,
+              },
+              {
+                targetModelId: dto.targetModelId,
+                targetKey: dto.targetKey,
+              },
+            ],
+          },
+          select: { id: true },
+        });
+        if (relationKeyCollision)
+          throw new ConflictException({
+            code: 'RELATION_KEY_TAKEN',
+            message:
+              'A relation key is already used by the same model. Choose another relation key.',
           });
         const created = await tx.dataRelation.create({
           data: {
@@ -135,7 +190,7 @@ export class RelationsService {
       )
         throw new ConflictException({
           code: 'RELATION_KEY_TAKEN',
-          message: 'Relation source key is already used in this application.',
+          message: 'A relation key is already used by the same model.',
         });
       throw error;
     }

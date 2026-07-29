@@ -134,6 +134,16 @@ export class PageOrderItemDto {
   @IsInt()
   @Min(0)
   order!: number;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    description:
+      'Current page version. Send it for every page to enable optimistic concurrency protection.',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  version?: number;
 }
 
 export class ReorderPagesDto {
@@ -141,6 +151,7 @@ export class ReorderPagesDto {
   @IsArray()
   @ArrayNotEmpty()
   @ArrayUnique((item: PageOrderItemDto) => item.id)
+  @ArrayUnique((item: PageOrderItemDto) => item.order)
   @ValidateNested({ each: true })
   @Type(() => PageOrderItemDto)
   pages!: PageOrderItemDto[];

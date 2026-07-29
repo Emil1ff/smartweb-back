@@ -40,11 +40,11 @@ services:
     environment:
       NODE_ENV: production
       PORT: 3000
-      API_PREFIX: api/v1
+      API_PREFIX: api
       DEFAULT_LANGUAGE: az
       DATABASE_URL: postgresql://postgres:1234@postgres:5432/smart_back
-      JWT_ACCESS_SECRET: smart-back-access-secret
-      JWT_REFRESH_SECRET: smart-back-refresh-secret
+      JWT_ACCESS_SECRET: smart-back-local-access-secret-change-me-2026
+      JWT_REFRESH_SECRET: smart-back-local-refresh-secret-change-me-2026
       JWT_ACCESS_EXPIRES_IN: 15m
       JWT_REFRESH_EXPIRES_IN: 30d
       REDIS_HOST: redis

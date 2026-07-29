@@ -1651,3 +1651,251 @@ Yoxlama:
   ölçüsü xəbərdarlığı qalır.
 - Browser skill aktiv browser qaytarmadığı üçün interaktiv vizual smoke test bu
   sessiyada icra edilmədi.
+
+## 2026-07-26 — Relation record-scope sərhədi
+
+- Record create/update zamanı əlaqələndirilən qeydlərin icazə yoxlaması cari
+  modelin mutation scope-undan ayrıldı. Hər əlaqə artıq qarşı modelin
+  `<model>.View` permission-u və həmin permission üçün effektiv record scope-u
+  ilə yoxlanılır.
+- RBAC tətbiqində qarşı modeli görmək icazəsi olmayan istifadəçi gizli record
+  ID-sini bilsə belə əlaqə yarada bilmir. `OWN`, `ASSIGNED` və `ALL` scope-ları
+  relation selector və relation write üçün eyni mənada işləyir.
+- Application owner/root bypass qorundu. `SIMPLE` access mode-da mövcud
+  ownership fallback davranışı dəyişdirilmədi.
+- Runtime policy eyni request daxilində `RecordSchemaService`-dən relation
+  qatına ötürülür; əlavə membership/role resolve sorğusu yaradılmır.
+- Record-engine HTTP auditinə OWNER tipli `tag` modeli və `note -> tag`
+  əlaqəsi əlavə edildi. Audit `tag.View` olmadan write əməliyyatının `403`
+  qaytardığını, `tag.View = ALL` verildikdən sonra əlaqənin yaradılıb relation
+  endpoint-dən oxunduğunu təsdiqləyir.
+
+Yoxlama:
+
+- Backend production build — uğurlu.
+- Backend ESLint — uğurlu.
+- Backend Jest — `18` suite, `46/46` test uğurlu.
+- Record-engine real HTTP audit — `66/66` uğurlu.
+
+## 2026-07-26 — Runtime form, relation selector və schema-key invariantları
+
+- Runtime page schema yalnız komponentə birbaşa bağlı modeli deyil, həmin
+  modelin relation-larla bir addım əlaqəli model descriptor-larını da qaytarır.
+  RBAC rejimində qarşı model descriptor-u yalnız `<model>.View` icazəsi olduqda
+  response-a daxil edilir.
+- Runtime schema relation endpoint açarı ilə toqquşan legacy scalar field-ləri
+  çıxarır. `mtk_id` kimi virtual FK açarları artıq adi text input və cədvəl
+  sütunu kimi göstərilmir.
+- Frontend create/edit formu relation-u scope-aware selector ilə idarə edir və
+  seçimi `relations[]` payload-ına çevirir. Bir selector sorğusunun xətası digər
+  relation selector-larını silmir.
+- `ownerId` və `assignedTo` texniki selector-ları ümumi runtime formundan
+  çıxarıldı; backend-in cari actor əsasında avtomatik metadata təyini qorundu.
+- Runtime komponent grid-i mobile/tablet/desktop width və hidden müqaviləsinə
+  keçirildi. Dar komponent formu bir sütunda qalır, modal CRUD formu daha geniş
+  container və responsive iki sütun istifadə edir.
+- Field yaradılarkən eyni model endpoint-ində mövcud relation key-i, relation
+  yaradılarkən isə mövcud field və ya başqa relation endpoint key-i transaction
+  advisory lock altında bloklanır.
+- Relation key unikallığı application-wide sərhəddən model endpoint sərhədinə
+  endirildi. Partial unique index-lər yalnız aktiv relation-ları qoruyur və
+  soft-delete edilmiş relation-un açarı ilə sonradan yenidən yaratmağa imkan
+  verir.
+- Record schema legacy field/relation collision-larını canonical relation
+  xeyrinə filterləyir; direct scalar write `UNKNOWN_RECORD_FIELDS` kimi rədd
+  edilir.
+
+Yoxlama:
+
+- Prisma migration-ları lokal PostgreSQL bazasına tətbiq edildi; migration
+  status `31/31` aktualdır.
+- Backend production build, targeted ESLint və Prisma validation — uğurlu.
+- Backend Jest — `19` suite, `48/48` test uğurlu; runtime schema closure üçün
+  yeni `2/2` focused test əlavə edildi.
+- Frontend ESLint və production build — uğurlu; yalnız mövcud `>500 kB` chunk
+  ölçüsü xəbərdarlığı qalır.
+- Canlı SmartLife `Kompleks` runtime səhifəsində desktop, 1024 px, 768 px və
+  390 px vizual yoxlaması aparıldı: horizontal overflow yoxdur, `mtk_id`,
+  owner/assignee texniki input-ları görünmür və `Mtk` selector-u `west town`
+  seçimini qaytarır.
+- Canlı runtime API `mtk`, `complex`, `bina` schema closure-u və
+  `complex_list → mtk_id` relation metadata-sını qaytardı; `data.mtk_id`
+  üzərindən manual scalar write `400 UNKNOWN_RECORD_FIELDS` ilə bloklandı.
+
+## 2026-07-26 — Runtime record principal və auth-session bütövlüyü
+
+- `Create Complex` zamanı görünən `RECORD_PRINCIPAL_SCOPE_INVALID` xətasının
+  səbəbi frontend payload-u deyil, global platform root ilə application tenant
+  principal anlayışlarının qarışması idi. Platform root runtime-da virtual owner
+  hesab olunurdu, lakin real `ApplicationMembership` olmadığı üçün backend onu
+  avtomatik `ownerId` və `assignedTo` kimi qəbul etdikdən sonra özü rədd edirdi.
+- Yeni `RecordPrincipalService` record principal seçimini vahid invariant altında
+  topladı. Aktiv application member üçün cari actor əvvəlki kimi default
+  principal qalır.
+- Application membership-i olmayan global root record yaratdıqda tenant state-i
+  çirkləndirmək üçün ona saxta membership yaradılmır. `ownerId` və `assignedTo`
+  deterministik şəkildə application-un ən əvvəl qoşulmuş aktiv OWNER üzvünə
+  bağlanır; `createdBy` və `updatedBy` isə əməliyyatı həqiqətən edən platform
+  root olaraq qalır.
+- Global root explicit principal göndərərsə yalnız aktiv application member və
+  aktiv, silinməmiş user qəbul olunur. Aktiv owner-i olmayan korlanmış application
+  `APPLICATION_ACTIVE_OWNER_REQUIRED` ilə təhlükəsiz şəkildə dayanır.
+- Public/SIMPLE application-a membership-siz adi istifadəçi üçün owner fallback
+  açılmadı. Belə actor `APPLICATION_MEMBERSHIP_REQUIRED` alır; əvvəlcə normal
+  registration/invitation axını ilə aktiv member olmalıdır.
+- Frontend HTTP client artıq Redux-dan verilən access token-i localStorage-dakı
+  başqa token ilə səssizcə əvəz etmir. Başqa tabda session dəyişəndə yalnız
+  tokenlər deyil, `/auth/me` vasitəsilə user identity də yenidən resolve olunur;
+  görünən hesab, permission snapshot və request bearer eyni session-a aiddir.
+- Record-engine HTTP auditinə application member olmayan müvəqqəti platform-root
+  ssenarisi əlavə edildi. Audit record-un tenant owner-ə bağlandığını,
+  `createdBy` sahəsinin platform root qaldığını və root üçün gizli membership
+  yaranmadığını yoxlayır. Audit datası sonda tam təmizlənir.
+
+Yoxlama:
+
+- `RecordPrincipalService` focused Jest — `5/5` uğurlu.
+- Tam backend Jest — `20` suite, `53/53` test uğurlu.
+- Record-engine real HTTP audit — `68/68` uğurlu; virtual root create sorğusu
+  `201` qaytardı.
+- Backend production build və dəyişən TypeScript fayllarında ESLint — uğurlu.
+- Frontend tam ESLint və production build — uğurlu; yalnız mövcud `>500 kB`
+  chunk ölçüsü xəbərdarlığı qalır.
+- Hər iki repository üçün `git diff --check` — uğurlu.
+
+## 2026-07-29 — Təqdimat hazırlığı, təhlükəsiz qeydiyyat və page builder
+
+- Çoxpanelli RBAC tətbiqində ictimai qeydiyyat üçün `registrationRoleId`
+  application səviyyəsində saxlanılır. Owner auditoriya rolunu açıq şəkildə seçir;
+  admin və ya default rol səssiz şəkildə infer edilmir.
+- Seçilən qeydiyyat rolu aktiv, non-owner və cari topologiyada dəqiq bir aktiv
+  panelə bağlı olmalıdır. İctimai qeydiyyat aktivləşərkən eyni əlaqə yayımlanmış
+  snapshot-da da yoxlanılır.
+- Register və join transaction-ları default üzvlük rolu ilə seçilmiş auditoriya
+  rolunu atomik və idempotent şəkildə verir. Təkpanelli/SIMPLE davranış qorunur.
+- Frontend runtime tənzimləmələrinə `CLOSED / PUBLIC` qeydiyyat idarəsi və
+  çoxpanelli sistem üçün məcburi auditoriya rol seçimi əlavə edildi.
+- Müvəqqəti network, timeout və `5xx` refresh xətaları artıq aktiv sessiyanı
+  silmir. Yalnız etibarsız `401/403` refresh nəticəsi sessiyanı bağlayır;
+  WebSocket kəsilməsi logout yaratmır.
+- Runtime relation-only qeydlərdə əlaqəli model adı göstərilir, virtual foreign
+  key və owner/assignee texniki sahələri ümumi formdan çıxarılıb.
+- Studio page builder-də komponent başlığının redaktəsi, silmə, sıra dəyişmə və
+  masaüstü 25/50/100 faiz en idarəsi real backend version müqaviləsinə qoşuldu.
+- Page reorder bütün aktiv panel səhifələrini backend-ə göndərir; gizli sistem
+  səhifələri qorunur və yalnız istifadəçi səhifələrinin öz aralarındakı sırası
+  dəyişir.
+- Page və component yaradılarkən sıra artıq aktiv sətir sayından deyil,
+  transaction daxilində parent row lock-dan sonra `max(order) + 1` ilə hesablanır;
+  silinmə və sıra boşluqları yeni elementin mövcud elementin arasına düşməsinə
+  səbəb olmur.
+- Page reorder DTO-suna geriyə uyğun opsional `version` əlavə edildi. Yeni client
+  hər page üçün cari versiyanı göndərəndə bütün reorder atomik optimistic
+  concurrency ilə qorunur və stale sorğu `PAGE_REORDER_VERSION_CONFLICT` alır;
+  köhnə yalnız `id/order` payload-u işləməyə davam edir.
+- Modal portal, viewport scroll-u, Escape bağlanması və mobil footer davranışı
+  təqdimat axını üçün sabitləşdirildi.
+- Read-only `npm run check:presentation` preflight backend, PostgreSQL, Redis,
+  Swagger/OpenAPI və frontend əlçatanlığını bir komandada yoxlayır.
+
+Yoxlama:
+
+- Backend Jest — `23/23` suite, `68/68` test uğurlu.
+- Backend build, TypeScript, ESLint və Prisma validation — uğurlu.
+- Public registration canlı HTTP audit — `21/21` uğurlu.
+- OpenAPI contract audit — `197` əməliyyat və `92` schema.
+- Presentation preflight — backend, PostgreSQL, Redis, Swagger və frontend uğurlu.
+- Frontend ESLint və production build — uğurlu; yalnız mövcud `>500 kB` chunk
+  xəbərdarlığı qalır.
+- Chrome real istifadəçi axını — page builder, komponent redaktə modalı,
+  runtime settings və auditoriya rol seçimi açılır; console xətası yoxdur.
+
+## 2026-07-29 — Public registration panel sərhədinin yekun auditi
+
+- Çoxpanelli RBAC tətbiqində seçilmiş qeydiyyat auditoriya rolu artıq draft və
+  cari published snapshot daxilində eyni panelə bağlanmalıdır. Hər iki tərəfdə
+  bir panel olması kifayət etmir; panel ID fərqi
+  `APPLICATION_REGISTRATION_AUDIENCE_PANEL_MISMATCH` ilə bloklanır.
+- Public registration zamanı avtomatik verilən default rol və seçilmiş
+  auditoriya rolunun published panel union-u yalnız seçilmiş paneldən ibarət
+  olmalıdır. Legacy və ya korlanmış snapshot əlavə panel açırsa qeydiyyat
+  fail-closed davranır.
+- `MULTIPLE` panel audience mutation-u default application rolunu qəbul etmir.
+  `SINGLE/RBAC` tətbiqin mövcud default-role audience davranışı qorunub.
+- Publish compiler audience role metadata-sını snapshot-a daxil edir və
+  çoxpaneldə default, owner, inactive və silinmiş audience rollarını rədd edir.
+- `PUBLIC + MULTIPLE + RBAC` publish üçün `registrationRoleId` aktiv,
+  non-owner, non-default olmalı və dəqiq bir aktiv panel göstərməlidir. Beləliklə
+  PUBLIC aktiv olduqdan sonrakı topology drift yeni versiyaya yayımlanmır.
+- Runtime bootstrap/page published content metadata-sını snapshot-dan, əməliyyat
+  və təhlükəsizlik state-i olan `visibility`, `accessMode`, `panelMode` və
+  `registrationMode` dəyərlərini isə live application-dan qaytarır. Hosted
+  context ilə bootstrap arasında stale access metadata fərqi qalmır.
+- Hosted-runtime audit host adını hardcode edilmiş `smartweb.test` əvəzinə
+  backend-lə eyni `PLATFORM_BASE_DOMAIN` config-indən götürür; config yoxdursa
+  production kodu kimi `localhost` fallback-ı istifadə olunur.
+- Fokuslu regression coverage draft/published panel mismatch, default-role
+  audience sızması, auto-assigned role union-u və iki-panel registration drift
+  ssenarilərinə əlavə olaraq live runtime metadata source-of-truth müqaviləsini
+  əhatə edir.
+
+Yoxlama:
+
+- Fokuslu Jest — `4/4` suite, `16/16` test uğurlu.
+- Tam backend Jest — `26/26` suite, `76/76` test uğurlu.
+- Tam ESLint, TypeScript `--noEmit`, production build və Prisma validation —
+  uğurlu.
+- Workspace topology canlı HTTP audit — `17/17` uğurlu.
+- Panel audience canlı HTTP audit — `17/17` uğurlu.
+- Public registration canlı HTTP audit — `21/21` uğurlu.
+- Application UI runtime canlı HTTP audit — `30/30` uğurlu.
+- Hosted runtime canlı HTTP audit — `25/25` uğurlu.
+- OpenAPI contract audit — `197` əməliyyat və `92` schema.
+- Presentation preflight — backend, PostgreSQL, Redis, Swagger və frontend
+  uğurlu.
+
+## 2026-07-29 — Builder və runtime müqaviləsinin təqdimat səviyyəsində bağlanması
+
+- Studio page builder-də səhifənin adı, slug-u, ikonası, statusu, ana səhifə
+  seçimi, görünürlük qaydası və presentation metadata-sı bir modal daxilində
+  real backend version müqaviləsi ilə redaktə olunur.
+- Komponent sazlama modalı komponent növünə uyğun müqavilə təqdim edir:
+  `TABLE` üçün sütunlar, səhifələmə, sıralama, axtarış, seçim, sabit filterlər və
+  sətir əməliyyatları; `FORM` üçün submit rejimi və uğurlu əməliyyat;
+  `DETAIL` üçün qeyd əməliyyatları; `STATISTIC` üçün aggregate və klik əməliyyatı.
+- Action editor `NAVIGATE`, `OPEN_DETAIL`, `OPEN_FORM` və `DELETE` əməliyyatlarını
+  yalnız backend-in qəbul etdiyi strukturda saxlayır. Hədəf səhifələr mövcud
+  panel səhifələrindən seçilir; preview, published və hosted runtime eyni
+  semantikanı icra edir.
+- Runtime-da sabit component filterləri istifadəçinin dinamik filterləri ilə
+  birlikdə hər sorğuya əlavə olunur. Cədvəl əməliyyatları record ID-ni hədəf
+  səhifəyə state və query kimi ötürür; silmə ayrıca təsdiq tələb edir.
+- Köhnə snapshot-larda `rowActions` boş olduqda `Bax / Redaktə et / Sil`
+  davranışı geriyə uyğun fallback kimi qorunur.
+- Ortak `componentGrid` util-i Studio və runtime üçün eyni 12 sütunlu grid
+  müqaviləsini tətbiq edir. `x`, `y`, `width`, `height` və breakpoint üzrə
+  `hidden` dəyərləri artıq real CSS grid yerləşməsinə çevrilir; masaüstü en
+  seçimi `1/12`-dən `12/12`-yə qədərdir.
+- Frontend publish əməliyyatı client-in həqiqətən yüklədiyi draft revision-u
+  göndərir. Lokal mutation-lar revision-u artırır; stale publish avtomatik
+  bypass edilmir və backend-in optimistic concurrency xətası istifadəçiyə
+  qorunaraq göstərilir.
+- Hosted application, Studio application, preview və published runtime
+  route-ları mövcud error boundary ilə qorundu; gözlənilməz render xətası ağ
+  səhifə əvəzinə idarə olunan bərpa ekranı verir.
+
+Yoxlama:
+
+- Frontend tam ESLint və production build — uğurlu; yalnız mövcud böyük chunk
+  xəbərdarlığı qalır (`AuthScene` təxminən `528 kB`, əsas bundle təxminən
+  `550 kB`).
+- Frontend və backend `git diff --check` — uğurlu.
+- Chrome real istifadəçi axını — səhifə sazlamaları, komponent sazlamaları,
+  `1–12` grid eni, sabit filter və action editor, `Mtk` runtime cədvəli və CRUD
+  əməliyyatları yoxlanıldı.
+- Action editor-də hədəf səhifələr və silmə əməliyyatı göründü; modal
+  saxlamadan təhlükəsiz bağlandı.
+- Studio və runtime son təmiz reload-dan sonra yeni console xətası qaytarmadı.
+- Backend yekun nəticəsi — `26/26` Jest suite, `76/76` test; workspace topology
+  `17/17`, panel audience `17/17`, public registration `21/21`, application UI
+  runtime `30/30`, hosted runtime `25/25`.

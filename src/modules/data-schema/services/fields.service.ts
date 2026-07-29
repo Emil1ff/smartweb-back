@@ -33,6 +33,31 @@ export class FieldsService {
     await this.model(applicationId, modelId);
     try {
       const field = await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`
+          SELECT pg_advisory_xact_lock(
+            hashtextextended(
+              ${`${applicationId}:schema-key:${modelId}:${dto.key}`},
+              0
+            )
+          )
+        `;
+        const relation = await tx.dataRelation.findFirst({
+          where: {
+            applicationId,
+            deletedAt: null,
+            OR: [
+              { sourceModelId: modelId, sourceKey: dto.key },
+              { targetModelId: modelId, targetKey: dto.key },
+            ],
+          },
+          select: { id: true },
+        });
+        if (relation)
+          throw new ConflictException({
+            code: 'SCHEMA_KEY_RESERVED_BY_RELATION',
+            message:
+              'This key is already used by a relation. Relation keys are selected as linked records and cannot be ordinary fields.',
+          });
         const order = await tx.dataField.count({ where: { modelId } });
         const created = await tx.dataField.create({
           data: {
