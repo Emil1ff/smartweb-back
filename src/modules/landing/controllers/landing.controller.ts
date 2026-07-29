@@ -1,0 +1,131 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseIntPipe,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiParam,
+  ApiQuery,
+  ApiTags,
+} from '@nestjs/swagger';
+import { CurrentUser } from '@/common/decorators/current-user.decorator';
+import { SupportedLanguagePipe } from '@/common/pipes/supported-language.pipe';
+import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
+import {
+  CreateLandingDto,
+  CreateLandingPageDto,
+  UpdateLandingDto,
+  UpdateLandingPageDto,
+} from '@/modules/landing/dto/landing.dto';
+import { LandingService } from '@/modules/landing/services/landing.service';
+
+@ApiTags('Landing builder')
+@ApiBearerAuth()
+@ApiParam({ name: 'lang', enum: ['az', 'en', 'ru'] })
+@Controller(':lang/applications/:applicationId/landing')
+export class LandingController {
+  constructor(private readonly landing: LandingService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'Get the application landing surface' })
+  get(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+  ) {
+    return this.landing.get(lang, actor, applicationId);
+  }
+
+  @Post()
+  @ApiOperation({
+    summary: 'Create the application landing surface and its home page',
+  })
+  create(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Body() dto: CreateLandingDto,
+  ) {
+    return this.landing.create(lang, actor, applicationId, dto);
+  }
+
+  @Get('templates')
+  @ApiOperation({ summary: 'List supported landing templates' })
+  templates(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+  ) {
+    return this.landing.templates(lang, actor, applicationId);
+  }
+
+  @Patch()
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Update landing metadata and availability' })
+  update(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Body() dto: UpdateLandingDto,
+  ) {
+    return this.landing.update(lang, actor, applicationId, dto);
+  }
+
+  @Get('pages')
+  @ApiOperation({ summary: 'List landing pages' })
+  pages(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+  ) {
+    return this.landing.listPages(lang, actor, applicationId);
+  }
+
+  @Post('pages')
+  @ApiOperation({ summary: 'Create a landing page' })
+  createPage(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Body() dto: CreateLandingPageDto,
+  ) {
+    return this.landing.createPage(lang, actor, applicationId, dto);
+  }
+
+  @Patch('pages/:pageId')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Update a landing page' })
+  updatePage(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('pageId', ParseUUIDPipe) pageId: string,
+    @Body() dto: UpdateLandingPageDto,
+  ) {
+    return this.landing.updatePage(lang, actor, applicationId, pageId, dto);
+  }
+
+  @Delete('pages/:pageId')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Delete a non-home landing page' })
+  @ApiQuery({ name: 'version', type: Number, minimum: 1 })
+  removePage(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('pageId', ParseUUIDPipe) pageId: string,
+    @Query('version', ParseIntPipe) version: number,
+  ) {
+    return this.landing.removePage(lang, actor, applicationId, pageId, version);
+  }
+}

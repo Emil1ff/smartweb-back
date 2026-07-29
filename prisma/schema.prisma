@@ -104,6 +104,11 @@ enum PanelLayoutType {
   HYBRID
 }
 
+enum ApplicationPanelSurfaceType {
+  DASHBOARD
+  LANDING
+}
+
 enum BuilderPageType {
   CUSTOM
   DATA_TABLE
@@ -124,6 +129,16 @@ enum BuilderComponentType {
   FORM
   DETAIL
   STATISTIC
+  HERO
+  TEXT
+  IMAGE
+  CTA
+  FEATURES
+  FAQ
+  TESTIMONIALS
+  CONTACT_FORM
+  NAVBAR
+  FOOTER
 }
 
 enum DataModelStatus {
@@ -451,6 +466,7 @@ model Application {
   auditLogs          AuditLog[]
   fileAssets         FileAsset[]
   domains            DomainMapping[]
+  landingSite        LandingSite?
 
   @@unique([workspaceId, slug])
   @@index([workspaceId, status, deletedAt])
@@ -517,29 +533,57 @@ model ApplicationTheme {
 }
 
 model ApplicationPanel {
-  id            String          @id @default(uuid()) @db.Uuid
-  applicationId String          @db.Uuid
+  id            String                      @id @default(uuid()) @db.Uuid
+  applicationId String                      @db.Uuid
   key           String
   name          String
   slug          String
-  layoutType    PanelLayoutType @default(SIDEBAR)
-  order         Int             @default(0)
-  isDefault     Boolean         @default(false)
-  isActive      Boolean         @default(true)
-  isSystem      Boolean         @default(false)
+  surfaceType   ApplicationPanelSurfaceType @default(DASHBOARD)
+  layoutType    PanelLayoutType             @default(SIDEBAR)
+  order         Int                         @default(0)
+  isDefault     Boolean                     @default(false)
+  isActive      Boolean                     @default(true)
+  isSystem      Boolean                     @default(false)
   themeOverride Json?
   accessPolicy  Json?
-  version       Int             @default(1)
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  version       Int                         @default(1)
+  createdAt     DateTime                    @default(now())
+  updatedAt     DateTime                    @updatedAt
 
   application   Application            @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   pages         BuilderPage[]
   audienceRoles ApplicationPanelRole[]
+  landingSite   LandingSite?
 
   @@unique([applicationId, key])
   @@unique([applicationId, slug])
+  @@unique([applicationId, id])
   @@index([applicationId, order])
+  @@index([applicationId, surfaceType, isActive])
+}
+
+model LandingSite {
+  id            String                @id @default(uuid()) @db.Uuid
+  applicationId String                @unique @db.Uuid
+  panelId       String                @unique @db.Uuid
+  enabled       Boolean               @default(false)
+  visibility    ApplicationVisibility @default(PUBLIC)
+  templateKey   String                @default("blank")
+  title         String
+  description   String?
+  seo           Json?
+  settings      Json?
+  version       Int                   @default(1)
+  createdBy     String                @db.Uuid
+  updatedBy     String                @db.Uuid
+  createdAt     DateTime              @default(now())
+  updatedAt     DateTime              @updatedAt
+
+  application Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  panel       ApplicationPanel @relation(fields: [applicationId, panelId], references: [applicationId, id], onDelete: Cascade)
+
+  @@unique([applicationId, panelId])
+  @@index([applicationId, enabled, visibility])
 }
 
 model BuilderPage {
@@ -982,12 +1026,12 @@ model ApplicationRole {
   updatedAt      DateTime  @updatedAt
   deletedAt      DateTime?
 
-  application Application                 @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  permissions ApplicationRolePermission[]
-  memberships ApplicationRoleAssignment[]
-  invitations ApplicationInvitationRole[]
-  panels      ApplicationPanelRole[]
-  registrationApplications Application[]              @relation("ApplicationRegistrationRole")
+  application              Application                 @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  permissions              ApplicationRolePermission[]
+  memberships              ApplicationRoleAssignment[]
+  invitations              ApplicationInvitationRole[]
+  panels                   ApplicationPanelRole[]
+  registrationApplications Application[]               @relation("ApplicationRegistrationRole")
 
   @@unique([applicationId, normalizedName])
   @@index([applicationId, isActive, deletedAt])

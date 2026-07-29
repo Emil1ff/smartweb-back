@@ -1,5 +1,6 @@
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { ComponentsService } from '@/modules/builder/services/components.service';
+import { ApplicationPanelSurfaceType } from '@prisma/client';
 
 describe('ComponentsService', () => {
   const actor: AuthenticatedUser = {
@@ -73,10 +74,12 @@ describe('ComponentsService', () => {
     prisma.builderPage.findFirst.mockResolvedValue({
       id: 'page-id',
       applicationId: 'application-id',
+      panel: { surfaceType: ApplicationPanelSurfaceType.DASHBOARD },
     });
     prisma.builderComponent.count.mockResolvedValue(2);
     prisma.builderComponent.findMany.mockResolvedValue([]);
     registry.resolve.mockReturnValue({
+      dataSource: 'MODEL',
       minimumSize: { width: 1, height: 1 },
     });
     grids.normalize.mockReturnValue(grid);

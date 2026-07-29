@@ -44,8 +44,8 @@ async function main() {
   const schemas = Object.keys(document.components?.schemas ?? {});
 
   assert(document.openapi === '3.0.0', 'Unexpected OpenAPI version.');
-  assert(operations.length === 197, 'OpenAPI operation count drifted.');
-  assert(schemas.length === 92, 'OpenAPI schema count drifted.');
+  assert(operations.length === 211, 'OpenAPI operation count drifted.');
+  assert(schemas.length === 99, 'OpenAPI schema count drifted.');
   assert(
     operations.every((value) => value.operationId && value.tags?.length),
     'Every operation must have operationId and at least one tag.',
@@ -98,6 +98,48 @@ async function main() {
       (requirement) => Object.keys(requirement ?? {}).length === 0,
     ) && isBearerRequirement(hostedContextSecurity),
     'Hosted runtime context must document optional bearer authentication.',
+  );
+  const landingBuilder = operation(
+    document,
+    'get',
+    '/api/{lang}/applications/{applicationId}/landing',
+  );
+  assert(
+    isBearerRequirement(resolvedSecurity(document, landingBuilder)),
+    'Landing builder must require bearer authentication.',
+  );
+  const directLanding = operation(
+    document,
+    'get',
+    '/api/{lang}/applications/{applicationId}/runtime/landing/bootstrap',
+  );
+  const directLandingSecurity = resolvedSecurity(document, directLanding);
+  assert(
+    directLandingSecurity.some(
+      (requirement) => Object.keys(requirement ?? {}).length === 0,
+    ) && isBearerRequirement(directLandingSecurity),
+    'Direct landing runtime must document optional bearer authentication.',
+  );
+  const hostedLanding = operation(
+    document,
+    'get',
+    '/api/{lang}/runtime/landing/bootstrap',
+  );
+  const hostedLandingSecurity = resolvedSecurity(document, hostedLanding);
+  assert(
+    hostedLandingSecurity.some(
+      (requirement) => Object.keys(requirement ?? {}).length === 0,
+    ) && isBearerRequirement(hostedLandingSecurity),
+    'Hosted landing runtime must document optional bearer authentication.',
+  );
+  const landingPreview = operation(
+    document,
+    'get',
+    '/api/{lang}/preview/{token}/landing/bootstrap',
+  );
+  assert(
+    landingPreview.security?.length === 0,
+    'Landing preview must be public and token-scoped.',
   );
   const panelAudienceRoles = operation(
     document,

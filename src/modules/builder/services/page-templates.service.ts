@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  ApplicationPanelSurfaceType,
   BuilderComponentType,
   Prisma,
   WorkspaceMemberRole,
@@ -73,7 +74,12 @@ export class PageTemplatesService {
       });
     const template = this.templates.resolve(dto.templateKey);
     const panel = await this.prisma.applicationPanel.findFirst({
-      where: { id: dto.panelId, applicationId, isActive: true },
+      where: {
+        id: dto.panelId,
+        applicationId,
+        isActive: true,
+        surfaceType: ApplicationPanelSurfaceType.DASHBOARD,
+      },
     });
     if (!panel)
       throw new NotFoundException({

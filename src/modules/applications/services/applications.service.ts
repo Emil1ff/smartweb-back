@@ -8,6 +8,7 @@ import {
   ApplicationAccessMode,
   ApplicationMemberRole,
   ApplicationPanelMode,
+  ApplicationPanelSurfaceType,
   ApplicationRegistrationMode,
   ApplicationStatus,
   ApplicationType,
@@ -63,6 +64,7 @@ export class ApplicationsService {
       orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
       include: {
         panels: {
+          where: { surfaceType: ApplicationPanelSurfaceType.DASHBOARD },
           orderBy: [{ order: 'asc' }, { id: 'asc' }],
           include: {
             audienceRoles: {
@@ -80,7 +82,20 @@ export class ApplicationsService {
           },
         },
         draft: true,
-        _count: { select: { pages: true, models: true, relations: true } },
+        _count: {
+          select: {
+            pages: {
+              where: {
+                deletedAt: null,
+                panel: {
+                  surfaceType: ApplicationPanelSurfaceType.DASHBOARD,
+                },
+              },
+            },
+            models: true,
+            relations: true,
+          },
+        },
       },
     });
     return this.response(lang, 'applications.list.retrieved', {
@@ -279,6 +294,7 @@ export class ApplicationsService {
             name: dto.panelName.trim(),
             slug: 'main',
             layoutType: dto.layoutType,
+            surfaceType: ApplicationPanelSurfaceType.DASHBOARD,
             isDefault: true,
             isSystem: true,
           },
@@ -498,13 +514,18 @@ export class ApplicationsService {
     ]);
     await this.prisma.$transaction(async (tx) => {
       await this.lockWorkspaceTopology(tx, application.workspaceId);
+      const deletedAt = new Date();
       await tx.application.update({
         where: { id: applicationId },
-        data: { deletedAt: new Date(), status: ApplicationStatus.ARCHIVED },
+        data: { deletedAt, status: ApplicationStatus.ARCHIVED },
       });
       await tx.domainMapping.updateMany({
         where: { applicationId, deletedAt: null },
         data: { status: DomainMappingStatus.SUSPENDED },
+      });
+      const revokedPreviewTokens = await tx.previewToken.updateMany({
+        where: { applicationId, revokedAt: null },
+        data: { revokedAt: deletedAt },
       });
       await this.mutation.audit(tx, {
         actorId: actor.id,
@@ -512,6 +533,9 @@ export class ApplicationsService {
         action: 'APPLICATION_DELETED',
         resource: 'Application',
         resourceId: applicationId,
+        newValue: {
+          revokedPreviewTokenCount: revokedPreviewTokens.count,
+        },
       });
       await this.mutation.event(
         tx,

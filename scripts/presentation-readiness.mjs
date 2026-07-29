@@ -77,8 +77,8 @@ await check('OpenAPI baseline', async () => {
   );
   const schemaCount = Object.keys(document.components?.schemas ?? {}).length;
   assert(
-    operationCount === 197 && schemaCount === 92,
-    `Expected 197 operations / 92 schemas, received ${operationCount} / ${schemaCount}.`,
+    operationCount === 211 && schemaCount === 99,
+    `Expected 211 operations / 99 schemas, received ${operationCount} / ${schemaCount}.`,
   );
   return `${operationCount} operations, ${schemaCount} schemas`;
 });

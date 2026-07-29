@@ -82,6 +82,6 @@ Tamamilə yeni əsas və retention database-lərində:
 - 32 migration lokal audit bazasında tətbiq olunub və schema aktualdır;
 - tam Jest yoxlaması `21 suite / 61 test` nəticəsi ilə keçib;
 - public registration auditi `21/21` ssenaridə keçib;
-- OpenAPI kontraktı `197 operation / 92 schema` səviyyəsində dondurulub;
+- OpenAPI kontraktı `211 operation / 99 schema` səviyyəsində dondurulub;
 - `audit:mvp` matrisi `audit:panel-audience` və `audit:openapi` daxil olmaqla
   `22` mərhələyə genişləndirilib.

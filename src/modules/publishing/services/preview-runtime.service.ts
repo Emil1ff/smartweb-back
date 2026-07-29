@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ApplicationPanelSurfaceType, ApplicationStatus } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import {
   buildLocalizedResponse,
@@ -15,17 +16,28 @@ import {
   type PublishingSnapshot,
 } from '@/modules/publishing/services/publishing-compiler.service';
 import { selectRuntimeSchema } from '@/modules/publishing/services/runtime-schema-selection';
+import { LandingRuntimePresenter } from '@/modules/publishing/services/landing-runtime.presenter';
+
+const PREVIEWABLE_APPLICATION_STATUSES = new Set<ApplicationStatus>([
+  ApplicationStatus.DRAFT_ONLY,
+  ApplicationStatus.ACTIVE,
+  ApplicationStatus.MAINTENANCE,
+]);
 
 @Injectable()
 export class PreviewRuntimeService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly compiler: PublishingCompilerService,
+    private readonly landingPresenter: LandingRuntimePresenter,
   ) {}
 
   async bootstrap(lang: string, rawToken: string) {
     const { token, snapshot } = await this.resolve(rawToken);
-    const activePanels = snapshot.panels.filter(({ isActive }) => isActive);
+    const activePanels = snapshot.panels.filter(
+      ({ isActive, surfaceType }) =>
+        isActive && surfaceType === ApplicationPanelSurfaceType.DASHBOARD,
+    );
     return this.response(lang, 'publishing.preview.bootstrap.retrieved', {
       preview: this.previewMeta(token, snapshot),
       application: this.application(snapshot),
@@ -65,7 +77,10 @@ export class PreviewRuntimeService {
   ) {
     const { token, snapshot } = await this.resolve(rawToken);
     const panel = snapshot.panels.find(
-      (item) => item.isActive && item.slug === panelSlug,
+      (item) =>
+        item.isActive &&
+        item.surfaceType === ApplicationPanelSurfaceType.DASHBOARD &&
+        item.slug === panelSlug,
     );
     const page = panel
       ? snapshot.pages.find(
@@ -153,12 +168,45 @@ export class PreviewRuntimeService {
     });
   }
 
+  async landingBootstrap(lang: string, rawToken: string) {
+    const { token, snapshot } = await this.resolve(rawToken);
+    return this.landingResponse(lang, 'landing.preview.bootstrap.retrieved', {
+      preview: this.safePreviewMeta(token),
+      ...this.landingPresenter.bootstrap(snapshot, {
+        requireEnabled: false,
+      }),
+    });
+  }
+
+  async landingPage(lang: string, rawToken: string, pageSlug: string) {
+    const { token, snapshot } = await this.resolve(rawToken);
+    return this.landingResponse(lang, 'landing.preview.page.retrieved', {
+      preview: this.safePreviewMeta(token),
+      ...this.landingPresenter.page(snapshot, pageSlug, {
+        requireEnabled: false,
+      }),
+    });
+  }
+
   private async resolve(rawToken: string) {
     if (!/^[A-Za-z0-9_-]{43}$/.test(rawToken)) this.missing();
     const token = await this.prisma.previewToken.findUnique({
       where: { tokenHash: createHash('sha256').update(rawToken).digest('hex') },
+      include: {
+        application: {
+          select: {
+            deletedAt: true,
+            status: true,
+          },
+        },
+      },
     });
     if (!token) this.missing();
+    if (
+      token.application.deletedAt ||
+      !PREVIEWABLE_APPLICATION_STATUSES.has(token.application.status)
+    )
+      this.missing();
     if (token.revokedAt)
       throw new GoneException({
         code: 'PREVIEW_TOKEN_REVOKED',
@@ -193,6 +241,18 @@ export class PreviewRuntimeService {
       expiresAt: token.expiresAt,
       valid: issues.length === 0,
       issues,
+    };
+  }
+
+  private safePreviewMeta(token: {
+    id: string;
+    draftRevision: number;
+    expiresAt: Date;
+  }) {
+    return {
+      id: token.id,
+      draftRevision: token.draftRevision,
+      expiresAt: token.expiresAt,
     };
   }
 
@@ -235,6 +295,19 @@ export class PreviewRuntimeService {
       messageKey,
       data,
       domain: 'dashboard-builder',
+    });
+  }
+
+  private landingResponse(
+    lang: string,
+    messageKey: Parameters<typeof buildLocalizedResponse>[1]['messageKey'],
+    data: Record<string, unknown>,
+  ) {
+    return buildLocalizedResponse(resolveLanguage(lang), {
+      success: true,
+      messageKey,
+      data,
+      domain: 'landing-preview',
     });
   }
 }

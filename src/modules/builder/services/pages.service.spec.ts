@@ -108,6 +108,21 @@ describe('PagesService', () => {
     expect(createInput.data.order).toBe(0);
   });
 
+  it('rejects page keys reserved for landing internals before mutation', async () => {
+    await expect(
+      service.create('az', actor, 'application-id', {
+        panelId: 'panel-id',
+        name: 'Reserved',
+        key: 'landing_home',
+        type: 'CUSTOM',
+        isHome: false,
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'PAGE_KEY_RESERVED' },
+    });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it('rejects a stale version-protected reorder atomically', async () => {
     tx.builderPage.findMany.mockResolvedValue([
       { id: '00000000-0000-4000-8000-000000000001' },

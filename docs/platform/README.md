@@ -30,6 +30,7 @@ Platform
 | Application, panel və lifecycle | [APPLICATIONS.md](APPLICATIONS.md) |
 | Data model, field, record və relation | [DATA-ENGINE.md](DATA-ENGINE.md) |
 | Page builder, layout və komponentlər | [PAGE-BUILDER.md](PAGE-BUILDER.md) |
+| Dashboard application-a bağlı public landing səthi | [LANDING-PAGE.md](LANDING-PAGE.md) |
 | End-user access, SIMPLE/RBAC və record scope | [APPLICATION-ACCESS.md](APPLICATION-ACCESS.md) |
 | Profile, Notifications, Audit və Settings | [SYSTEM-PAGES.md](SYSTEM-PAGES.md) |
 | Draft, preview, publish, rollback və domain | [PUBLISHING.md](PUBLISHING.md) |

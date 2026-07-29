@@ -3,7 +3,10 @@ import {
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
-import { WorkspaceMemberRole } from '@prisma/client';
+import {
+  ApplicationPanelSurfaceType,
+  WorkspaceMemberRole,
+} from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { RequestContextService } from '@/common/interfaces/request-context.service';
@@ -48,6 +51,7 @@ export class ApplicationPolicyService {
           },
         },
         panels: {
+          where: { surfaceType: ApplicationPanelSurfaceType.DASHBOARD },
           orderBy: [{ order: 'asc' }, { id: 'asc' }],
           include: {
             audienceRoles: {
@@ -65,7 +69,20 @@ export class ApplicationPolicyService {
           },
         },
         draft: true,
-        _count: { select: { pages: true, models: true, relations: true } },
+        _count: {
+          select: {
+            pages: {
+              where: {
+                deletedAt: null,
+                panel: {
+                  surfaceType: ApplicationPanelSurfaceType.DASHBOARD,
+                },
+              },
+            },
+            models: true,
+            relations: true,
+          },
+        },
       },
     });
     if (!application)
