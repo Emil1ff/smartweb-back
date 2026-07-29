@@ -1,8 +1,10 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   ApplicationAccessMode,
+  ApplicationPanelSurfaceType,
   ApplicationPanelMode,
   ApplicationStatus,
+  BuilderPageStatus,
   Prisma,
 } from '@prisma/client';
 import {
@@ -37,6 +39,7 @@ export class ApplicationRuntimeService {
       .filter(
         (panel) =>
           panel.isActive &&
+          panel.surfaceType === ApplicationPanelSurfaceType.DASHBOARD &&
           this.panelAllows(scope, panel) &&
           this.uiPolicy.allows(scope, panel.accessPolicy),
       )
@@ -53,6 +56,7 @@ export class ApplicationRuntimeService {
           .filter(
             (page) =>
               page.panelId === panel.id &&
+              page.status === BuilderPageStatus.ACTIVE &&
               this.uiPolicy.allows(scope, page.accessPolicy),
           )
           .map((page) => ({
@@ -99,6 +103,7 @@ export class ApplicationRuntimeService {
     const panel = snapshot.panels.find(
       (item) =>
         item.isActive &&
+        item.surfaceType === ApplicationPanelSurfaceType.DASHBOARD &&
         this.panelAllows(scope, item) &&
         item.slug === panelSlug &&
         this.uiPolicy.allows(scope, item.accessPolicy),
@@ -108,6 +113,7 @@ export class ApplicationRuntimeService {
           (item) =>
             item.panelId === panel.id &&
             item.slug === pageSlug &&
+            item.status !== BuilderPageStatus.DRAFT &&
             this.uiPolicy.allows(scope, item.accessPolicy),
         )
       : undefined;

@@ -2,7 +2,11 @@ import { Injectable } from '@nestjs/common';
 import {
   ApplicationAccessMode,
   ApplicationPanelMode,
+  ApplicationPanelSurfaceType,
   ApplicationRegistrationMode,
+  ApplicationStatus,
+  BuilderPageStatus,
+  DataModelStatus,
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
@@ -29,10 +33,21 @@ export class PublishingCompilerService {
   ) {}
 
   snapshot(applicationId: string) {
-    return this.prisma.application.findUniqueOrThrow({
-      where: { id: applicationId },
+    return this.prisma.application.findFirstOrThrow({
+      where: {
+        id: applicationId,
+        deletedAt: null,
+        status: {
+          in: [
+            ApplicationStatus.DRAFT_ONLY,
+            ApplicationStatus.ACTIVE,
+            ApplicationStatus.MAINTENANCE,
+          ],
+        },
+      },
       include: {
         draft: true,
+        landingSite: true,
         panels: {
           orderBy: [{ order: 'asc' }, { id: 'asc' }],
           include: {
@@ -83,6 +98,28 @@ export class PublishingCompilerService {
     });
   }
 
+  materializeForPublish(
+    snapshot: Awaited<ReturnType<PublishingCompilerService['snapshot']>>,
+  ) {
+    return {
+      ...snapshot,
+      pages: snapshot.pages.map((page) => ({
+        ...page,
+        status:
+          page.status === BuilderPageStatus.DRAFT
+            ? BuilderPageStatus.ACTIVE
+            : page.status,
+      })),
+      models: snapshot.models.map((model) => ({
+        ...model,
+        status:
+          model.status === DataModelStatus.DRAFT
+            ? DataModelStatus.ACTIVE
+            : model.status,
+      })),
+    };
+  }
+
   validate(
     snapshot: Awaited<ReturnType<PublishingCompilerService['snapshot']>>,
   ) {
@@ -93,7 +130,11 @@ export class PublishingCompilerService {
     const accessRoles = new Map(
       snapshot.accessRoles.map((role) => [role.id, role]),
     );
-    const activePanels = snapshot.panels.filter((panel) => panel.isActive);
+    const dashboardPanels = snapshot.panels.filter(
+      ({ surfaceType }) =>
+        surfaceType === ApplicationPanelSurfaceType.DASHBOARD,
+    );
+    const activePanels = dashboardPanels.filter((panel) => panel.isActive);
     if (!activePanels.length)
       issues.push({
         code: 'NO_ACTIVE_PANEL',
@@ -166,7 +207,11 @@ export class PublishingCompilerService {
         ),
       );
       const pages = snapshot.pages.filter((page) => page.panelId === panel.id);
-      if (pages.filter((page) => page.isHome).length !== 1)
+      if (
+        pages.filter(
+          (page) => page.isHome && page.status !== BuilderPageStatus.HIDDEN,
+        ).length !== 1
+      )
         issues.push({
           code: 'PANEL_HOME_INVALID',
           path: `panels.${panel.id}.pages`,
@@ -189,9 +234,16 @@ export class PublishingCompilerService {
             path: `pages.${page.id}.layout`,
             message: 'Page layout must use version 1 and a 12-column grid.',
           });
-        this.validateComponents(snapshot, page, permissionCodes, issues);
+        this.validateComponents(
+          snapshot,
+          page,
+          permissionCodes,
+          issues,
+          'MODEL',
+        );
       }
     }
+    this.validateLanding(snapshot, permissionCodes, issues);
     if (
       snapshot.registrationMode === ApplicationRegistrationMode.PUBLIC &&
       snapshot.accessMode === ApplicationAccessMode.RBAC &&
@@ -244,6 +296,94 @@ export class PublishingCompilerService {
     return issues;
   }
 
+  private validateLanding(
+    snapshot: Awaited<ReturnType<PublishingCompilerService['snapshot']>>,
+    permissionCodes: ReadonlySet<string>,
+    issues: ValidationIssue[],
+  ) {
+    const landingPanels = snapshot.panels.filter(
+      ({ surfaceType }) => surfaceType === ApplicationPanelSurfaceType.LANDING,
+    );
+    const landing = snapshot.landingSite;
+    if (!landing) {
+      if (landingPanels.length)
+        issues.push({
+          code: 'LANDING_PANEL_ORPHANED',
+          path: 'panels',
+          message: 'A landing panel cannot exist without a landing site.',
+        });
+      return;
+    }
+    const panel = landingPanels.find(({ id }) => id === landing.panelId);
+    if (!panel || landingPanels.length !== 1) {
+      issues.push({
+        code: 'LANDING_PANEL_INVALID',
+        path: 'landingSite.panelId',
+        message: 'A landing site requires exactly one dedicated landing panel.',
+      });
+      return;
+    }
+    if (!panel.isActive)
+      issues.push({
+        code: 'LANDING_PANEL_INACTIVE',
+        path: `panels.${panel.id}.isActive`,
+        message: 'The landing panel must remain active.',
+      });
+    if (panel.isDefault)
+      issues.push({
+        code: 'LANDING_PANEL_DEFAULT_NOT_ALLOWED',
+        path: `panels.${panel.id}.isDefault`,
+        message: 'A landing panel cannot be the dashboard default panel.',
+      });
+    if (panel.audienceRoles.length)
+      issues.push({
+        code: 'LANDING_PANEL_AUDIENCE_NOT_ALLOWED',
+        path: `panels.${panel.id}.audienceRoles`,
+        message: 'Landing visibility is not controlled by dashboard audiences.',
+      });
+    if (panel.accessPolicy !== null)
+      issues.push({
+        code: 'LANDING_ACCESS_POLICY_NOT_ALLOWED',
+        path: `panels.${panel.id}.accessPolicy`,
+        message: 'Landing access is controlled by landing visibility.',
+      });
+    const pages = snapshot.pages.filter(({ panelId }) => panelId === panel.id);
+    if (
+      pages.filter(
+        ({ isHome, status }) => isHome && status !== BuilderPageStatus.HIDDEN,
+      ).length !== 1
+    )
+      issues.push({
+        code: 'LANDING_HOME_INVALID',
+        path: `panels.${panel.id}.pages`,
+        message: 'A landing site requires exactly one home page.',
+      });
+    for (const page of pages) {
+      if (page.accessPolicy !== null)
+        issues.push({
+          code: 'LANDING_ACCESS_POLICY_NOT_ALLOWED',
+          path: `pages.${page.id}.accessPolicy`,
+          message: 'Landing pages cannot use dashboard access policies.',
+        });
+      const layout = this.record(page.layout);
+      const grid = this.record(layout.grid);
+      if (layout.version !== 1 || grid.columns !== 12)
+        issues.push({
+          code: 'LANDING_PAGE_LAYOUT_INVALID',
+          path: `pages.${page.id}.layout`,
+          message: 'Landing page layout must use version 1 and 12 columns.',
+        });
+      for (const component of page.components)
+        if (component.accessPolicy !== null)
+          issues.push({
+            code: 'LANDING_ACCESS_POLICY_NOT_ALLOWED',
+            path: `pages.${page.id}.components.${component.id}.accessPolicy`,
+            message: 'Landing components cannot use dashboard access policies.',
+          });
+      this.validateComponents(snapshot, page, permissionCodes, issues, 'NONE');
+    }
+  }
+
   private validateComponents(
     snapshot: Awaited<ReturnType<PublishingCompilerService['snapshot']>>,
     page: Awaited<
@@ -251,8 +391,22 @@ export class PublishingCompilerService {
     >['pages'][number],
     permissionCodes: ReadonlySet<string>,
     issues: ValidationIssue[],
+    expectedDataSource: 'MODEL' | 'NONE',
   ) {
-    const activePageIds = new Set(snapshot.pages.map(({ id }) => id));
+    const allowedPanelIds = new Set(
+      snapshot.panels
+        .filter(({ surfaceType }) =>
+          expectedDataSource === 'NONE'
+            ? surfaceType === ApplicationPanelSurfaceType.LANDING
+            : surfaceType === ApplicationPanelSurfaceType.DASHBOARD,
+        )
+        .map(({ id }) => id),
+    );
+    const activePageIds = new Set(
+      snapshot.pages
+        .filter(({ panelId }) => allowedPanelIds.has(panelId))
+        .map(({ id }) => id),
+    );
     const models = new Map(snapshot.models.map((model) => [model.id, model]));
     const grids: { id: string; grid: NormalizedGrid }[] = [];
     for (const component of page.components) {
@@ -273,8 +427,10 @@ export class PublishingCompilerService {
             permissionCodes,
           ),
         );
+      let componentDefinition:
+        ReturnType<ComponentRegistryService['resolve']> | undefined;
       try {
-        this.componentRegistry.resolve(
+        componentDefinition = this.componentRegistry.resolve(
           component.type,
           component.componentVersion,
         );
@@ -285,6 +441,21 @@ export class PublishingCompilerService {
           message: 'Component type/version is not supported by the registry.',
         });
       }
+      if (
+        componentDefinition &&
+        componentDefinition.dataSource !== expectedDataSource
+      )
+        issues.push({
+          code:
+            expectedDataSource === 'NONE'
+              ? 'LANDING_COMPONENT_TYPE_INVALID'
+              : 'DASHBOARD_COMPONENT_TYPE_INVALID',
+          path: `pages.${page.id}.components.${component.id}.type`,
+          message:
+            expectedDataSource === 'NONE'
+              ? 'Landing pages accept presentation components only.'
+              : 'Dashboard pages accept data-model components only.',
+        });
       const grid = this.record(component.grid);
       if (!grid.desktop || !grid.tablet || !grid.mobile) {
         issues.push({
@@ -302,7 +473,14 @@ export class PublishingCompilerService {
       const modelId =
         typeof binding.modelId === 'string' ? binding.modelId : undefined;
       const model = modelId ? models.get(modelId) : undefined;
-      if (!model) {
+      if (componentDefinition?.dataSource === 'NONE') {
+        if (Object.keys(binding).length)
+          issues.push({
+            code: 'COMPONENT_BINDING_INVALID',
+            path: `pages.${page.id}.components.${component.id}.binding`,
+            message: 'Presentational components cannot reference a model.',
+          });
+      } else if (!model) {
         issues.push({
           code: 'COMPONENT_MODEL_MISSING',
           path: `pages.${page.id}.components.${component.id}.binding.modelId`,
@@ -352,8 +530,12 @@ export class PublishingCompilerService {
     const candidates = [
       ...(Array.isArray(config.rowActions) ? config.rowActions : []),
       ...(Array.isArray(config.actions) ? config.actions : []),
+      ...(Array.isArray(config.items) ? config.items : []),
+      ...(Array.isArray(config.links) ? config.links : []),
       config.successAction,
       config.action,
+      config.primaryAction,
+      config.secondaryAction,
     ];
     return candidates.flatMap((candidate) => {
       const action = this.record(candidate ?? null);

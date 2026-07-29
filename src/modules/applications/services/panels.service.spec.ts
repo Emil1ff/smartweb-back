@@ -1,4 +1,8 @@
-import { ApplicationAccessMode, ApplicationPanelMode } from '@prisma/client';
+import {
+  ApplicationAccessMode,
+  ApplicationPanelMode,
+  PanelLayoutType,
+} from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import { ApplicationPolicyService } from '@/modules/applications/policies/application-policy.service';
 import { ApplicationMutationService } from '@/modules/applications/services/application-mutation.service';
@@ -21,12 +25,13 @@ describe('PanelsService audience roles', () => {
     applicationPanel,
     applicationPanelRole,
   };
+  const runTransaction = jest.fn(
+    async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+  );
   const prisma = {
     applicationRole,
     applicationPanel,
-    $transaction: jest.fn(
-      async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
-    ),
+    $transaction: runTransaction,
   } as unknown as PrismaService;
   const policy = {
     require: jest.fn(),
@@ -62,6 +67,40 @@ describe('PanelsService audience roles', () => {
     (mutation.touchDraft as jest.Mock).mockResolvedValue(undefined);
     (mutation.audit as jest.Mock).mockResolvedValue(undefined);
     (mutation.event as jest.Mock).mockResolvedValue(undefined);
+  });
+
+  it('rejects the key and slug reserved for the internal landing surface', async () => {
+    (policy.require as jest.Mock).mockResolvedValue({
+      application: {
+        workspaceId: 'workspace-id',
+        accessMode: ApplicationAccessMode.RBAC,
+        panelMode: ApplicationPanelMode.MULTIPLE,
+      },
+    });
+
+    await expect(
+      service.create('az', actor, 'application-id', {
+        key: 'surface_landing',
+        name: 'Impersonated landing',
+        slug: 'customer',
+        isDefault: false,
+        layoutType: PanelLayoutType.SIDEBAR,
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'PANEL_IDENTIFIER_RESERVED' },
+    });
+    await expect(
+      service.create('az', actor, 'application-id', {
+        key: 'customer',
+        name: 'Impersonated landing',
+        slug: 'surface-landing',
+        isDefault: false,
+        layoutType: PanelLayoutType.SIDEBAR,
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'PANEL_IDENTIFIER_RESERVED' },
+    });
+    expect(runTransaction).not.toHaveBeenCalled();
   });
 
   it('excludes default roles from MULTIPLE panel audiences', async () => {

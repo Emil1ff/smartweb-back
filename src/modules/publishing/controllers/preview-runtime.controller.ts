@@ -32,4 +32,25 @@ export class PreviewRuntimeController {
   ) {
     return this.runtime.page(lang, token, panelSlug, pageSlug);
   }
+
+  @Get('landing/bootstrap')
+  @Header('Cache-Control', 'no-store, private')
+  @Header('X-Robots-Tag', 'noindex, nofollow, noarchive')
+  landingBootstrap(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @Param('token') token: string,
+  ) {
+    return this.runtime.landingBootstrap(lang, token);
+  }
+
+  @Get('landing/pages/:pageSlug')
+  @Header('Cache-Control', 'no-store, private')
+  @Header('X-Robots-Tag', 'noindex, nofollow, noarchive')
+  landingPage(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @Param('token') token: string,
+    @Param('pageSlug') pageSlug: string,
+  ) {
+    return this.runtime.landingPage(lang, token, pageSlug);
+  }
 }

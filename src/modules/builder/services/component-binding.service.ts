@@ -1,5 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { BuilderComponentType, DataFieldType, Prisma } from '@prisma/client';
+import {
+  ApplicationPanelSurfaceType,
+  BuilderComponentType,
+  DataFieldType,
+  Prisma,
+} from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import { ComponentRegistryService } from '@/modules/builder/services/component-registry.service';
 
@@ -46,6 +51,21 @@ export class ComponentBindingService {
       input.type,
       input.componentVersion,
     );
+    const config = await this.config(
+      input.applicationId,
+      definition.actions,
+      input.type,
+      input.config,
+      definition.dataSource,
+    );
+    if (definition.dataSource === 'NONE') {
+      this.keys(input.binding, [], 'binding');
+      return {
+        config,
+        binding: {} as Prisma.InputJsonObject,
+        model: null,
+      };
+    }
     const modelId = this.string(input.binding.modelId, 'binding.modelId');
     const model = await this.prisma.dataModel.findFirst({
       where: {
@@ -65,12 +85,6 @@ export class ComponentBindingService {
         'COMPONENT_MODEL_NOT_FOUND',
         'The bound model does not belong to this application.',
       );
-    const config = await this.config(
-      input.applicationId,
-      definition.actions,
-      input.type,
-      input.config,
-    );
     const binding = this.binding(input.type, input.binding, model);
     return { config, binding, model };
   }
@@ -80,6 +94,7 @@ export class ComponentBindingService {
     allowedActions: string[],
     type: BuilderComponentType,
     value: Record<string, unknown>,
+    dataSource: 'MODEL' | 'NONE',
   ) {
     const allowed: Record<BuilderComponentType, string[]> = {
       TABLE: [
@@ -93,6 +108,40 @@ export class ComponentBindingService {
       FORM: ['title', 'submitLabel', 'successAction'],
       DETAIL: ['title', 'emptyMessage', 'actions'],
       STATISTIC: ['label', 'format', 'emptyValue', 'action'],
+      HERO: [
+        'eyebrow',
+        'title',
+        'description',
+        'imageUrl',
+        'imageAlt',
+        'alignment',
+        'primaryAction',
+        'secondaryAction',
+      ],
+      TEXT: ['eyebrow', 'title', 'body', 'alignment'],
+      IMAGE: ['src', 'alt', 'caption', 'fit', 'action'],
+      CTA: [
+        'eyebrow',
+        'title',
+        'description',
+        'alignment',
+        'primaryAction',
+        'secondaryAction',
+      ],
+      FEATURES: ['eyebrow', 'title', 'description', 'items', 'columns'],
+      FAQ: ['eyebrow', 'title', 'description', 'items'],
+      TESTIMONIALS: ['eyebrow', 'title', 'description', 'items', 'columns'],
+      CONTACT_FORM: [
+        'eyebrow',
+        'title',
+        'description',
+        'fields',
+        'submitLabel',
+        'successMessage',
+        'privacyText',
+      ],
+      NAVBAR: ['brandName', 'logoUrl', 'logoAlt', 'items', 'action'],
+      FOOTER: ['brandName', 'description', 'links', 'copyright'],
     };
     this.keys(value, allowed[type], 'config');
     const result = { ...value };
@@ -102,6 +151,39 @@ export class ComponentBindingService {
       this.short(value.submitLabel, 'config.submitLabel', 80);
     if (value.emptyMessage !== undefined)
       this.short(value.emptyMessage, 'config.emptyMessage', 240);
+    if (value.eyebrow !== undefined)
+      this.short(value.eyebrow, 'config.eyebrow', 80);
+    if (value.description !== undefined)
+      this.short(value.description, 'config.description', 2_000);
+    if (value.body !== undefined) this.short(value.body, 'config.body', 20_000);
+    if (value.imageAlt !== undefined)
+      this.short(value.imageAlt, 'config.imageAlt', 240);
+    if (value.alt !== undefined) this.short(value.alt, 'config.alt', 240);
+    if (value.caption !== undefined)
+      this.short(value.caption, 'config.caption', 500);
+    if (value.brandName !== undefined)
+      this.short(value.brandName, 'config.brandName', 120);
+    if (value.logoAlt !== undefined)
+      this.short(value.logoAlt, 'config.logoAlt', 240);
+    if (value.copyright !== undefined)
+      this.short(value.copyright, 'config.copyright', 500);
+    if (value.successMessage !== undefined)
+      this.short(value.successMessage, 'config.successMessage', 500);
+    if (value.privacyText !== undefined)
+      this.short(value.privacyText, 'config.privacyText', 2_000);
+    for (const key of ['imageUrl', 'src', 'logoUrl'] as const) {
+      if (value[key] !== undefined) this.url(value[key], `config.${key}`);
+    }
+    if (value.alignment !== undefined)
+      this.choice(
+        value.alignment,
+        ['LEFT', 'CENTER', 'RIGHT'],
+        'config.alignment',
+      );
+    if (value.fit !== undefined)
+      this.choice(value.fit, ['COVER', 'CONTAIN', 'FILL'], 'config.fit');
+    if (value.columns !== undefined)
+      this.integer(value.columns, 1, 4, 'config.columns');
     if (value.pageSize !== undefined) {
       if (
         !Number.isInteger(value.pageSize) ||
@@ -127,6 +209,8 @@ export class ComponentBindingService {
           allowedActions,
           value[key],
           `config.${key}`,
+          true,
+          dataSource,
         );
     }
     for (const key of ['successAction', 'action'] as const) {
@@ -137,9 +221,54 @@ export class ComponentBindingService {
             ['NAVIGATE'],
             [value[key]],
             `config.${key}`,
+            type !== BuilderComponentType.IMAGE &&
+              type !== BuilderComponentType.NAVBAR,
+            dataSource,
           )
         )[0];
     }
+    for (const key of ['primaryAction', 'secondaryAction'] as const) {
+      if (value[key] !== undefined)
+        result[key] = (
+          await this.actions(
+            applicationId,
+            ['NAVIGATE'],
+            [value[key]],
+            `config.${key}`,
+            false,
+            dataSource,
+          )
+        )[0];
+    }
+    if (type === BuilderComponentType.NAVBAR && value.items !== undefined)
+      result.items = await this.actions(
+        applicationId,
+        ['NAVIGATE'],
+        value.items,
+        'config.items',
+        false,
+        dataSource,
+      );
+    if (type === BuilderComponentType.FOOTER && value.links !== undefined)
+      result.links = await this.actions(
+        applicationId,
+        ['NAVIGATE'],
+        value.links,
+        'config.links',
+        false,
+        dataSource,
+      );
+    if (type === BuilderComponentType.FEATURES && value.items !== undefined)
+      result.items = this.featureItems(value.items);
+    if (type === BuilderComponentType.FAQ && value.items !== undefined)
+      result.items = this.faqItems(value.items);
+    if (type === BuilderComponentType.TESTIMONIALS && value.items !== undefined)
+      result.items = this.testimonialItems(value.items);
+    if (
+      type === BuilderComponentType.CONTACT_FORM &&
+      value.fields !== undefined
+    )
+      result.fields = this.contactFields(value.fields);
     return result as Prisma.InputJsonObject;
   }
 
@@ -153,6 +282,16 @@ export class ComponentBindingService {
       FORM: ['modelId', 'fields', 'mode', 'recordParam'],
       DETAIL: ['modelId', 'fields', 'recordParam'],
       STATISTIC: ['modelId', 'aggregation', 'field', 'filters'],
+      HERO: [],
+      TEXT: [],
+      IMAGE: [],
+      CTA: [],
+      FEATURES: [],
+      FAQ: [],
+      TESTIMONIALS: [],
+      CONTACT_FORM: [],
+      NAVBAR: [],
+      FOOTER: [],
     };
     this.keys(value, allowed[type], 'binding');
     const fields = new Map(model.fields.map((field) => [field.key, field]));
@@ -415,11 +554,132 @@ export class ComponentBindingService {
       );
   }
 
+  private featureItems(value: unknown): Prisma.InputJsonArray {
+    const items = this.boundedArray(value, 24, 'config.items');
+    return items.map((item, index) => {
+      const path = `config.items.${index}`;
+      const input = this.object(item, path);
+      this.keys(input, ['icon', 'title', 'description'], path);
+      const result: Record<string, Prisma.InputJsonValue> = {
+        title: this.short(input.title, `${path}.title`, 160),
+      };
+      if (input.icon !== undefined)
+        result.icon = this.short(input.icon, `${path}.icon`, 64);
+      if (input.description !== undefined)
+        result.description = this.short(
+          input.description,
+          `${path}.description`,
+          500,
+        );
+      return result;
+    });
+  }
+
+  private faqItems(value: unknown): Prisma.InputJsonArray {
+    const items = this.boundedArray(value, 30, 'config.items');
+    return items.map((item, index) => {
+      const path = `config.items.${index}`;
+      const input = this.object(item, path);
+      this.keys(input, ['question', 'answer'], path);
+      return {
+        question: this.short(input.question, `${path}.question`, 240),
+        answer: this.short(input.answer, `${path}.answer`, 4_000),
+      };
+    });
+  }
+
+  private testimonialItems(value: unknown): Prisma.InputJsonArray {
+    const items = this.boundedArray(value, 24, 'config.items');
+    return items.map((item, index) => {
+      const path = `config.items.${index}`;
+      const input = this.object(item, path);
+      this.keys(input, ['quote', 'name', 'role', 'avatarUrl'], path);
+      const result: Record<string, Prisma.InputJsonValue> = {
+        quote: this.short(input.quote, `${path}.quote`, 1_500),
+        name: this.short(input.name, `${path}.name`, 120),
+      };
+      if (input.role !== undefined)
+        result.role = this.short(input.role, `${path}.role`, 160);
+      if (input.avatarUrl !== undefined)
+        result.avatarUrl = this.url(input.avatarUrl, `${path}.avatarUrl`);
+      return result;
+    });
+  }
+
+  private contactFields(value: unknown): Prisma.InputJsonArray {
+    const fields = this.boundedArray(value, 20, 'config.fields');
+    const keys = new Set<string>();
+    return fields.map((item, index) => {
+      const path = `config.fields.${index}`;
+      const input = this.object(item, path);
+      this.keys(
+        input,
+        ['key', 'label', 'type', 'required', 'placeholder', 'options'],
+        path,
+      );
+      const key = this.string(input.key, `${path}.key`);
+      if (!/^[a-z][a-zA-Z0-9_]{0,63}$/.test(key))
+        this.invalid(
+          'COMPONENT_CONFIG_INVALID',
+          `${path}.key must be a safe field key.`,
+        );
+      if (keys.has(key))
+        this.invalid(
+          'COMPONENT_CONFIG_INVALID',
+          'config.fields contains duplicate field keys.',
+        );
+      keys.add(key);
+      const type = this.choice(
+        input.type,
+        ['TEXT', 'EMAIL', 'TEL', 'TEXTAREA', 'SELECT', 'CHECKBOX'],
+        `${path}.type`,
+      );
+      const result: Record<string, Prisma.InputJsonValue> = {
+        key,
+        label: this.short(input.label, `${path}.label`, 120),
+        type,
+        required:
+          input.required === undefined
+            ? false
+            : this.boolean(input.required, `${path}.required`),
+      };
+      if (input.placeholder !== undefined)
+        result.placeholder = this.short(
+          input.placeholder,
+          `${path}.placeholder`,
+          160,
+        );
+      if (type === 'SELECT') {
+        const options = this.boundedArray(
+          input.options,
+          50,
+          `${path}.options`,
+        ).map((option, optionIndex) =>
+          this.short(option, `${path}.options.${optionIndex}`, 120),
+        );
+        if (new Set(options).size !== options.length)
+          this.invalid(
+            'COMPONENT_CONFIG_INVALID',
+            `${path}.options contains duplicates.`,
+          );
+        result.options = options;
+      } else if (input.options !== undefined) {
+        this.invalid(
+          'COMPONENT_CONFIG_INVALID',
+          `${path}.options is only supported for SELECT fields.`,
+        );
+      }
+      return result;
+    });
+  }
+
   private async actions(
     applicationId: string,
     allowed: string[],
     value: unknown,
     path: string,
+    allowAccessPolicy: boolean,
+    dataSource: 'MODEL' | 'NONE',
   ) {
     if (!Array.isArray(value) || value.length > 20)
       this.invalid(
@@ -431,7 +691,12 @@ export class ComponentBindingService {
         const action = this.object(item, `${path}.${index}`);
         this.keys(
           action,
-          ['type', 'label', 'targetPageId', 'accessPolicy'],
+          [
+            'type',
+            'label',
+            'targetPageId',
+            ...(allowAccessPolicy ? ['accessPolicy'] : []),
+          ],
           `${path}.${index}`,
         );
         const type = this.string(action.type, `${path}.${index}.type`);
@@ -457,6 +722,12 @@ export class ComponentBindingService {
           applicationId,
           id: { in: [...new Set(targetIds)] },
           deletedAt: null,
+          panel: {
+            surfaceType:
+              dataSource === 'NONE'
+                ? ApplicationPanelSurfaceType.LANDING
+                : ApplicationPanelSurfaceType.DASHBOARD,
+          },
         },
       });
       if (count !== new Set(targetIds).size)
@@ -466,6 +737,60 @@ export class ComponentBindingService {
         );
     }
     return actions as Prisma.InputJsonObject[];
+  }
+
+  private boundedArray(value: unknown, max: number, path: string): unknown[] {
+    if (!Array.isArray(value) || value.length < 1 || value.length > max)
+      this.invalid(
+        'COMPONENT_CONFIG_INVALID',
+        `${path} must contain between 1 and ${max} items.`,
+      );
+    return value as unknown[];
+  }
+
+  private boolean(value: unknown, path: string) {
+    if (typeof value !== 'boolean')
+      this.invalid('COMPONENT_CONFIG_INVALID', `${path} must be boolean.`);
+    return value;
+  }
+
+  private integer(value: unknown, min: number, max: number, path: string) {
+    if (!Number.isInteger(value) || Number(value) < min || Number(value) > max)
+      this.invalid(
+        'COMPONENT_CONFIG_INVALID',
+        `${path} must be an integer between ${min} and ${max}.`,
+      );
+    return Number(value);
+  }
+
+  private choice(value: unknown, choices: string[], path: string) {
+    const selected = this.string(value, path);
+    if (!choices.includes(selected))
+      this.invalid(
+        'COMPONENT_CONFIG_INVALID',
+        `${path} must be one of: ${choices.join(', ')}.`,
+      );
+    return selected;
+  }
+
+  private url(value: unknown, path: string) {
+    const text = this.short(value, path, 2_048);
+    if (/^\/(?!\/)/.test(text)) return text;
+    try {
+      const url = new URL(text);
+      if (
+        !['http:', 'https:'].includes(url.protocol) ||
+        url.username ||
+        url.password
+      )
+        throw new Error('unsafe');
+      return text;
+    } catch {
+      this.invalid(
+        'COMPONENT_CONFIG_INVALID',
+        `${path} must be an HTTP(S) URL or an absolute application path.`,
+      );
+    }
   }
 
   private param(value: unknown) {

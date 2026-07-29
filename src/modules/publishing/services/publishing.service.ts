@@ -82,8 +82,9 @@ export class PublishingService {
         code: 'DRAFT_REVISION_CONFLICT',
         message: 'Draft changed after the client loaded it.',
       });
+    const publishSnapshot = this.compiler.materializeForPublish(snapshot);
     const serializableSnapshot = JSON.parse(
-      JSON.stringify(snapshot),
+      JSON.stringify(publishSnapshot),
     ) as Prisma.InputJsonValue;
     const version = await this.prisma.$transaction(async (tx) => {
       const locked = await tx.applicationDraft.updateMany({
@@ -119,11 +120,19 @@ export class PublishingService {
         },
       });
       await tx.builderPage.updateMany({
-        where: { applicationId, deletedAt: null },
+        where: {
+          applicationId,
+          deletedAt: null,
+          status: BuilderPageStatus.DRAFT,
+        },
         data: { status: BuilderPageStatus.ACTIVE },
       });
       await tx.dataModel.updateMany({
-        where: { applicationId, deletedAt: null },
+        where: {
+          applicationId,
+          deletedAt: null,
+          status: DataModelStatus.DRAFT,
+        },
         data: { status: DataModelStatus.ACTIVE },
       });
       await this.mutation.audit(tx, {

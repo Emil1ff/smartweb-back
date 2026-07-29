@@ -36,6 +36,7 @@ import { storageConfig } from '@/config/storage.config';
 import { FilesModule } from '@/modules/files/files.module';
 import { domainConfig } from '@/config/domain.config';
 import { SystemModule } from '@/modules/system/system.module';
+import { LandingModule } from '@/modules/landing/landing.module';
 
 @Module({
   imports: [
@@ -78,6 +79,7 @@ import { SystemModule } from '@/modules/system/system.module';
     ApplicationSystemModule,
     FilesModule,
     SystemModule,
+    LandingModule,
   ],
   controllers: [AppController],
   providers: [

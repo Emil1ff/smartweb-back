@@ -6,7 +6,7 @@ export type ComponentDefinition = {
   version: number;
   label: string;
   description: string;
-  dataSource: 'MODEL';
+  dataSource: 'MODEL' | 'NONE';
   actions: string[];
   minimumSize: { width: number; height: number };
 };
@@ -47,6 +47,98 @@ const DEFINITIONS: Record<BuilderComponentType, ComponentDefinition> = {
     dataSource: 'MODEL',
     actions: ['NAVIGATE'],
     minimumSize: { width: 2, height: 2 },
+  },
+  [BuilderComponentType.HERO]: {
+    type: BuilderComponentType.HERO,
+    version: 1,
+    label: 'Hero',
+    description:
+      'Prominent landing-page introduction with imagery and navigation actions.',
+    dataSource: 'NONE',
+    actions: ['NAVIGATE'],
+    minimumSize: { width: 6, height: 4 },
+  },
+  [BuilderComponentType.TEXT]: {
+    type: BuilderComponentType.TEXT,
+    version: 1,
+    label: 'Text',
+    description: 'Structured heading and body copy without a data model.',
+    dataSource: 'NONE',
+    actions: [],
+    minimumSize: { width: 2, height: 1 },
+  },
+  [BuilderComponentType.IMAGE]: {
+    type: BuilderComponentType.IMAGE,
+    version: 1,
+    label: 'Image',
+    description: 'Responsive image with accessible alternative text.',
+    dataSource: 'NONE',
+    actions: ['NAVIGATE'],
+    minimumSize: { width: 2, height: 2 },
+  },
+  [BuilderComponentType.CTA]: {
+    type: BuilderComponentType.CTA,
+    version: 1,
+    label: 'Call to action',
+    description: 'Focused landing-page message with one or two actions.',
+    dataSource: 'NONE',
+    actions: ['NAVIGATE'],
+    minimumSize: { width: 4, height: 2 },
+  },
+  [BuilderComponentType.FEATURES]: {
+    type: BuilderComponentType.FEATURES,
+    version: 1,
+    label: 'Features',
+    description: 'A bounded collection of product or service benefits.',
+    dataSource: 'NONE',
+    actions: [],
+    minimumSize: { width: 4, height: 3 },
+  },
+  [BuilderComponentType.FAQ]: {
+    type: BuilderComponentType.FAQ,
+    version: 1,
+    label: 'FAQ',
+    description: 'Frequently asked questions and their answers.',
+    dataSource: 'NONE',
+    actions: [],
+    minimumSize: { width: 4, height: 3 },
+  },
+  [BuilderComponentType.TESTIMONIALS]: {
+    type: BuilderComponentType.TESTIMONIALS,
+    version: 1,
+    label: 'Testimonials',
+    description: 'Customer quotations with optional identity metadata.',
+    dataSource: 'NONE',
+    actions: [],
+    minimumSize: { width: 4, height: 3 },
+  },
+  [BuilderComponentType.CONTACT_FORM]: {
+    type: BuilderComponentType.CONTACT_FORM,
+    version: 1,
+    label: 'Contact form',
+    description:
+      'Presentational contact form definition without a model binding.',
+    dataSource: 'NONE',
+    actions: [],
+    minimumSize: { width: 4, height: 4 },
+  },
+  [BuilderComponentType.NAVBAR]: {
+    type: BuilderComponentType.NAVBAR,
+    version: 1,
+    label: 'Navigation bar',
+    description: 'Landing-page brand and internal navigation.',
+    dataSource: 'NONE',
+    actions: ['NAVIGATE'],
+    minimumSize: { width: 6, height: 1 },
+  },
+  [BuilderComponentType.FOOTER]: {
+    type: BuilderComponentType.FOOTER,
+    version: 1,
+    label: 'Footer',
+    description: 'Brand summary, internal links and legal copy.',
+    dataSource: 'NONE',
+    actions: ['NAVIGATE'],
+    minimumSize: { width: 6, height: 2 },
   },
 };
 

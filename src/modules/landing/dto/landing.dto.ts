@@ -1,0 +1,286 @@
+import { Type } from 'class-transformer';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApplicationVisibility, BuilderPageStatus } from '@prisma/client';
+import {
+  ArrayMaxSize,
+  IsArray,
+  IsBoolean,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Matches,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+
+const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const PATH_PATTERN = /^\/(?:[a-z0-9]+(?:-[a-z0-9]+)*\/?)*$/;
+
+export class LandingSeoDto {
+  @ApiPropertyOptional({ maxLength: 60 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  title?: string;
+
+  @ApiPropertyOptional({ maxLength: 160 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  description?: string;
+
+  @ApiPropertyOptional({ type: [String], maxItems: 20 })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(50, { each: true })
+  keywords?: string[];
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  noIndex?: boolean;
+
+  @ApiPropertyOptional({ example: '/about' })
+  @IsOptional()
+  @IsString()
+  @Matches(PATH_PATTERN)
+  @MaxLength(200)
+  canonicalPath?: string;
+
+  @ApiPropertyOptional({ maxLength: 70 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(70)
+  ogTitle?: string;
+
+  @ApiPropertyOptional({ maxLength: 200 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  ogDescription?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID('4')
+  ogImageAssetId?: string;
+}
+
+export class LandingSettingsDto {
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  showPoweredBy?: boolean;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  cookieBanner?: boolean;
+
+  @ApiPropertyOptional({ enum: ['STATIC', 'FIXED'], default: 'STATIC' })
+  @IsOptional()
+  @IsIn(['STATIC', 'FIXED'])
+  navigationBehavior?: 'STATIC' | 'FIXED';
+}
+
+export class CreateLandingDto {
+  @ApiProperty({ example: 'SmartLife' })
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(120)
+  title!: string;
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  description?: string;
+
+  @ApiPropertyOptional({ enum: ['blank', 'saas'], default: 'blank' })
+  @IsOptional()
+  @IsString()
+  @IsIn(['blank', 'saas'])
+  @Matches(SLUG_PATTERN)
+  @MaxLength(80)
+  templateKey = 'blank';
+
+  @ApiPropertyOptional({
+    enum: ApplicationVisibility,
+    default: ApplicationVisibility.PUBLIC,
+  })
+  @IsOptional()
+  @IsEnum(ApplicationVisibility)
+  visibility: ApplicationVisibility = ApplicationVisibility.PUBLIC;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  enabled = false;
+
+  @ApiPropertyOptional({ type: LandingSeoDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LandingSeoDto)
+  seo?: LandingSeoDto;
+
+  @ApiPropertyOptional({ type: LandingSettingsDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LandingSettingsDto)
+  settings?: LandingSettingsDto;
+}
+
+export class UpdateLandingDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(120)
+  title?: string;
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  description?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsIn(['blank', 'saas'])
+  @Matches(SLUG_PATTERN)
+  @MaxLength(80)
+  templateKey?: string;
+
+  @ApiPropertyOptional({ enum: ApplicationVisibility })
+  @IsOptional()
+  @IsEnum(ApplicationVisibility)
+  visibility?: ApplicationVisibility;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  enabled?: boolean;
+
+  @ApiPropertyOptional({ type: LandingSeoDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LandingSeoDto)
+  seo?: LandingSeoDto;
+
+  @ApiPropertyOptional({ type: LandingSettingsDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LandingSettingsDto)
+  settings?: LandingSettingsDto;
+
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  version!: number;
+}
+
+export class LandingPagePresentationDto {
+  @ApiPropertyOptional({ maxLength: 60 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  title?: string;
+
+  @ApiPropertyOptional({ maxLength: 160 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  description?: string;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  noIndex?: boolean;
+}
+
+export class CreateLandingPageDto {
+  @ApiProperty({ example: 'About us' })
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(120)
+  name!: string;
+
+  @ApiPropertyOptional({ example: 'about' })
+  @IsOptional()
+  @IsString()
+  @Matches(SLUG_PATTERN)
+  @MaxLength(80)
+  slug?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  icon?: string;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  isHome = false;
+
+  @ApiPropertyOptional({ type: LandingPagePresentationDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LandingPagePresentationDto)
+  presentation?: LandingPagePresentationDto;
+}
+
+export class UpdateLandingPageDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(120)
+  name?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @Matches(SLUG_PATTERN)
+  @MaxLength(80)
+  slug?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  icon?: string;
+
+  @ApiPropertyOptional({ enum: BuilderPageStatus })
+  @IsOptional()
+  @IsEnum(BuilderPageStatus)
+  status?: BuilderPageStatus;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isHome?: boolean;
+
+  @ApiPropertyOptional({ minimum: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  order?: number;
+
+  @ApiPropertyOptional({ type: LandingPagePresentationDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LandingPagePresentationDto)
+  presentation?: LandingPagePresentationDto;
+
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  version!: number;
+}

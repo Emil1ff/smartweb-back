@@ -14,7 +14,7 @@ Builder Studio, Preview Runtime və Published Runtime UX/route sərhədinin sour
 - Dəstəklənən dillər: `az`, `en`, `ru`
 - Lokalizasiya olunan endpoint forması: `/api/{lang}/...`
 
-Cari kontrakt `198 operation` və `93 schema` ehtiva edir. `npm run audit:openapi`
+Cari kontrakt `212 operation` və `100 schema` ehtiva edir. `npm run audit:openapi`
 bu sayları, operation ID/tag əhatəsini və auth metadata-sını yoxlayır.
 
 ## Authentication
@@ -24,6 +24,9 @@ bu sayları, operation ID/tag əhatəsini və auth metadata-sını yoxlayır.
 - `401` alındıqda frontend bir dəfə refresh cəhdi edib orijinal sorğunu təkrarlaya bilər; refresh də uğursuzdursa local auth state tam təmizlənməlidir.
 - OpenAPI security kontraktı üç rejim göstərir: bearer tələb olunan, public (`security: []`) və optional bearer (`security: [{}, { bearer: [] }]`).
 - Hosted runtime optional bearer-dir: public application anonim işləyir, private application member token-i tələb edir.
+- Hosted `/api/{lang}/runtime/context` published snapshot-dan `landing: null | { enabled, visibility }` qaytarır; yalnız `null` portal fallback deməkdir, PRIVATE isə login gate göstərməlidir.
+- Landing NAVIGATE action-larında daxili `targetPageId` əvəzinə təhlükəsiz `targetPageSlug` istifadə olunur; HIDDEN səhifə navigation-da görünmür, slug ilə birbaşa açıla bilər.
+- Landing page slug-larında hosted shell route-ları `auth`, `portal` və `privacy-policy` rezervdir; backend create/update zamanı `LANDING_PAGE_SLUG_RESERVED` qaytarır.
 - Signed file content endpoint-i URL token ilə public-dir; digər file endpoint-ləri bearer tələb edir.
 
 ## Request və xəta qaydaları

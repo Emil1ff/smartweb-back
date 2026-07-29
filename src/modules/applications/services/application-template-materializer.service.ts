@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import {
   ApplicationAccessMode,
   BuilderComponentType,
@@ -7,6 +7,7 @@ import {
   Prisma,
 } from '@prisma/client';
 import type { ApplicationTemplateDefinition } from '@/modules/applications/services/application-catalog-validator.service';
+import { isReservedLandingPageKey } from '@/modules/builder/constants/reserved-identifiers.constants';
 
 const SYSTEM_FIELDS = [
   {
@@ -78,6 +79,15 @@ export class ApplicationTemplateMaterializerService {
       pageOrderOffset: number;
     },
   ) {
+    const reservedPage = input.definition.pages.find(({ key }) =>
+      isReservedLandingPageKey(key),
+    );
+    if (reservedPage)
+      throw new BadRequestException({
+        code: 'APPLICATION_CATALOG_INVALID',
+        message: `Template page key ${reservedPage.key} is reserved.`,
+      });
+
     const models = new Map<
       string,
       { id: string; name: string; pluralName: string; fields: string[] }

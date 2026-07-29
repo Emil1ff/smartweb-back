@@ -4,6 +4,7 @@ import {
   DataFieldType,
   DataOwnershipMode,
 } from '@prisma/client';
+import { isReservedLandingPageKey } from '@/modules/builder/constants/reserved-identifiers.constants';
 
 export type TemplateFieldDefinition = {
   key: string;
@@ -177,7 +178,11 @@ export class ApplicationCatalogValidatorService {
       );
       const key = this.identifier(page.key, `pages[${index}].key`);
       const slug = this.identifier(page.slug, `pages[${index}].slug`, true);
-      if (reservedPages.has(key) || reservedPages.has(slug))
+      if (
+        reservedPages.has(key) ||
+        reservedPages.has(slug) ||
+        isReservedLandingPageKey(key)
+      )
         this.invalid(`Template page key or slug ${key}/${slug} is reserved.`);
       if (pageKeys.has(key) || slugs.has(slug))
         this.invalid(`Duplicate template page key or slug: ${key}/${slug}.`);

@@ -44,4 +44,25 @@ export class HostedRuntimeController {
   ) {
     return this.runtime.page(lang, actor, host, panelSlug, pageSlug);
   }
+
+  @Get('landing/bootstrap')
+  @Header('Cache-Control', 'no-store')
+  landingBootstrap(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser | undefined,
+    @Headers('host') host: string | undefined,
+  ) {
+    return this.runtime.landingBootstrap(lang, actor, host);
+  }
+
+  @Get('landing/pages/:pageSlug')
+  @Header('Cache-Control', 'no-store')
+  landingPage(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser | undefined,
+    @Headers('host') host: string | undefined,
+    @Param('pageSlug') pageSlug: string,
+  ) {
+    return this.runtime.landingPage(lang, actor, host, pageSlug);
+  }
 }

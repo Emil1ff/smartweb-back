@@ -5,7 +5,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, WorkspaceMemberRole } from '@prisma/client';
+import {
+  ApplicationPanelSurfaceType,
+  Prisma,
+  WorkspaceMemberRole,
+} from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { ApplicationPolicyService } from '@/modules/applications/policies/application-policy.service';
@@ -83,7 +87,7 @@ export class ComponentsService {
     dto: CreateComponentDto,
   ) {
     const { application } = await this.write(actor, applicationId);
-    await this.page(applicationId, pageId);
+    const page = await this.page(applicationId, pageId);
     const count = await this.prisma.builderComponent.count({
       where: { pageId, deletedAt: null },
     });
@@ -93,6 +97,8 @@ export class ComponentsService {
         message: 'A page can contain at most 100 active components.',
       });
     const definition = this.registry.resolve(dto.type, dto.componentVersion);
+    this.surface(definition.dataSource, page.panel.surfaceType);
+    this.surfacePolicy(page.panel.surfaceType, dto.accessPolicy);
     const grid = this.grids.normalize(dto.grid);
     this.minimum(grid, definition.minimumSize);
     await this.validateGrid(pageId, [{ id: 'new', grid }]);
@@ -175,6 +181,7 @@ export class ComponentsService {
   ) {
     const { application } = await this.write(actor, applicationId);
     const current = await this.component(applicationId, pageId, componentId);
+    const page = await this.page(applicationId, pageId);
     const grid = dto.grid
       ? this.grids.normalize(dto.grid)
       : (current.grid as unknown as NormalizedGrid);
@@ -182,6 +189,8 @@ export class ComponentsService {
       current.type,
       current.componentVersion,
     );
+    this.surface(definition.dataSource, page.panel.surfaceType);
+    this.surfacePolicy(page.panel.surfaceType, dto.accessPolicy);
     this.minimum(grid, definition.minimumSize);
     if (dto.grid)
       await this.validateGrid(pageId, [{ id: componentId, grid }], componentId);
@@ -473,6 +482,9 @@ export class ComponentsService {
   private async page(applicationId: string, pageId: string) {
     const page = await this.prisma.builderPage.findFirst({
       where: { id: pageId, applicationId, deletedAt: null },
+      include: {
+        panel: { select: { surfaceType: true } },
+      },
     });
     if (!page)
       throw new NotFoundException({
@@ -480,6 +492,45 @@ export class ComponentsService {
         message: 'Page was not found.',
       });
     return page;
+  }
+
+  private surface(
+    dataSource: 'MODEL' | 'NONE',
+    surfaceType: ApplicationPanelSurfaceType,
+  ) {
+    if (
+      surfaceType === ApplicationPanelSurfaceType.LANDING &&
+      dataSource !== 'NONE'
+    )
+      throw new BadRequestException({
+        code: 'LANDING_COMPONENT_TYPE_REQUIRED',
+        message:
+          'Landing pages accept presentation components without data-model bindings.',
+      });
+    if (
+      surfaceType === ApplicationPanelSurfaceType.DASHBOARD &&
+      dataSource === 'NONE'
+    )
+      throw new BadRequestException({
+        code: 'DASHBOARD_COMPONENT_TYPE_REQUIRED',
+        message:
+          'Landing presentation components cannot be used on a dashboard page.',
+      });
+  }
+
+  private surfacePolicy(
+    surfaceType: ApplicationPanelSurfaceType,
+    accessPolicy: Record<string, unknown> | undefined,
+  ) {
+    if (
+      surfaceType === ApplicationPanelSurfaceType.LANDING &&
+      accessPolicy !== undefined
+    )
+      throw new BadRequestException({
+        code: 'LANDING_ACCESS_POLICY_NOT_ALLOWED',
+        message:
+          'Landing visibility is configured at site level; component access policies are not supported.',
+      });
   }
 
   private async component(

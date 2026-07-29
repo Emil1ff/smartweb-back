@@ -1,18 +1,28 @@
 import { Injectable } from '@nestjs/common';
+import { ApplicationVisibility } from '@prisma/client';
+import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { ApplicationRuntimeService } from '@/modules/publishing/services/application-runtime.service';
 import { DomainRoutingService } from '@/modules/publishing/services/domain-routing.service';
+import { LandingRuntimeService } from '@/modules/publishing/services/landing-runtime.service';
+import type { PublishingSnapshot } from '@/modules/publishing/services/publishing-compiler.service';
 
 @Injectable()
 export class HostedRuntimeService {
   constructor(
     private readonly domains: DomainRoutingService,
     private readonly runtime: ApplicationRuntimeService,
+    private readonly landingRuntime: LandingRuntimeService,
+    private readonly prisma: PrismaService,
   ) {}
 
   async context(lang: string, host: string | undefined) {
     const domain = await this.domains.resolve(host);
     const application = domain.application;
+    const landing = await this.landingContext(
+      domain.applicationId,
+      application.publishedVersion,
+    );
     return {
       success: true,
       message: 'Hosted application context retrieved.',
@@ -29,6 +39,7 @@ export class HostedRuntimeService {
           theme: application.theme,
           publishedVersion: application.publishedVersion,
         },
+        landing,
         domain: this.domain(domain),
       },
     };
@@ -66,6 +77,36 @@ export class HostedRuntimeService {
     return this.withDomain(response, domain);
   }
 
+  async landingBootstrap(
+    lang: string,
+    actor: AuthenticatedUser | undefined,
+    host: string | undefined,
+  ) {
+    const domain = await this.domains.resolve(host);
+    const response = await this.landingRuntime.bootstrap(
+      lang,
+      actor,
+      domain.applicationId,
+    );
+    return this.withDomain(response, domain);
+  }
+
+  async landingPage(
+    lang: string,
+    actor: AuthenticatedUser | undefined,
+    host: string | undefined,
+    pageSlug: string,
+  ) {
+    const domain = await this.domains.resolve(host);
+    const response = await this.landingRuntime.page(
+      lang,
+      actor,
+      domain.applicationId,
+      pageSlug,
+    );
+    return this.withDomain(response, domain);
+  }
+
   private withDomain<T extends { data?: Record<string, unknown> }>(
     response: T,
     domain: {
@@ -82,6 +123,25 @@ export class HostedRuntimeService {
         ...response.data,
         domain: this.domain(domain),
       },
+    };
+  }
+
+  private async landingContext(applicationId: string, version: number) {
+    const published = await this.prisma.publishedVersion.findUnique({
+      where: { applicationId_version: { applicationId, version } },
+      select: { snapshot: true },
+    });
+    const snapshot = published?.snapshot as
+      PublishingSnapshot | null | undefined;
+    const landing = snapshot?.landingSite;
+    if (!landing) return null;
+    return {
+      enabled: landing.enabled,
+      visibility: Object.values(ApplicationVisibility).includes(
+        landing.visibility,
+      )
+        ? landing.visibility
+        : ApplicationVisibility.PRIVATE,
     };
   }
 

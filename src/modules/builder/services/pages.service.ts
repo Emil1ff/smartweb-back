@@ -4,7 +4,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Prisma, WorkspaceMemberRole } from '@prisma/client';
+import {
+  ApplicationPanelSurfaceType,
+  Prisma,
+  WorkspaceMemberRole,
+} from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { ApplicationPolicyService } from '@/modules/applications/policies/application-policy.service';
@@ -18,6 +22,7 @@ import {
   buildLocalizedResponse,
   resolveLanguage,
 } from '@/common/i18n/translations';
+import { isReservedLandingPageKey } from '@/modules/builder/constants/reserved-identifiers.constants';
 
 @Injectable()
 export class PagesService {
@@ -30,7 +35,11 @@ export class PagesService {
   async list(lang: string, actor: AuthenticatedUser, applicationId: string) {
     await this.policy.require(actor, applicationId);
     const pages = await this.prisma.builderPage.findMany({
-      where: { applicationId, deletedAt: null },
+      where: {
+        applicationId,
+        deletedAt: null,
+        panel: { surfaceType: ApplicationPanelSurfaceType.DASHBOARD },
+      },
       orderBy: [{ panelId: 'asc' }, { order: 'asc' }, { id: 'asc' }],
     });
     return this.response(lang, 'builder.pages.retrieved', { pages });
@@ -44,7 +53,12 @@ export class PagesService {
   ) {
     await this.policy.require(actor, applicationId);
     const page = await this.prisma.builderPage.findFirst({
-      where: { id: pageId, applicationId, deletedAt: null },
+      where: {
+        id: pageId,
+        applicationId,
+        deletedAt: null,
+        panel: { surfaceType: ApplicationPanelSurfaceType.DASHBOARD },
+      },
       include: {
         components: {
           where: { deletedAt: null },
@@ -71,7 +85,12 @@ export class PagesService {
       WorkspaceMemberRole.ADMIN,
     ]);
     const panel = await this.prisma.applicationPanel.findFirst({
-      where: { id: dto.panelId, applicationId, isActive: true },
+      where: {
+        id: dto.panelId,
+        applicationId,
+        isActive: true,
+        surfaceType: ApplicationPanelSurfaceType.DASHBOARD,
+      },
     });
     if (!panel)
       throw new NotFoundException({
@@ -80,6 +99,11 @@ export class PagesService {
       });
     const slug = dto.slug ?? this.slug(dto.name);
     const key = dto.key ?? slug.replace(/-/g, '_');
+    if (isReservedLandingPageKey(key))
+      throw new BadRequestException({
+        code: 'PAGE_KEY_RESERVED',
+        message: 'This page key is reserved for an internal surface.',
+      });
     try {
       const page = await this.prisma.$transaction(async (tx) => {
         await this.lockPanel(tx, applicationId, dto.panelId, true);
@@ -355,6 +379,7 @@ export class PagesService {
       FROM "ApplicationPanel"
       WHERE "id" = ${panelId}::uuid
         AND "applicationId" = ${applicationId}::uuid
+        AND "surfaceType" = 'DASHBOARD'
       FOR UPDATE
     `;
     if (!rows.length || (requireActive && !rows[0].isActive))
@@ -366,7 +391,12 @@ export class PagesService {
 
   private async find(applicationId: string, pageId: string) {
     const page = await this.prisma.builderPage.findFirst({
-      where: { id: pageId, applicationId, deletedAt: null },
+      where: {
+        id: pageId,
+        applicationId,
+        deletedAt: null,
+        panel: { surfaceType: ApplicationPanelSurfaceType.DASHBOARD },
+      },
     });
     if (!page)
       throw new NotFoundException({

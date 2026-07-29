@@ -6,6 +6,7 @@ import {
 import {
   ApplicationAccessMode,
   ApplicationPanelMode,
+  ApplicationPanelSurfaceType,
   BuilderPageStatus,
   Prisma,
   WorkspaceMemberRole,
@@ -24,6 +25,7 @@ import {
   resolveLanguage,
 } from '@/common/i18n/translations';
 import { applicationSystemPages } from '@/modules/application-system/constants/application-system.constants';
+import { isReservedLandingPanelIdentifier } from '@/modules/builder/constants/reserved-identifiers.constants';
 
 @Injectable()
 export class PanelsService {
@@ -36,7 +38,10 @@ export class PanelsService {
   async list(lang: string, actor: AuthenticatedUser, applicationId: string) {
     await this.policy.require(actor, applicationId);
     const panels = await this.prisma.applicationPanel.findMany({
-      where: { applicationId },
+      where: {
+        applicationId,
+        surfaceType: ApplicationPanelSurfaceType.DASHBOARD,
+      },
       orderBy: [{ order: 'asc' }, { id: 'asc' }],
       include: {
         _count: { select: { pages: { where: { deletedAt: null } } } },
@@ -76,22 +81,36 @@ export class PanelsService {
         code: 'ADDITIONAL_PANEL_NOT_ALLOWED',
         message: 'Additional panels require a multi-panel RBAC application.',
       });
+    const slug = dto.slug ?? dto.key.replace(/_/g, '-');
+    if (isReservedLandingPanelIdentifier(dto.key, slug))
+      throw new BadRequestException({
+        code: 'PANEL_IDENTIFIER_RESERVED',
+        message: 'This panel key or slug is reserved for an internal surface.',
+      });
     try {
       const panel = await this.prisma.$transaction(async (tx) => {
         if (dto.isDefault)
           await tx.applicationPanel.updateMany({
-            where: { applicationId, isDefault: true },
+            where: {
+              applicationId,
+              surfaceType: ApplicationPanelSurfaceType.DASHBOARD,
+              isDefault: true,
+            },
             data: { isDefault: false },
           });
         const order = await tx.applicationPanel.count({
-          where: { applicationId },
+          where: {
+            applicationId,
+            surfaceType: ApplicationPanelSurfaceType.DASHBOARD,
+          },
         });
         const created = await tx.applicationPanel.create({
           data: {
             applicationId,
             key: dto.key,
             name: dto.name.trim(),
-            slug: dto.slug ?? dto.key.replace(/_/g, '-'),
+            slug,
+            surfaceType: ApplicationPanelSurfaceType.DASHBOARD,
             layoutType: dto.layoutType,
             isDefault: dto.isDefault,
             themeOverride: dto.themeOverride as
@@ -192,7 +211,11 @@ export class PanelsService {
       WorkspaceMemberRole.ADMIN,
     ]);
     const current = await this.prisma.applicationPanel.findFirst({
-      where: { id: panelId, applicationId },
+      where: {
+        id: panelId,
+        applicationId,
+        surfaceType: ApplicationPanelSurfaceType.DASHBOARD,
+      },
     });
     if (!current)
       throw new BadRequestException({
@@ -201,7 +224,11 @@ export class PanelsService {
       });
     if (dto.isActive === false) {
       const activeCount = await this.prisma.applicationPanel.count({
-        where: { applicationId, isActive: true },
+        where: {
+          applicationId,
+          surfaceType: ApplicationPanelSurfaceType.DASHBOARD,
+          isActive: true,
+        },
       });
       if (activeCount <= 1 || current.isDefault)
         throw new BadRequestException({
@@ -213,11 +240,21 @@ export class PanelsService {
     const panel = await this.prisma.$transaction(async (tx) => {
       if (changes.isDefault)
         await tx.applicationPanel.updateMany({
-          where: { applicationId, isDefault: true, id: { not: panelId } },
+          where: {
+            applicationId,
+            surfaceType: ApplicationPanelSurfaceType.DASHBOARD,
+            isDefault: true,
+            id: { not: panelId },
+          },
           data: { isDefault: false },
         });
       const result = await tx.applicationPanel.updateMany({
-        where: { id: panelId, applicationId, version },
+        where: {
+          id: panelId,
+          applicationId,
+          surfaceType: ApplicationPanelSurfaceType.DASHBOARD,
+          version,
+        },
         data: {
           ...changes,
           themeOverride: changes.themeOverride as
@@ -262,7 +299,11 @@ export class PanelsService {
         message: 'Panel audience roles require RBAC access mode.',
       });
     const panel = await this.prisma.applicationPanel.findFirst({
-      where: { id: panelId, applicationId },
+      where: {
+        id: panelId,
+        applicationId,
+        surfaceType: ApplicationPanelSurfaceType.DASHBOARD,
+      },
       select: { id: true },
     });
     if (!panel)
@@ -291,7 +332,12 @@ export class PanelsService {
       });
     const updated = await this.prisma.$transaction(async (tx) => {
       const version = await tx.applicationPanel.updateMany({
-        where: { id: panelId, applicationId, version: dto.version },
+        where: {
+          id: panelId,
+          applicationId,
+          surfaceType: ApplicationPanelSurfaceType.DASHBOARD,
+          version: dto.version,
+        },
         data: { version: { increment: 1 } },
       });
       if (!version.count)

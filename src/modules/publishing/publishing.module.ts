@@ -14,6 +14,9 @@ import { ApplicationRuntimeService } from '@/modules/publishing/services/applica
 import { HostedRuntimeController } from '@/modules/publishing/controllers/hosted-runtime.controller';
 import { DomainRoutingService } from '@/modules/publishing/services/domain-routing.service';
 import { HostedRuntimeService } from '@/modules/publishing/services/hosted-runtime.service';
+import { LandingRuntimeController } from '@/modules/publishing/controllers/landing-runtime.controller';
+import { LandingRuntimePresenter } from '@/modules/publishing/services/landing-runtime.presenter';
+import { LandingRuntimeService } from '@/modules/publishing/services/landing-runtime.service';
 
 @Module({
   imports: [ApplicationsModule, BuilderModule, ApplicationAccessModule],
@@ -23,6 +26,7 @@ import { HostedRuntimeService } from '@/modules/publishing/services/hosted-runti
     PreviewRuntimeController,
     ApplicationRuntimeController,
     HostedRuntimeController,
+    LandingRuntimeController,
   ],
   providers: [
     PublishingCompilerService,
@@ -32,6 +36,8 @@ import { HostedRuntimeService } from '@/modules/publishing/services/hosted-runti
     ApplicationRuntimeService,
     DomainRoutingService,
     HostedRuntimeService,
+    LandingRuntimePresenter,
+    LandingRuntimeService,
   ],
 })
 export class PublishingModule {}
