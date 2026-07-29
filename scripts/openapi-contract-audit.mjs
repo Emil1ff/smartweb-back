@@ -44,8 +44,8 @@ async function main() {
   const schemas = Object.keys(document.components?.schemas ?? {});
 
   assert(document.openapi === '3.0.0', 'Unexpected OpenAPI version.');
-  assert(operations.length === 197, 'OpenAPI operation count drifted.');
-  assert(schemas.length === 92, 'OpenAPI schema count drifted.');
+  assert(operations.length === 198, 'OpenAPI operation count drifted.');
+  assert(schemas.length === 93, 'OpenAPI schema count drifted.');
   assert(
     operations.every((value) => value.operationId && value.tags?.length),
     'Every operation must have operationId and at least one tag.',
@@ -107,6 +107,20 @@ async function main() {
   assert(
     isBearerRequirement(resolvedSecurity(document, panelAudienceRoles)),
     'Panel audience-role endpoint must require bearer auth.',
+  );
+  const schemaSqlExport = operation(
+    document,
+    'post',
+    '/api/{lang}/applications/{applicationId}/schema/sql-export',
+  );
+  assert(
+    isBearerRequirement(resolvedSecurity(document, schemaSqlExport)),
+    'Schema SQL export must require bearer auth.',
+  );
+  assert(
+    schemaSqlExport.requestBody?.content?.['application/json']?.schema?.$ref ===
+      '#/components/schemas/SchemaSqlExportDto',
+    'Schema SQL export request contract is missing.',
   );
   const recordPrincipals = operation(
     document,

@@ -214,6 +214,7 @@
   "data.relation.updated": "Data relation updated successfully.",
   "data.relation.deleted": "Data relation deleted successfully.",
   "data.schemaImpact.previewed": "Schema change impact calculated successfully.",
+  "data.schemaSql.exported": "PostgreSQL schema artifact generated successfully.",
   "publishing.draft.retrieved": "Application draft retrieved successfully.",
   "publishing.validation.completed": "Publish validation completed.",
   "publishing.application.published": "Application published successfully.",

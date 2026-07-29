@@ -131,6 +131,46 @@ Diagram xətti ümumi kart kənarına deyil, PK/FK field sətirlərinə bağlan�
 
 Default delete behavior `RESTRICT`-dir. `CASCADE` impact count, güclü warning və publish validation tələb edir.
 
+## PostgreSQL sxem və relation SQL artefaktı
+
+Studio istifadəçisi yaratdığı metadata sxemini və seçilmiş relation-u PostgreSQL kodu kimi çıxara bilər:
+
+```http
+POST /api/{lang}/applications/{applicationId}/schema/sql-export
+```
+
+Bu export platformanın daxili tenant cədvəllərinin dump-u deyil. SmartWeb runtime-da record-ları JSONB və edge
+registry ilə idarə etməyə davam edir; artefakt isə xarici PostgreSQL bazası üçün `NORMALIZED_DDL`
+təqdimatıdır və açıq şəkildə `safeToExecuteAgainstSmartWebDatabase: false` qaytarır.
+
+Field mapping əsasları:
+
+```text
+TEXT/LONG_TEXT/RICH_TEXT/EMAIL/PHONE/URL/SELECT → TEXT
+INTEGER                                          → BIGINT
+DECIMAL/CURRENCY/PERCENT                         → NUMERIC(65,20)
+BOOLEAN/DATE/DATETIME/TIME                       → uyğun PostgreSQL scalar
+MULTI_SELECT                                     → TEXT[]
+IMAGE/FILE                                       → UUID
+MULTIPLE_FILES                                   → UUID[]
+RELATION                                         → scalar field deyil
+```
+
+`required`, `unique`, typed default, numeric/length/options check-ləri və istəyə bağlı indekslər DDL-ə çevrilir.
+JavaScript regex-i PostgreSQL regex-i kimi kor-koranə yazılmır; warning verilir.
+
+Relation mapping:
+
+- `ONE_TO_MANY`: target/child cədvəlində virtual FK → source/parent `id`;
+- `ONE_TO_ONE`: eyni FK + `UNIQUE`;
+- `MANY_TO_MANY`: iki FK və composite PK olan junction table;
+- hər relation bölməsində istifadəçinin kopyalaya biləcəyi commentli `SELECT ... JOIN` nümunəsi.
+
+Artefakt deterministikdir: eyni draft revision və options eyni content/checksum verir. Bütün identifier-lər quote
+edilir, 63-byte limitinə collision-resistant hash ilə uyğunlaşdırılır, arbitrary SQL və identifier request-dən
+qəbul edilmir. Yalnız workspace Owner/Admin və platform Root export edə bilər. Uğurlu əməliyyat SQL mətnini
+saxlamadan audit olunur; draft revision və outbox dəyişmir.
+
 ## Schema dəyişiklikləri
 
 Schema dəyişməsi iki kateqoriyadır:

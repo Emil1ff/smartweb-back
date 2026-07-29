@@ -348,6 +348,72 @@ async function main() {
     },
   })
   relation = updatedRelation.payload.data.relation
+
+  const fullSqlExport = await request(
+    'POST',
+    `/az/applications/${application.id}/schema/sql-export`,
+    {
+      token: owner.token,
+      body: {
+        scope: 'FULL_SCHEMA',
+        dialect: 'POSTGRESQL',
+        includeIndexes: true,
+      },
+    },
+  )
+  const fullArtifact = fullSqlExport.payload.data.artifact
+  assert(
+    fullArtifact.representation === 'NORMALIZED_DDL' &&
+      fullArtifact.safeToExecuteAgainstSmartWebDatabase === false,
+    'Full SQL export safety metadata is invalid',
+    fullArtifact,
+  )
+  assert(
+    fullArtifact.content.includes('CREATE TABLE') &&
+      fullArtifact.content.includes('FOREIGN KEY') &&
+      fullArtifact.content.includes('-- SELECT'),
+    'Full SQL export is missing model, relation or JOIN output',
+  )
+  assert(
+    /^[a-f0-9]{64}$/.test(fullArtifact.checksum),
+    'Full SQL export checksum is invalid',
+  )
+
+  const relationSqlExport = await request(
+    'POST',
+    `/az/applications/${application.id}/schema/sql-export`,
+    {
+      token: owner.token,
+      body: {
+        scope: 'RELATION',
+        relationId: relation.id,
+        dialect: 'POSTGRESQL',
+        includeIndexes: true,
+      },
+    },
+  )
+  const relationArtifact = relationSqlExport.payload.data.artifact
+  assert(
+    relationArtifact.scope?.relationId === relation.id &&
+      relationArtifact.content.includes('Customer order history') &&
+      relationArtifact.content.includes('-- JOIN'),
+    'Relation SQL export did not preserve the selected relation contract',
+    relationArtifact,
+  )
+  await request(
+    'POST',
+    `/az/applications/${application.id}/schema/sql-export`,
+    {
+      token: stranger.token,
+      expected: [404],
+      body: {
+        scope: 'FULL_SCHEMA',
+        dialect: 'POSTGRESQL',
+        includeIndexes: true,
+      },
+    },
+  )
+
   await deleteSchema(owner.token, `/az/applications/${application.id}/models/${customer.id}`, [409])
 
   const validation = await request('POST', `/az/applications/${application.id}/publish/validate`, {

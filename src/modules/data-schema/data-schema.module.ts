@@ -6,6 +6,8 @@ import { ModelsService } from '@/modules/data-schema/services/models.service';
 import { RelationsService } from '@/modules/data-schema/services/relations.service';
 import { SchemaSupportService } from '@/modules/data-schema/services/schema-support.service';
 import { SchemaImpactService } from '@/modules/data-schema/services/schema-impact.service';
+import { PostgresqlDdlRendererService } from '@/modules/data-schema/services/postgresql-ddl-renderer.service';
+import { SchemaSqlExportService } from '@/modules/data-schema/services/schema-sql-export.service';
 
 @Module({
   imports: [ApplicationsModule],
@@ -16,6 +18,8 @@ import { SchemaImpactService } from '@/modules/data-schema/services/schema-impac
     FieldsService,
     RelationsService,
     SchemaImpactService,
+    PostgresqlDdlRendererService,
+    SchemaSqlExportService,
   ],
 })
 export class DataSchemaModule {}

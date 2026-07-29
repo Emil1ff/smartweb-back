@@ -1915,3 +1915,37 @@ Yoxlama:
   göndərilmədi; yalnız PII olmayan təqdimat audit materialları əlavə edildi.
 - Push-dan sonra hər iki repository-də lokal `HEAD` ilə upstream branch commit-i
   eyni olduğu ayrıca yoxlanıldı.
+
+## 2026-07-29 — Məlumat modelinin PostgreSQL SQL ixracı
+
+- Studio məlumat modelinin bütün sxemini və ya seçilmiş bir əlaqəni ayrıca
+  PostgreSQL layihəsi üçün normallaşdırılmış DDL artefaktına çevirən təhlükəsiz
+  SQL ixrac axını əlavə edildi.
+- İxrac `CREATE SCHEMA`, cədvəllər, tiplər, yoxlama şərtləri, indekslər,
+  `ONE_TO_ONE`, `ONE_TO_MANY` və `MANY_TO_MANY` foreign-key strukturları ilə
+  birlikdə şərhli `SELECT/JOIN` nümunələri yaradır.
+- Nəticənin SmartWeb-in daxili production bazasında icra edilməməli olduğu həm
+  API müqaviləsində, həm artefaktda, həm də Studio dialoqunda açıq göstərilir.
+  SmartWeb-in daxili record engine-i metadata, JSONB və relation edge
+  strukturlarından istifadə etməyə davam edir.
+- İxrac əməliyyatı workspace owner/admin icazəsi, throttling və redaktə olunmuş
+  audit izi ilə qorunur; draft revision və publish vəziyyətini dəyişmir.
+- Real istifadəçi sxemində mövcud `mtk_id`, `complex_id`, `bina_id` və `blok_id`
+  scalar sahələrinin relation FK kimi istifadə edildiyi aşkarlandı. Exporter
+  həmin sütunları təkrar yaratmaq əvəzinə UUID foreign key kimi
+  normallaşdıracaq şəkildə düzəldildi.
+- Frontend-də bütün sxem və seçilmiş əlaqə üçün SQL dialoqu, indeks seçimi,
+  metadata/xəbərdarlıqlar, kopyalama və `.sql` yükləmə imkanı əlavə edildi.
+
+Yoxlama:
+
+- PostgreSQL renderer fokuslu Jest — `7/7` test uğurlu.
+- SQL export service və renderer birlikdə — `10/10` test uğurlu.
+- Tam backend Jest — `28/28` suite, `86/86` test uğurlu.
+- Tam ESLint, TypeScript `--noEmit`, production build və Prisma validation —
+  uğurlu.
+- Dashboard builder canlı HTTP audit — `53/53` uğurlu; bütün sxem, bir əlaqə və
+  icazəsiz istifadəçi ssenariləri daxildir.
+- OpenAPI contract audit — `198` əməliyyat və `93` schema.
+- Chrome real istifadəçi axını — 5 cədvəl/4 əlaqəli canlı sxemdə tam DDL və
+  seçilmiş `Mtk → Complex` JOIN/FK ixracı uğurla yoxlanıldı.

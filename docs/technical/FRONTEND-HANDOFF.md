@@ -14,7 +14,7 @@ Builder Studio, Preview Runtime və Published Runtime UX/route sərhədinin sour
 - Dəstəklənən dillər: `az`, `en`, `ru`
 - Lokalizasiya olunan endpoint forması: `/api/{lang}/...`
 
-Cari kontrakt `197 operation` və `92 schema` ehtiva edir. `npm run audit:openapi`
+Cari kontrakt `198 operation` və `93 schema` ehtiva edir. `npm run audit:openapi`
 bu sayları, operation ID/tag əhatəsini və auth metadata-sını yoxlayır.
 
 ## Authentication

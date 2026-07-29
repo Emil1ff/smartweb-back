@@ -42,6 +42,7 @@ Field mutation `data_fields`, `schema_change_plans`, `application_drafts`, audit
 | `PATCH /applications/{id}/relations/{rid}` | onDelete/required/cardinality impact; breaking plan |
 | `DELETE /applications/{id}/relations/{rid}` | record edge/page binding impact; deprecate/cleanup job |
 | `GET /applications/{id}/relations/{rid}/impact` | counts edges/records/pages; read-only |
+| `POST /applications/{id}/schema/sql-export` | Owner/Admin/Root; current draft metadata-dan tam sxem və ya tək relation üçün normalized PostgreSQL DDL + commentli JOIN nümunəsi; read-audit, draft/outbox mutation yoxdur |
 
 Default `RESTRICT`. `CASCADE` explicit confirmation + impact token tələb edir; token current schema hash-a bağlıdır.
 
@@ -60,6 +61,40 @@ child virtual FK: mtk_id → parent.id
 
 Virtual FK `application_records.data` daxilində sərbəst yazılan field deyil; `record_relations` edge-i ilə idarə
 olunur və schema/diagram/form presentation üçün metadata kimi göstərilir.
+
+### PostgreSQL SQL export
+
+Request allow-list kontraktı:
+
+```json
+{
+  "scope": "RELATION",
+  "relationId": "uuid",
+  "dialect": "POSTGRESQL",
+  "includeIndexes": true
+}
+```
+
+`scope` yalnız `FULL_SCHEMA | RELATION`, dialect isə yalnız `POSTGRESQL` ola bilər. `RELATION` üçün
+`relationId` məcburidir. Response daxilində `data.artifact` bu sahələri daşıyır:
+
+```text
+representation = NORMALIZED_DDL
+safeToExecuteAgainstSmartWebDatabase = false
+filename, content, sql, checksum, sourceRevision
+warnings, scope, prerequisites
+```
+
+Artefakt SmartWeb-in ortaq `ApplicationRecord.data JSONB` və `RecordRelation` storage cədvəllərini ifşa etmir.
+O, ayrıca PostgreSQL bazası üçün istifadəçinin model metadata-sının normalizə edilmiş təqdimatıdır. Tək relation
+export-u 1:1/1:N üçün child virtual FK, N:N üçün junction table DDL-i və həmin əlaqəni oxuyan commentli
+`SELECT ... JOIN` nümunəsi qaytarır. Tam sxem export-u bütün aktiv model/relation-ları və hər relation üçün eyni
+JOIN nümunələrini bir artefaktda verir.
+
+Identifier-lər həmişə quote edilir və PostgreSQL-in 63-byte limitinə deterministik hash suffix ilə endirilir.
+Soft-delete/deprecated resurslar çıxarılmır. `required + SET_NULL` ziddiyyəti fail-closed bloklanır; N:N required
+və delete semantikasının plain FK ilə tam ifadə edilə bilməyən hissələri warning olur. Export read-audit yazır,
+amma SQL mətnini audit payload-a, log-a və outbox-a yazmır.
 
 ## Builder pages/components
 

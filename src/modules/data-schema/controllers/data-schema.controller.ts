@@ -9,7 +9,13 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
-import { ApiBearerAuth, ApiParam, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+} from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SupportedLanguagePipe } from '@/common/pipes/supported-language.pipe';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
@@ -22,10 +28,12 @@ import {
   UpdateModelDto,
   UpdateRelationDto,
 } from '@/modules/data-schema/dto/data-schema.dto';
+import { SchemaSqlExportDto } from '@/modules/data-schema/dto/schema-sql-export.dto';
 import { FieldsService } from '@/modules/data-schema/services/fields.service';
 import { ModelsService } from '@/modules/data-schema/services/models.service';
 import { RelationsService } from '@/modules/data-schema/services/relations.service';
 import { SchemaImpactService } from '@/modules/data-schema/services/schema-impact.service';
+import { SchemaSqlExportService } from '@/modules/data-schema/services/schema-sql-export.service';
 
 @ApiTags('Dashboard builder / Data schema')
 @ApiBearerAuth()
@@ -37,7 +45,24 @@ export class DataSchemaController {
     private readonly fields: FieldsService,
     private readonly relations: RelationsService,
     private readonly impact: SchemaImpactService,
+    private readonly sqlExport: SchemaSqlExportService,
   ) {}
+
+  @Post('schema/sql-export')
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  @ApiOperation({
+    summary:
+      'Generate normalized PostgreSQL DDL for the application schema or one relation',
+  })
+  exportSql(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Body() dto: SchemaSqlExportDto,
+  ) {
+    return this.sqlExport.export(lang, actor, applicationId, dto);
+  }
 
   @Get('models')
   listModels(
