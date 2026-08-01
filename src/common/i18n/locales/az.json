@@ -273,5 +273,6 @@
   "capabilities.uninstalled": "Funksiya uğurla sistemdən çıxarıldı.",
   "capabilities.runtime.retrieved": "İstifadəçi üçün əlçatan funksiyalar uğurla əldə edildi.",
   "capabilities.runtime.bootstrap.retrieved": "Funksiyanın işləmə məlumatları uğurla əldə edildi.",
-  "capabilities.runtime.export.completed": "Qeydlər uğurla ixrac edildi."
+  "capabilities.runtime.export.completed": "Qeydlər uğurla ixrac edildi.",
+  "capabilities.runtime.search.completed": "İcazəli qeydlər üzrə axtarış uğurla tamamlandı."
 }

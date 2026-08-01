@@ -273,5 +273,6 @@
   "capabilities.uninstalled": "Функция успешно удалена из приложения.",
   "capabilities.runtime.retrieved": "Доступные функции среды выполнения успешно получены.",
   "capabilities.runtime.bootstrap.retrieved": "Данные запуска функции успешно получены.",
-  "capabilities.runtime.export.completed": "Записи успешно экспортированы."
+  "capabilities.runtime.export.completed": "Записи успешно экспортированы.",
+  "capabilities.runtime.search.completed": "Поиск записей с учетом разрешений успешно завершен."
 }

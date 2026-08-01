@@ -444,33 +444,36 @@ const DEFINITIONS: readonly CapabilityDefinition[] = [
     },
     'BETA',
   ),
-  planned({
-    key: 'search.application-search',
-    category: 'SEARCH',
-    name: t(
-      'Tətbiqdaxili axtarış',
-      'Application search',
-      'Поиск по приложению',
-    ),
-    description: t(
-      'İcazə və sahiblik qaydalarını qoruyan tam mətn axtarışı.',
-      'Full-text search that preserves permissions and ownership.',
-      'Полнотекстовый поиск с учетом разрешений и владения.',
-    ),
-    feature: t(
-      'Çoxmodel axtarışı',
-      'Cross-model search',
-      'Поиск по нескольким моделям',
-    ),
-    requirement: t(
-      'Axtarış provayderi hazırlanmalıdır.',
-      'Search provider must be implemented.',
-      'Необходимо реализовать провайдер поиска.',
-    ),
-    configKeys: ['modelKeys', 'searchableFields', 'resultLimit'],
-    panelBinding: 'OPTIONAL',
-    roleBinding: 'OPTIONAL',
-  }),
+  available(
+    {
+      key: 'search.application-search',
+      category: 'SEARCH',
+      name: t(
+        'Tətbiqdaxili axtarış',
+        'Application search',
+        'Поиск по приложению',
+      ),
+      description: t(
+        'İcazə və sahiblik qaydalarını qoruyan çoxmodel axtarışı.',
+        'Cross-model search that preserves permissions and ownership.',
+        'Поиск по нескольким моделям с учетом разрешений и владения.',
+      ),
+      feature: t(
+        'Çoxmodel və icazə əsaslı nəticələr',
+        'Cross-model permission-scoped results',
+        'Результаты по нескольким моделям с учетом разрешений',
+      ),
+      requirement: t(
+        'Axtarılacaq modellərdə searchable sahələr və View icazəsi olmalıdır.',
+        'Configured models require searchable fields and View permission.',
+        'В моделях должны быть поля поиска и разрешение View.',
+      ),
+      configKeys: ['modelKeys', 'resultLimit'],
+      panelBinding: 'OPTIONAL',
+      roleBinding: 'OPTIONAL',
+    },
+    'BETA',
+  ),
   planned({
     key: 'location.maps',
     category: 'LOCATION',

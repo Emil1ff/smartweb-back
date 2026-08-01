@@ -11,6 +11,8 @@ import { CapabilityRuntimeService } from '@/modules/capabilities/services/capabi
 import { ReportsExportProvider } from '@/modules/capabilities/providers/reports-export.provider';
 import { ReportsExportService } from '@/modules/capabilities/services/reports-export.service';
 import { RecordsModule } from '@/modules/records/records.module';
+import { ApplicationSearchProvider } from '@/modules/capabilities/providers/application-search.provider';
+import { ApplicationSearchService } from '@/modules/capabilities/services/application-search.service';
 
 @Module({
   imports: [ApplicationsModule, ApplicationAccessModule, RecordsModule],
@@ -26,6 +28,8 @@ import { RecordsModule } from '@/modules/records/records.module';
     CapabilityRuntimeService,
     ReportsExportProvider,
     ReportsExportService,
+    ApplicationSearchProvider,
+    ApplicationSearchService,
   ],
   exports: [
     CapabilityRegistryService,

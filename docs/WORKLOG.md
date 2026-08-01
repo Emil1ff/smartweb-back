@@ -1984,3 +1984,28 @@ Yoxlama:
 - Backend build və ESLint uğurlu; tam Jest `45/45 suite, 157/157 test` keçdi.
 - Landing canlı HTTP audit `89/89`; OpenAPI contract audit `232 operation /
   111 schema`; frontend ESLint və production build uğurlu oldu.
+
+## 2026-08-02 — Permission-aware Application Search provider-i
+
+- `search.application-search` reklam xarakterli `PLANNED` maddədən real,
+  provider-backed `BETA` capability-yə keçirildi.
+- Installation konfiqurasiyasına model allow-list-i və nəticə limiti əlavə edildi;
+  eligibility yoxlaması modelin eyni application-a aid olmasını və ən az bir
+  aktiv `searchable` sahəsinin mövcudluğunu tələb edir.
+- Runtime axtarışı hər model üçün mövcud Record Engine-dən istifadə edir. Buna
+  görə model `View`, RBAC, ownership və record-scope qaydaları ayrıca tətbiq
+  olunur; icazəsiz modelin mövcudluğu nəticəyə sızdırılmır.
+- Swagger-a real runtime endpoint əlavə edildi:
+  `POST /api/{lang}/applications/{applicationId}/runtime/capabilities/search.application-search/search`.
+- Capability Center canlı auditi model yaratma, provider eligibility,
+  installation, activation, publish, record yaratma və real axtarış nəticəsini
+  əhatə edəcək şəkildə genişləndirildi.
+- Backend build və ESLint uğurlu; capability fokuslu Jest yoxlaması
+  `8/8 suite, 22/22 test` keçdi.
+- Tam backend Jest yoxlaması `47/47 suite, 162/162 test` keçdi.
+- Canlı Capability Center auditi `22/22` HTTP addımı ilə real axtarış
+  nəticəsinə qədər uğurlu oldu; OpenAPI kontraktı `233 operation / 112 schema`
+  ilə keçdi.
+- Frontend quraşdırma modalında searchable cədvəl allow-list-i və hər cədvəl
+  üzrə nəticə limiti üçün işlək sazlama UI-si əlavə edildi; frontend ESLint və
+  production build uğurlu oldu.

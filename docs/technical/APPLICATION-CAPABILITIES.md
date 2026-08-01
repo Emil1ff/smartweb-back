@@ -53,7 +53,7 @@ Aşağıdakılar backend-də real işləyir və Swagger kontraktında mövcuddur
 
 ### 2.2. Hazırda işlək və planlaşdırılan provider-lər
 
-Kataloqda ilk real əlavə provider mövcuddur:
+Kataloqda iki real əlavə provider mövcuddur:
 
 - `analytics.reports-export` `BETA`, `providerRegistered: true` və `installable: true` qaytarır;
 - installation `DRAFT → ACTIVE → SUSPENDED → UNINSTALLED` lifecycle-ını keçir;
@@ -61,11 +61,15 @@ Kataloqda ilk real əlavə provider mövcuddur:
 - record engine-in model, rol, ownership və record-scope qaydaları saxlanılaraq CSV/JSON ixrac edilir;
 - ixrac limiti provider config-də `1–100` aralığında idarə olunur;
 - runtime endpoint təhlükəsiz məzmun, MIME tipi, fayl adı və sətir sayını qaytarır.
+- `search.application-search` `BETA`, `providerRegistered: true` və `installable: true` qaytarır;
+- yalnız installation config-də icazə verilmiş və `searchable` sahəsi olan modellərdə axtarır;
+- model `View`, ownership və record-scope qaydaları hər model üçün Record Engine tərəfindən yenidən tətbiq olunur;
+- bir modelə giriş yoxdursa onun mövcudluğu və qeydləri runtime istifadəçisinə sızdırılmır.
 
 Məhdudiyyətlər:
 
 - hazırkı 10 `CORE` maddə ayrıca quraşdırılmır, çünki onlar tətbiqin daxili nüvəsidir;
-- qalan 11 `PLANNED` maddə görünür, amma real provider tamamlanana qədər quraşdırılmır;
+- qalan 10 `PLANNED` maddə görünür, amma real provider tamamlanana qədər quraşdırılmır;
 - video görüş, chat, randevu, ödəniş və digər planlaşdırılmış funksiyaların biznes runtime-ı hələ mövcud deyil;
 - managed credential vault/reference storage hələ qurulmayıb;
 - doctor–patient kimi record-level relationship authorization hələ capability runtime-a inteqrasiya edilməyib.
@@ -123,19 +127,21 @@ Bu maddələr hazırda real platform imkanlarıdır, amma installation kimi qura
 | `core.audit`              | `SECURITY`      | `CORE` | Audit jurnalı işləkdir                                            |
 | `core.domains-publishing` | `CONTENT`       | `CORE` | Preview, versioned publish və domen infrastrukturu işləkdir       |
 
-### 4.2. BETA — 1 işlək əlavə provider
+### 4.2. BETA — 2 işlək əlavə provider
 
 | Açar                       | Kateqoriya  | Status | Hazırkı vəziyyət |
 | -------------------------- | ----------- | ------ | --------------- |
 | `analytics.reports-export` | `ANALYTICS` | `BETA` | Panel/rol və record icazələrini qoruyan real CSV/JSON ixrac provider-i işləkdir |
+| `search.application-search` | `SEARCH` | `BETA` | Konfiqurasiya olunmuş modellərdə permission-aware real axtarış provider-i işləkdir |
 
 Runtime endpoint:
 
 ```http
 POST /api/{lang}/applications/{applicationId}/runtime/capabilities/analytics.reports-export/export
+POST /api/{lang}/applications/{applicationId}/runtime/capabilities/search.application-search/search
 ```
 
-### 4.3. PLANNED — 11 gələcək provider
+### 4.3. PLANNED — 10 gələcək provider
 
 Bu maddələr kataloqda dürüst şəkildə görünür, lakin hamısı `installable: false` və `providerRegistered: false` qaytarır.
 
@@ -148,7 +154,6 @@ Bu maddələr kataloqda dürüst şəkildə görünür, lakin hamısı `installa
 | `automation.webhooks`         | `AUTOMATION`    | `PLANNED` | İmzalı webhook çatdırılma worker-i yoxdur                 |
 | `automation.forms-approvals`  | `AUTOMATION`    | `PLANNED` | Workflow və approval mühərriki yoxdur                     |
 | `commerce.payments-billing`   | `COMMERCE`      | `PLANNED` | Ödəniş və faktura provider-i yoxdur                       |
-| `search.application-search`   | `SEARCH`        | `PLANNED` | Application search index provider-i yoxdur                |
 | `location.maps`               | `LOCATION`      | `PLANNED` | Xəritə/geokod provider-i yoxdur                           |
 | `documents.pdf-esign`         | `DOCUMENTS`     | `PLANNED` | PDF və elektron imza provider-i yoxdur                    |
 | `integration.external-api`    | `INTEGRATION`   | `PLANNED` | Təhlükəsiz xarici API icraçısı və credential vault yoxdur |

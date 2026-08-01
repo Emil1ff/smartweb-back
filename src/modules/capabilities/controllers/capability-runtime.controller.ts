@@ -2,6 +2,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Post,
@@ -20,6 +21,8 @@ import { CapabilityRuntimeQueryDto } from '@/modules/capabilities/dto/applicatio
 import { CapabilityRuntimeService } from '@/modules/capabilities/services/capability-runtime.service';
 import { ExportCapabilityRecordsDto } from '@/modules/capabilities/dto/export-capability-records.dto';
 import { ReportsExportService } from '@/modules/capabilities/services/reports-export.service';
+import { SearchCapabilityRecordsDto } from '@/modules/capabilities/dto/search-capability-records.dto';
+import { ApplicationSearchService } from '@/modules/capabilities/services/application-search.service';
 
 @ApiTags('Application capabilities / Runtime')
 @ApiBearerAuth()
@@ -29,6 +32,7 @@ export class CapabilityRuntimeController {
   constructor(
     private readonly runtime: CapabilityRuntimeService,
     private readonly reportsExport: ReportsExportService,
+    private readonly applicationSearch: ApplicationSearchService,
   ) {}
 
   @Get('manifest')
@@ -69,6 +73,7 @@ export class CapabilityRuntimeController {
   }
 
   @Post('analytics.reports-export/export')
+  @HttpCode(200)
   @ApiOperation({
     summary:
       'Export permitted records through the Reports and export capability',
@@ -82,5 +87,21 @@ export class CapabilityRuntimeController {
     @Body() dto: ExportCapabilityRecordsDto,
   ) {
     return this.reportsExport.export(lang, actor, applicationId, dto);
+  }
+
+  @Post('search.application-search/search')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Search permitted records across configured application models',
+    description:
+      'Requires an active Application search installation. Model View permission, ownership and record scopes are enforced independently for every configured model.',
+  })
+  searchRecords(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Body() dto: SearchCapabilityRecordsDto,
+  ) {
+    return this.applicationSearch.search(lang, actor, applicationId, dto);
   }
 }

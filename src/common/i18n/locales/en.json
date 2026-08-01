@@ -273,5 +273,6 @@
   "capabilities.uninstalled": "Capability uninstalled successfully.",
   "capabilities.runtime.retrieved": "Effective runtime capabilities retrieved successfully.",
   "capabilities.runtime.bootstrap.retrieved": "Capability runtime bootstrap retrieved successfully.",
-  "capabilities.runtime.export.completed": "Records exported successfully."
+  "capabilities.runtime.export.completed": "Records exported successfully.",
+  "capabilities.runtime.search.completed": "Permission-scoped record search completed successfully."
 }

@@ -32,7 +32,7 @@ export type CapabilityEligibilityIssue = {
 
 type EligibilityDb = Pick<
   Prisma.TransactionClient,
-  'applicationPanel' | 'applicationRole' | 'applicationCapability'
+  'applicationPanel' | 'applicationRole' | 'applicationCapability' | 'dataModel'
 >;
 
 @Injectable()
@@ -85,6 +85,22 @@ export class CapabilityEligibilityService {
       if (configIssues.length) configuration = false;
       checks.push(
         ...configIssues.map((issue) =>
+          this.issue(issue.code, issue.path, issue.message),
+        ),
+      );
+      const providerImplementation = this.registry.provider(definition.key);
+      const providerIssues = providerImplementation?.validateEligibility
+        ? await providerImplementation.validateEligibility(
+            {
+              applicationId: candidate.applicationId,
+              config: candidate.config,
+            },
+            db,
+          )
+        : [];
+      if (providerIssues.length) configuration = false;
+      checks.push(
+        ...providerIssues.map((issue) =>
           this.issue(issue.code, issue.path, issue.message),
         ),
       );

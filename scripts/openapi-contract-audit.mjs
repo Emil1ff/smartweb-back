@@ -44,8 +44,8 @@ async function main() {
   const schemas = Object.keys(document.components?.schemas ?? {});
 
   assert(document.openapi === '3.0.0', 'Unexpected OpenAPI version.');
-  assert(operations.length === 232, 'OpenAPI operation count drifted.');
-  assert(schemas.length === 111, 'OpenAPI schema count drifted.');
+  assert(operations.length === 233, 'OpenAPI operation count drifted.');
+  assert(schemas.length === 112, 'OpenAPI schema count drifted.');
   assert(
     operations.every((value) => value.operationId && value.tags?.length),
     'Every operation must have operationId and at least one tag.',
@@ -213,6 +213,20 @@ async function main() {
   assert(
     isBearerRequirement(resolvedSecurity(document, capabilityManifest)),
     'Capability runtime manifest must require bearer auth.',
+  );
+  const capabilitySearch = operation(
+    document,
+    'post',
+    '/api/{lang}/applications/{applicationId}/runtime/capabilities/search.application-search/search',
+  );
+  assert(
+    isBearerRequirement(resolvedSecurity(document, capabilitySearch)),
+    'Application search runtime must require bearer auth.',
+  );
+  assert(
+    capabilitySearch.requestBody?.content?.['application/json']?.schema
+      ?.$ref === '#/components/schemas/SearchCapabilityRecordsDto',
+    'Application search request contract is missing.',
   );
   const landingSubmission = operation(
     document,

@@ -1,3 +1,5 @@
+import type { Prisma } from '@prisma/client';
+
 export const CAPABILITY_AVAILABILITIES = [
   'CORE',
   'AVAILABLE',
@@ -88,6 +90,11 @@ export interface CapabilityProvider {
   readonly version: number;
 
   validateConfig?(config: Record<string, unknown>): CapabilityValidationIssue[];
+
+  validateEligibility?(
+    context: Pick<CapabilityProviderContext, 'applicationId' | 'config'>,
+    db: Pick<Prisma.TransactionClient, 'dataModel'>,
+  ): Promise<CapabilityValidationIssue[]> | CapabilityValidationIssue[];
 
   manifest?(
     context: CapabilityProviderContext,

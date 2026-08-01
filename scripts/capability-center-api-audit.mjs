@@ -96,12 +96,22 @@ async function main() {
   const reports = items.find(
     ({ key }) => key === 'analytics.reports-export',
   );
+  const search = items.find(
+    ({ key }) => key === 'search.application-search',
+  );
   assert(
     reports?.availability === 'BETA' &&
       reports.installable === true &&
       reports.providerRegistered === true,
     'Reports export must be backed by the native provider',
     reports,
+  );
+  assert(
+    search?.availability === 'BETA' &&
+      search.installable === true &&
+      search.providerRegistered === true,
+    'Application search must be backed by the native provider',
+    search,
   );
   assert(
     video?.availability === 'PLANNED' &&
@@ -117,7 +127,7 @@ async function main() {
     { token },
   );
   assert(
-    planned.data.items.length === 11 &&
+    planned.data.items.length === 10 &&
       planned.data.items.every(
         (item) => item.availability === 'PLANNED' && !item.installable,
       ),
@@ -282,6 +292,126 @@ async function main() {
     activatedReports.data.capability.status === 'ACTIVE',
     'Eligible native reports provider did not activate',
     activatedReports.data.capability,
+  );
+
+  const searchableModel = await request(
+    'POST',
+    `/az/applications/${applicationId}/models`,
+    {
+      token,
+      expected: [201],
+      body: {
+        key: 'article',
+        name: 'Article',
+        pluralName: 'Articles',
+        fields: [
+          {
+            key: 'title',
+            label: 'Title',
+            type: 'TEXT',
+            required: true,
+            indexed: true,
+            searchable: true,
+          },
+          {
+            key: 'body',
+            label: 'Body',
+            type: 'LONG_TEXT',
+            searchable: true,
+          },
+        ],
+      },
+    },
+  );
+  assert(
+    searchableModel.data.model.key === 'article',
+    'Search audit model was not created',
+    searchableModel,
+  );
+
+  const searchEligibility = await request(
+    'POST',
+    `/az/applications/${applicationId}/capabilities/eligibility`,
+    {
+      token,
+      body: {
+        capabilityKey: 'search.application-search',
+        config: { modelKeys: ['article'], resultLimit: 5 },
+        panelIds: [panel.id],
+        roleBindings: [{ roleId: role.id, scope: 'ACCESS' }],
+      },
+    },
+  );
+  assert(
+    searchEligibility.data.eligibility.eligible === true,
+    'Application search should be eligible for a searchable model',
+    searchEligibility.data.eligibility,
+  );
+  const installedSearch = await request(
+    'POST',
+    `/az/applications/${applicationId}/capabilities`,
+    {
+      token,
+      expected: [201],
+      body: {
+        capabilityKey: 'search.application-search',
+        config: { modelKeys: ['article'], resultLimit: 5 },
+        panelIds: [panel.id],
+        roleBindings: [{ roleId: role.id, scope: 'ACCESS' }],
+      },
+    },
+  );
+  const activatedSearch = await request(
+    'POST',
+    `/az/applications/${applicationId}/capabilities/${installedSearch.data.capability.id}/activate`,
+    {
+      token,
+      body: { version: installedSearch.data.capability.version },
+    },
+  );
+  assert(
+    activatedSearch.data.capability.status === 'ACTIVE',
+    'Application search provider did not activate',
+    activatedSearch.data.capability,
+  );
+
+  const draft = await request(
+    'GET',
+    `/az/applications/${applicationId}/draft`,
+    { token },
+  );
+  await request('POST', `/az/applications/${applicationId}/publish`, {
+    token,
+    expected: [201],
+    body: { expectedRevision: draft.data.draft.revision },
+  });
+  const article = await request(
+    'POST',
+    `/az/applications/${applicationId}/data/article`,
+    {
+      token,
+      expected: [201],
+      body: {
+        data: {
+          title: `SmartWeb capability ${runId}`,
+          body: 'Permission-aware application search audit record',
+        },
+      },
+    },
+  );
+  const searchResult = await request(
+    'POST',
+    `/az/applications/${applicationId}/runtime/capabilities/search.application-search/search`,
+    {
+      token,
+      body: { query: 'SmartWeb', modelKeys: ['article'], limit: 5 },
+    },
+  );
+  assert(
+    searchResult.data.resultCount === 1 &&
+      searchResult.data.groups[0]?.records[0]?.id === article.data.record.id,
+    'Application search did not return the permitted matching record',
+    searchResult.data,
   );
 
   console.log(
