@@ -2009,3 +2009,25 @@ Yoxlama:
 - Frontend quraşdırma modalında searchable cədvəl allow-list-i və hər cədvəl
   üzrə nəticə limiti üçün işlək sazlama UI-si əlavə edildi; frontend ESLint və
   production build uğurlu oldu.
+
+## 2026-08-02 — Azure production yenilənməsi
+
+- Backend və frontend təqdimat dəyişiklikləri fast-forward qaydasında remote
+  `main` branch-lərinə göndərildi.
+- Azure VM-də əvvəlki fayl-kopyası deployment tarixli backup qovluğu kimi
+  qorundu və `/home/azureuser/smart-back` real Git repository kimi yenidən
+  quruldu.
+- Production `.env.production`, PostgreSQL və Redis named volume-ları
+  qorundu; `docker compose down -v` və database silən heç bir əməliyyat
+  işlədilmədi.
+- Fayl yükləmələrinin image rebuild zamanı itməməsi üçün ayrıca
+  `smart-back_files_data` named volume-u production compose-a əlavə edildi.
+- Production image `d499962` commit-indən build edildi; Prisma bütün `36`
+  migration-u yoxladı və pending migration tapmadı.
+- Köhnə production environment-də SMTP host mövcud olmadığı üçün fail-fast
+  restart loop aşkarlandı. Natamam mail konfiqurasiyasının API-ni dayandırmaması
+  üçün `SMTP_ENABLED=false` edildi; real SMTP credential əlavə olunana qədər
+  production mail göndərişi qəsdən bağlıdır.
+- App, PostgreSQL və Redis container-ləri healthy vəziyyətə gəldi; public
+  `/api/health/live`, `/api/health/ready` və `/docs-json` endpoint-ləri HTTP 200
+  qaytardı.
