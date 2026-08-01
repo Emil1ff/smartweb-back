@@ -55,6 +55,10 @@ services:
         condition: service_healthy
     expose:
       - '3000'
+    volumes:
+      # User uploads must survive application image rebuilds and container
+      # replacement during deployments.
+      - files_data:/var/lib/smartweb/files
     healthcheck:
       test:
         [
@@ -86,6 +90,7 @@ services:
 volumes:
   postgres_data:
   redis_data:
+  files_data:
 
 networks:
   internal:
