@@ -37,6 +37,8 @@ import { FilesModule } from '@/modules/files/files.module';
 import { domainConfig } from '@/config/domain.config';
 import { SystemModule } from '@/modules/system/system.module';
 import { LandingModule } from '@/modules/landing/landing.module';
+import { CapabilitiesModule } from '@/modules/capabilities/capabilities.module';
+import { PlatformDashboardModule } from '@/modules/platform-dashboard/platform-dashboard.module';
 
 @Module({
   imports: [
@@ -80,6 +82,8 @@ import { LandingModule } from '@/modules/landing/landing.module';
     FilesModule,
     SystemModule,
     LandingModule,
+    CapabilitiesModule,
+    PlatformDashboardModule,
   ],
   controllers: [AppController],
   providers: [

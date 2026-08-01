@@ -255,5 +255,20 @@
   "applicationCatalog.template.created": "Application template created successfully.",
   "applicationCatalog.template.updated": "Application template updated successfully.",
   "applicationCatalog.theme.created": "Application theme created successfully.",
-  "applicationCatalog.theme.updated": "Application theme updated successfully."
+  "applicationCatalog.theme.updated": "Application theme updated successfully.",
+  "capabilityCatalog.retrieved": "Capability catalog retrieved successfully.",
+  "capabilityCatalog.detail.retrieved": "Capability definition retrieved successfully.",
+  "capabilities.list.retrieved": "Application capabilities retrieved successfully.",
+  "capabilities.detail.retrieved": "Application capability retrieved successfully.",
+  "capabilities.installed": "Capability installed as a draft successfully.",
+  "capabilities.updated": "Capability configuration updated successfully.",
+  "capabilities.bindings.updated": "Capability panel and role bindings updated successfully.",
+  "capabilities.eligibility.checked": "Capability eligibility checked successfully.",
+  "capabilities.activated": "Capability activated successfully.",
+  "capabilities.suspended": "Capability suspended successfully.",
+  "capabilities.uninstall.previewed": "Capability uninstall impact calculated successfully.",
+  "capabilities.uninstalled": "Capability uninstalled successfully.",
+  "capabilities.runtime.retrieved": "Effective runtime capabilities retrieved successfully.",
+  "capabilities.runtime.bootstrap.retrieved": "Capability runtime bootstrap retrieved successfully.",
+  "capabilities.runtime.export.completed": "Records exported successfully."
 }

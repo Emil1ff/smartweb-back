@@ -15,6 +15,7 @@ import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { ApplicationRuntimePolicyService } from '@/modules/application-access/policies/application-runtime-policy.service';
 import { ApplicationUiPolicyService } from '@/modules/application-access/policies/application-ui-policy.service';
+import { CapabilityRuntimeService } from '@/modules/capabilities/services/capability-runtime.service';
 import type { PublishingSnapshot } from '@/modules/publishing/services/publishing-compiler.service';
 import { selectRuntimeSchema } from '@/modules/publishing/services/runtime-schema-selection';
 
@@ -24,6 +25,7 @@ export class ApplicationRuntimeService {
     private readonly prisma: PrismaService,
     private readonly runtimePolicy: ApplicationRuntimePolicyService,
     private readonly uiPolicy: ApplicationUiPolicyService,
+    private readonly capabilityRuntime: CapabilityRuntimeService,
   ) {}
 
   async bootstrap(
@@ -72,6 +74,16 @@ export class ApplicationRuntimeService {
           })),
       }))
       .filter(({ pages }) => pages.length > 0);
+    const capabilities = actor
+      ? (
+          await this.capabilityRuntime.resolveManifestData(
+            lang,
+            actor,
+            applicationId,
+            {},
+          )
+        ).capabilities
+      : [];
     return this.response(lang, 'publishing.runtime.bootstrap.retrieved', {
       application: this.application(
         snapshot,
@@ -86,6 +98,7 @@ export class ApplicationRuntimeService {
         isOwner: scope.isOwner,
       },
       panels,
+      capabilities,
     });
   }
 

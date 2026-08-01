@@ -2,9 +2,11 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import {
   ApplicationAccessMode,
+  ApplicationCapabilityStatus,
   ApplicationPanelMode,
   ApplicationPanelSurfaceType,
   BuilderPageStatus,
@@ -238,6 +240,25 @@ export class PanelsService {
     }
     const { version, ...changes } = dto;
     const panel = await this.prisma.$transaction(async (tx) => {
+      await this.lockApplication(tx, applicationId);
+      if (changes.isActive === false) {
+        const capabilityBindingCount =
+          await tx.applicationCapabilityPanel.count({
+            where: {
+              applicationId,
+              panelId,
+              capability: {
+                status: { not: ApplicationCapabilityStatus.UNINSTALLED },
+              },
+            },
+          });
+        if (capabilityBindingCount)
+          throw new ConflictException({
+            code: 'APPLICATION_PANEL_CAPABILITY_BINDING_IN_USE',
+            message:
+              'A panel used by an installed application capability cannot be deleted or deactivated.',
+          });
+      }
       if (changes.isDefault)
         await tx.applicationPanel.updateMany({
           where: {
@@ -380,6 +401,22 @@ export class PanelsService {
       });
     });
     return this.response(lang, 'builder.panel.updated', { panel: updated });
+  }
+
+  private async lockApplication(
+    tx: Prisma.TransactionClient,
+    applicationId: string,
+  ) {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "Application"
+      WHERE "id" = ${applicationId}::uuid AND "deletedAt" IS NULL
+      FOR UPDATE
+    `;
+    if (!rows.length)
+      throw new NotFoundException({
+        code: 'APPLICATION_NOT_FOUND',
+        message: 'Application was not found.',
+      });
   }
 
   private response(

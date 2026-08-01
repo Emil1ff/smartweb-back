@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  ApplicationCapabilityStatus,
   ApplicationMemberRole,
   ApplicationMembershipStatus,
   ApplicationRecordScope,
@@ -286,6 +287,21 @@ export class ApplicationRbacService {
       });
     await this.prisma.$transaction(async (tx) => {
       await this.lockApplication(tx, applicationId);
+      const capabilityBindingCount = await tx.applicationCapabilityRole.count({
+        where: {
+          applicationId,
+          roleId,
+          capability: {
+            status: { not: ApplicationCapabilityStatus.UNINSTALLED },
+          },
+        },
+      });
+      if (capabilityBindingCount)
+        throw new ConflictException({
+          code: 'APPLICATION_ROLE_CAPABILITY_BINDING_IN_USE',
+          message:
+            'A role used by an installed application capability cannot be deleted or deactivated.',
+        });
       const assignmentCount = await tx.applicationRoleAssignment.count({
         where: { roleId },
       });

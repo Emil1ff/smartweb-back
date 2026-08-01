@@ -109,6 +109,20 @@ enum ApplicationPanelSurfaceType {
   LANDING
 }
 
+enum ApplicationCapabilityStatus {
+  DRAFT
+  ACTIVE
+  SUSPENDED
+  UNINSTALLED
+}
+
+enum CapabilityAudienceScope {
+  ACCESS
+  INITIATOR
+  PARTICIPANT
+  MODERATOR
+}
+
 enum BuilderPageType {
   CUSTOM
   DATA_TABLE
@@ -467,6 +481,7 @@ model Application {
   fileAssets         FileAsset[]
   domains            DomainMapping[]
   landingSite        LandingSite?
+  capabilities       ApplicationCapability[]
 
   @@unique([workspaceId, slug])
   @@index([workspaceId, status, deletedAt])
@@ -550,10 +565,11 @@ model ApplicationPanel {
   createdAt     DateTime                    @default(now())
   updatedAt     DateTime                    @updatedAt
 
-  application   Application            @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  application   Application                  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   pages         BuilderPage[]
   audienceRoles ApplicationPanelRole[]
   landingSite   LandingSite?
+  capabilities  ApplicationCapabilityPanel[]
 
   @@unique([applicationId, key])
   @@unique([applicationId, slug])
@@ -1031,9 +1047,11 @@ model ApplicationRole {
   memberships              ApplicationRoleAssignment[]
   invitations              ApplicationInvitationRole[]
   panels                   ApplicationPanelRole[]
+  capabilities             ApplicationCapabilityRole[]
   registrationApplications Application[]               @relation("ApplicationRegistrationRole")
 
   @@unique([applicationId, normalizedName])
+  @@unique([applicationId, id])
   @@index([applicationId, isActive, deletedAt])
   @@index([applicationId, isDefault, isOwner])
 }
@@ -1106,6 +1124,70 @@ model ApplicationInvitationRole {
 
   @@id([invitationId, roleId])
   @@index([roleId])
+}
+
+model ApplicationCapability {
+  id                  String                      @id @default(uuid()) @db.Uuid
+  applicationId       String                      @db.Uuid
+  capabilityKey       String
+  manifestVersion     Int                         @default(1)
+  displayName         String?
+  status              ApplicationCapabilityStatus @default(DRAFT)
+  config              Json?
+  version             Int                         @default(1)
+  installedBy         String                      @db.Uuid
+  updatedBy           String                      @db.Uuid
+  installedAt         DateTime                    @default(now())
+  updatedAt           DateTime                    @updatedAt
+  activatedAt         DateTime?
+  suspendedAt         DateTime?
+  uninstalledAt       DateTime?
+  uninstalledBy       String?                     @db.Uuid
+  statusReason        String?
+  lastValidation      Json?
+  lastValidatedAt     DateTime?
+  lastValidationValid Boolean?
+
+  application   Application                  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  panelBindings ApplicationCapabilityPanel[]
+  roleBindings  ApplicationCapabilityRole[]
+
+  @@unique([applicationId, capabilityKey])
+  @@unique([applicationId, id])
+  @@index([applicationId, status])
+  @@index([capabilityKey, status])
+}
+
+model ApplicationCapabilityPanel {
+  applicationId String   @db.Uuid
+  capabilityId  String   @db.Uuid
+  panelId       String   @db.Uuid
+  config        Json?
+  version       Int      @default(1)
+  assignedBy    String   @db.Uuid
+  assignedAt    DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  capability ApplicationCapability @relation(fields: [applicationId, capabilityId], references: [applicationId, id], onDelete: Cascade)
+  panel      ApplicationPanel      @relation(fields: [applicationId, panelId], references: [applicationId, id], onDelete: Cascade)
+
+  @@id([capabilityId, panelId])
+  @@index([applicationId, panelId])
+}
+
+model ApplicationCapabilityRole {
+  applicationId String                  @db.Uuid
+  capabilityId  String                  @db.Uuid
+  roleId        String                  @db.Uuid
+  scope         CapabilityAudienceScope @default(ACCESS)
+  assignedBy    String                  @db.Uuid
+  assignedAt    DateTime                @default(now())
+
+  capability ApplicationCapability @relation(fields: [applicationId, capabilityId], references: [applicationId, id], onDelete: Cascade)
+  role       ApplicationRole       @relation(fields: [applicationId, roleId], references: [applicationId, id], onDelete: Cascade)
+
+  @@id([capabilityId, roleId, scope])
+  @@index([applicationId, roleId, scope])
 }
 
 model WorkspaceMembership {

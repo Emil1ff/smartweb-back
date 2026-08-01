@@ -21,5 +21,6 @@ import { RecordPrincipalService } from '@/modules/records/services/record-princi
     RecordQueryService,
     RecordsService,
   ],
+  exports: [RecordQueryService],
 })
 export class RecordsModule {}

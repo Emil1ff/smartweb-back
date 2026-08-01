@@ -10,6 +10,7 @@ import {
 import { PrismaService } from '@/database/prisma.service';
 import { ApplicationRuntimePolicyService } from '@/modules/application-access/policies/application-runtime-policy.service';
 import { ApplicationUiPolicyService } from '@/modules/application-access/policies/application-ui-policy.service';
+import { CapabilityRuntimeService } from '@/modules/capabilities/services/capability-runtime.service';
 import { ApplicationRuntimeService } from '@/modules/publishing/services/application-runtime.service';
 import type { PublishingSnapshot } from '@/modules/publishing/services/publishing-compiler.service';
 
@@ -64,10 +65,14 @@ describe('ApplicationRuntimeService live access metadata', () => {
     const uiPolicy = {
       allows: jest.fn().mockReturnValue(true),
     } as unknown as ApplicationUiPolicyService;
+    const capabilityRuntime = {
+      resolveManifestData: jest.fn(),
+    } as unknown as CapabilityRuntimeService;
     const service = new ApplicationRuntimeService(
       prisma,
       runtimePolicy,
       uiPolicy,
+      capabilityRuntime,
     );
 
     const response = await service.bootstrap('az', undefined, 'application-id');
@@ -171,10 +176,14 @@ describe('ApplicationRuntimeService live access metadata', () => {
     const uiPolicy = {
       allows: jest.fn().mockReturnValue(true),
     } as unknown as ApplicationUiPolicyService;
+    const capabilityRuntime = {
+      resolveManifestData: jest.fn(),
+    } as unknown as CapabilityRuntimeService;
     const service = new ApplicationRuntimeService(
       prisma,
       runtimePolicy,
       uiPolicy,
+      capabilityRuntime,
     );
 
     const response = await service.bootstrap('az', undefined, 'application-id');

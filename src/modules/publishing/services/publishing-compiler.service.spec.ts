@@ -11,6 +11,7 @@ import { PrismaService } from '@/database/prisma.service';
 import { ApplicationUiPolicyService } from '@/modules/application-access/policies/application-ui-policy.service';
 import { ComponentGridService } from '@/modules/builder/services/component-grid.service';
 import { ComponentRegistryService } from '@/modules/builder/services/component-registry.service';
+import { CapabilityRegistryService } from '@/modules/capabilities/services/capability-registry.service';
 import {
   PublishingCompilerService,
   type PublishingSnapshot,
@@ -24,21 +25,33 @@ describe('PublishingCompilerService registration topology', () => {
   const componentGrid = {
     validate: jest.fn(),
   } as unknown as ComponentGridService;
+  const capabilityRegistry = {
+    definition: jest.fn(),
+  } as unknown as CapabilityRegistryService;
   const service = new PublishingCompilerService(
     {} as PrismaService,
     new ComponentRegistryService(),
     componentGrid,
     uiPolicy,
+    capabilityRegistry,
   );
 
   beforeEach(() => {
     jest.clearAllMocks();
     (uiPolicy.validate as jest.Mock).mockReturnValue([]);
     (uiPolicy.actionPolicies as jest.Mock).mockReturnValue([]);
+    (capabilityRegistry.definition as jest.Mock).mockReturnValue({
+      installable: true,
+      providerRegistered: true,
+    });
   });
 
   it('loads snapshots only for non-deleted previewable applications', async () => {
-    const findFirstOrThrow = jest.fn().mockResolvedValue({ id: 'app-id' });
+    let capturedQuery: unknown;
+    const findFirstOrThrow = jest.fn((query: unknown) => {
+      capturedQuery = query;
+      return Promise.resolve({ id: 'app-id' });
+    });
     const guardedService = new PublishingCompilerService(
       {
         application: { findFirstOrThrow },
@@ -46,6 +59,7 @@ describe('PublishingCompilerService registration topology', () => {
       new ComponentRegistryService(),
       componentGrid,
       uiPolicy,
+      capabilityRegistry,
     );
 
     await guardedService.snapshot('app-id');
@@ -61,6 +75,17 @@ describe('PublishingCompilerService registration topology', () => {
         },
       }),
     );
+    const query = capturedQuery as {
+      include: {
+        capabilities: {
+          where: { status: string };
+          select: Record<string, unknown>;
+        };
+      };
+    };
+    expect(query.include.capabilities.where).toEqual({ status: 'ACTIVE' });
+    expect(query.include.capabilities.select).not.toHaveProperty('config');
+    expect(query.include.capabilities.select).not.toHaveProperty('installedBy');
   });
 
   it('materializes only DRAFT resources as ACTIVE and preserves hidden or deprecated state', () => {
@@ -82,6 +107,126 @@ describe('PublishingCompilerService registration topology', () => {
       DataModelStatus.ACTIVE,
       DataModelStatus.DEPRECATED,
     ]);
+  });
+
+  it('materializes active capabilities as safe runtime descriptors', () => {
+    const value = snapshot();
+    value.capabilities = [
+      {
+        id: 'video-capability',
+        capabilityKey: 'communication.video-calls',
+        manifestVersion: 1,
+        displayName: 'Consultation',
+        panelBindings: [
+          {
+            panelId: 'admin-panel',
+            panel: {
+              applicationId: 'application-id',
+              isActive: true,
+              surfaceType: ApplicationPanelSurfaceType.DASHBOARD,
+            },
+          },
+        ],
+        roleBindings: [
+          {
+            roleId: 'admin-role',
+            scope: 'INITIATOR',
+            role: {
+              applicationId: 'application-id',
+              isActive: true,
+              isOwner: false,
+              deletedAt: null,
+            },
+          },
+        ],
+      },
+    ] as never;
+
+    const materialized = service.materializeForPublish(value);
+
+    expect(materialized.capabilities).toEqual([
+      {
+        id: 'video-capability',
+        key: 'communication.video-calls',
+        version: 1,
+        displayName: 'Consultation',
+        panelIds: ['admin-panel'],
+        roleBindings: [{ roleId: 'admin-role', scope: 'INITIATOR' }],
+      },
+    ]);
+    expect(materialized.capabilities[0]).not.toHaveProperty('config');
+    expect(materialized.capabilities[0]).not.toHaveProperty('panelBindings');
+  });
+
+  it('rejects capability bindings outside active application panels and roles', () => {
+    const value = snapshot();
+    value.capabilities = [
+      {
+        id: 'invalid-capability',
+        capabilityKey: 'communication.video-calls',
+        manifestVersion: 1,
+        displayName: null,
+        panelBindings: [
+          {
+            panelId: 'foreign-panel',
+            panel: {
+              applicationId: 'foreign-application',
+              isActive: false,
+              surfaceType: ApplicationPanelSurfaceType.LANDING,
+            },
+          },
+        ],
+        roleBindings: [
+          {
+            roleId: 'foreign-role',
+            scope: 'ACCESS',
+            role: {
+              applicationId: 'foreign-application',
+              isActive: false,
+              isOwner: false,
+              deletedAt: new Date(),
+            },
+          },
+        ],
+      },
+    ] as never;
+
+    expect(service.validate(value)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'CAPABILITY_PANEL_BINDING_INVALID',
+        }),
+        expect.objectContaining({
+          code: 'CAPABILITY_ROLE_BINDING_INVALID',
+        }),
+      ]),
+    );
+  });
+
+  it('rejects active capabilities whose provider is no longer publishable', () => {
+    const value = snapshot();
+    value.capabilities = [
+      {
+        id: 'stale-capability',
+        capabilityKey: 'communication.video-calls',
+        manifestVersion: 1,
+        displayName: null,
+        panelBindings: [],
+        roleBindings: [],
+      },
+    ] as never;
+    (capabilityRegistry.definition as jest.Mock).mockReturnValue({
+      installable: false,
+      providerRegistered: false,
+    });
+
+    expect(service.validate(value)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          code: 'CAPABILITY_DEFINITION_NOT_PUBLISHABLE',
+        }),
+      ]),
+    );
   });
 
   it('rejects a hidden landing home as a publishable home page', () => {
@@ -277,6 +422,7 @@ describe('PublishingCompilerService registration topology', () => {
       ],
       models: [],
       relations: [],
+      capabilities: [],
     } as unknown as PublishingSnapshot;
   }
 });

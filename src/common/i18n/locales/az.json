@@ -255,5 +255,20 @@
   "applicationCatalog.template.created": "Tətbiq şablonu uğurla yaradıldı.",
   "applicationCatalog.template.updated": "Tətbiq şablonu uğurla yeniləndi.",
   "applicationCatalog.theme.created": "Tətbiq mövzusu uğurla yaradıldı.",
-  "applicationCatalog.theme.updated": "Tətbiq mövzusu uğurla yeniləndi."
+  "applicationCatalog.theme.updated": "Tətbiq mövzusu uğurla yeniləndi.",
+  "capabilityCatalog.retrieved": "Funksiya kataloqu uğurla əldə edildi.",
+  "capabilityCatalog.detail.retrieved": "Funksiya təsviri uğurla əldə edildi.",
+  "capabilities.list.retrieved": "Tətbiqin funksiyaları uğurla əldə edildi.",
+  "capabilities.detail.retrieved": "Tətbiq funksiyası uğurla əldə edildi.",
+  "capabilities.installed": "Funksiya qaralama kimi uğurla quraşdırıldı.",
+  "capabilities.updated": "Funksiya konfiqurasiyası uğurla yeniləndi.",
+  "capabilities.bindings.updated": "Funksiyanın panel və rol əlaqələri uğurla yeniləndi.",
+  "capabilities.eligibility.checked": "Funksiyanın uyğunluğu uğurla yoxlanıldı.",
+  "capabilities.activated": "Funksiya uğurla aktivləşdirildi.",
+  "capabilities.suspended": "Funksiya uğurla dayandırıldı.",
+  "capabilities.uninstall.previewed": "Funksiyanın silinmə təsiri uğurla hesablandı.",
+  "capabilities.uninstalled": "Funksiya uğurla sistemdən çıxarıldı.",
+  "capabilities.runtime.retrieved": "İstifadəçi üçün əlçatan funksiyalar uğurla əldə edildi.",
+  "capabilities.runtime.bootstrap.retrieved": "Funksiyanın işləmə məlumatları uğurla əldə edildi.",
+  "capabilities.runtime.export.completed": "Qeydlər uğurla ixrac edildi."
 }

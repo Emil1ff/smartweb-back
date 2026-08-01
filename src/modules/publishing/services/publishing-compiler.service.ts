@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   ApplicationAccessMode,
+  ApplicationCapabilityStatus,
   ApplicationPanelMode,
   ApplicationPanelSurfaceType,
   ApplicationRegistrationMode,
@@ -16,6 +17,7 @@ import {
 } from '@/modules/builder/services/component-grid.service';
 import { ComponentRegistryService } from '@/modules/builder/services/component-registry.service';
 import { ApplicationUiPolicyService } from '@/modules/application-access/policies/application-ui-policy.service';
+import { CapabilityRegistryService } from '@/modules/capabilities/services/capability-registry.service';
 
 export type ValidationIssue = {
   code: string;
@@ -30,6 +32,7 @@ export class PublishingCompilerService {
     private readonly componentRegistry: ComponentRegistryService,
     private readonly componentGrid: ComponentGridService,
     private readonly uiPolicy: ApplicationUiPolicyService,
+    private readonly capabilityRegistry: CapabilityRegistryService,
   ) {}
 
   snapshot(applicationId: string) {
@@ -94,6 +97,44 @@ export class PublishingCompilerService {
             isOwner: true,
           },
         },
+        capabilities: {
+          where: { status: ApplicationCapabilityStatus.ACTIVE },
+          orderBy: [{ installedAt: 'asc' }, { id: 'asc' }],
+          select: {
+            id: true,
+            capabilityKey: true,
+            manifestVersion: true,
+            displayName: true,
+            panelBindings: {
+              orderBy: [{ panelId: 'asc' }],
+              select: {
+                panelId: true,
+                panel: {
+                  select: {
+                    applicationId: true,
+                    isActive: true,
+                    surfaceType: true,
+                  },
+                },
+              },
+            },
+            roleBindings: {
+              orderBy: [{ scope: 'asc' }, { roleId: 'asc' }],
+              select: {
+                roleId: true,
+                scope: true,
+                role: {
+                  select: {
+                    applicationId: true,
+                    isActive: true,
+                    isOwner: true,
+                    deletedAt: true,
+                  },
+                },
+              },
+            },
+          },
+        },
       },
     });
   }
@@ -116,6 +157,17 @@ export class PublishingCompilerService {
           model.status === DataModelStatus.DRAFT
             ? DataModelStatus.ACTIVE
             : model.status,
+      })),
+      capabilities: snapshot.capabilities.map((capability) => ({
+        id: capability.id,
+        key: capability.capabilityKey,
+        version: capability.manifestVersion,
+        displayName: capability.displayName,
+        panelIds: capability.panelBindings.map(({ panelId }) => panelId),
+        roleBindings: capability.roleBindings.map(({ roleId, scope }) => ({
+          roleId,
+          scope,
+        })),
       })),
     };
   }
@@ -293,7 +345,57 @@ export class PublishingCompilerService {
           message: 'Relation references an inactive model.',
         });
     }
+    this.validateCapabilities(snapshot, issues);
     return issues;
+  }
+
+  private validateCapabilities(
+    snapshot: Awaited<ReturnType<PublishingCompilerService['snapshot']>>,
+    issues: ValidationIssue[],
+  ) {
+    for (const capability of snapshot.capabilities) {
+      const definition = this.capabilityRegistry.definition(
+        capability.capabilityKey,
+      );
+      if (
+        !definition ||
+        !definition.installable ||
+        !definition.providerRegistered
+      )
+        issues.push({
+          code: 'CAPABILITY_DEFINITION_NOT_PUBLISHABLE',
+          path: `capabilities.${capability.id}.capabilityKey`,
+          message:
+            'Every published capability must still have an installable registered provider.',
+        });
+      for (const binding of capability.panelBindings) {
+        if (
+          binding.panel.applicationId !== snapshot.id ||
+          !binding.panel.isActive ||
+          binding.panel.surfaceType !== ApplicationPanelSurfaceType.DASHBOARD
+        )
+          issues.push({
+            code: 'CAPABILITY_PANEL_BINDING_INVALID',
+            path: `capabilities.${capability.id}.panelBindings.${binding.panelId}`,
+            message:
+              'Every published capability panel binding must reference an active dashboard panel from this application.',
+          });
+      }
+      for (const binding of capability.roleBindings) {
+        if (
+          binding.role.applicationId !== snapshot.id ||
+          !binding.role.isActive ||
+          binding.role.isOwner ||
+          binding.role.deletedAt !== null
+        )
+          issues.push({
+            code: 'CAPABILITY_ROLE_BINDING_INVALID',
+            path: `capabilities.${capability.id}.roleBindings.${binding.roleId}.${binding.scope}`,
+            message:
+              'Every published capability role binding must reference an active non-owner role from this application.',
+          });
+      }
+    }
   }
 
   private validateLanding(

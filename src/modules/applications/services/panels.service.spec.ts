@@ -14,15 +14,21 @@ describe('PanelsService audience roles', () => {
   };
   const applicationPanel = {
     findFirst: jest.fn(),
+    count: jest.fn(),
     updateMany: jest.fn(),
     findUniqueOrThrow: jest.fn(),
+  };
+  const applicationCapabilityPanel = {
+    count: jest.fn(),
   };
   const applicationPanelRole = {
     deleteMany: jest.fn(),
     createMany: jest.fn(),
   };
   const tx = {
+    $queryRaw: jest.fn(),
     applicationPanel,
+    applicationCapabilityPanel,
     applicationPanelRole,
   };
   const runTransaction = jest.fn(
@@ -31,6 +37,7 @@ describe('PanelsService audience roles', () => {
   const prisma = {
     applicationRole,
     applicationPanel,
+    applicationCapabilityPanel,
     $transaction: runTransaction,
   } as unknown as PrismaService;
   const policy = {
@@ -55,8 +62,15 @@ describe('PanelsService audience roles', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    applicationPanel.findFirst.mockResolvedValue({ id: 'panel-id' });
+    tx.$queryRaw.mockResolvedValue([{ id: 'application-id' }]);
+    applicationPanel.findFirst.mockResolvedValue({
+      id: 'panel-id',
+      isActive: true,
+      isDefault: false,
+    });
+    applicationPanel.count.mockResolvedValue(2);
     applicationPanel.updateMany.mockResolvedValue({ count: 1 });
+    applicationCapabilityPanel.count.mockResolvedValue(0);
     applicationPanelRole.deleteMany.mockResolvedValue({ count: 1 });
     applicationPanelRole.createMany.mockResolvedValue({ count: 1 });
     applicationPanel.findUniqueOrThrow.mockResolvedValue({
@@ -163,5 +177,33 @@ describe('PanelsService audience roles', () => {
       },
       select: { id: true },
     });
+  });
+
+  it('prevents deactivating a panel used by an installed capability', async () => {
+    (policy.require as jest.Mock).mockResolvedValue({
+      application: {
+        workspaceId: 'workspace-id',
+        accessMode: ApplicationAccessMode.RBAC,
+        panelMode: ApplicationPanelMode.MULTIPLE,
+      },
+    });
+    applicationCapabilityPanel.count.mockResolvedValue(1);
+
+    await expect(
+      service.update('az', actor, 'application-id', 'panel-id', {
+        isActive: false,
+        version: 1,
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'APPLICATION_PANEL_CAPABILITY_BINDING_IN_USE' },
+    });
+    expect(applicationCapabilityPanel.count).toHaveBeenCalledWith({
+      where: {
+        applicationId: 'application-id',
+        panelId: 'panel-id',
+        capability: { status: { not: 'UNINSTALLED' } },
+      },
+    });
+    expect(applicationPanel.updateMany).not.toHaveBeenCalled();
   });
 });

@@ -14,7 +14,7 @@ Builder Studio, Preview Runtime və Published Runtime UX/route sərhədinin sour
 - Dəstəklənən dillər: `az`, `en`, `ru`
 - Lokalizasiya olunan endpoint forması: `/api/{lang}/...`
 
-Cari kontrakt `212 operation` və `100 schema` ehtiva edir. `npm run audit:openapi`
+Cari kontrakt `227 operation` və `108 schema` ehtiva edir. `npm run audit:openapi`
 bu sayları, operation ID/tag əhatəsini və auth metadata-sını yoxlayır.
 
 ## Authentication
@@ -86,6 +86,34 @@ runtime   → published application state/layout
 - Domain event-lərin deduplication açarı event `id`-dir; çatdırılma modeli `at-least-once`-dır.
 - Session revoke olduqda həmin sessiyanın socket-i server tərəfindən disconnect edilir.
 
+## Application capability center
+
+- Kataloq `GET /api/{lang}/capabilities/catalog` endpoint-indən alınır.
+- Frontend capability kartını yalnız `installable: true` olduqda quraşdırıla
+  bilən əməl kimi göstərməlidir.
+- `CORE` maddələr mövcud application nüvəsidir və installation button-u
+  göstərməməlidir.
+- `PLANNED` maddələr roadmap kimi görünə bilər, lakin aktiv button və ya
+  “işləkdir” mətni göstərməməlidir.
+- Quraşdırma wizard-ı əvvəl
+  `POST /applications/{applicationId}/capabilities/eligibility` çağırmalı,
+  provider/config/panel/rol problemlərini ayrı göstərməlidir.
+- Installation həmişə `DRAFT` başlayır. Frontend activation-u ayrıca, açıq
+  əməl kimi təqdim etməli və hər mutation-da cari `version` göndərməlidir.
+- Panel və rol binding-ləri birlikdə
+  `PUT /applications/{applicationId}/capabilities/{capabilityId}/bindings`
+  vasitəsilə tam əvəzlənir.
+- Uninstall iki addımlıdır: əvvəl `uninstall-preview`, sonra qaytarılan
+  `impactToken`, cari `version` və `confirmation: "UNINSTALL"` ilə `DELETE`.
+- Authenticated published bootstrap cari istifadəçiyə uyğun aktiv
+  `capabilities` manifest-i qaytarır. Anonymous bootstrap hazırda boş
+  capability siyahısı alır.
+- Runtime manifest provider config-i və credential məzmununu frontend-ə
+  qaytarmır.
+
+Ətraflı kontrakt:
+[APPLICATION-CAPABILITIES.md](APPLICATION-CAPABILITIES.md).
+
 ## Frontend implementasiya sırası
 
 1. OpenAPI-dən typed API client yaratmaq.
@@ -98,3 +126,5 @@ runtime   → published application state/layout
 8. Contextual Data Model Designer və PK/FK field-anchor diagramını qurmaq.
 9. Preview token ilə müstəqil runtime shell-i açmaq və preview banner publish axınını qoşmaq.
 10. Runtime navigation-u published bootstrap-dakı panel/page/system-page access nəticəsindən qurmaq.
+11. Capability Center kataloqunu status-aware şəkildə göstərmək və yalnız real
+    provider-backed `AVAILABLE/BETA` maddələr üçün installation wizard qurmaq.

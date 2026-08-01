@@ -6,10 +6,10 @@ Bu sənəd backend MVP-nin frontend inteqrasiyasına buraxılmadan əvvəl keçm
 
 Backend yalnız aşağıdakı şərtlərin hamısı ödənəndə frontend üçün hazır sayılır:
 
-- 32 Prisma migration boş database-ə uğurla tətbiq olunur;
+- 34 Prisma migration boş database-ə uğurla tətbiq olunur;
 - catalog seed və ROOT bootstrap uğurla tamamlanır;
 - PostgreSQL və Redis readiness yoxlamaları `up` qaytarır;
-- `npm run audit:mvp` daxilindəki 22 suite ardıcıl keçir;
+- `npm run audit:mvp` daxilindəki 23 suite ardıcıl keçir;
 - unit test, ESLint, TypeScript build və Prisma schema drift yoxlamaları təmizdir.
 - `npm run audit:openapi` auth metadata-sı daxil olmaqla frontend kontraktını təsdiqləyir.
 
@@ -43,6 +43,9 @@ Audit aşağıdakı ardıcıllıqla işləyir:
 13. Workspace membership, invitation və ownership transfer invariant-ləri.
 14. Platform subdomain routing, public/private host runtime və host-header təhlükəsizliyi.
 15. Health/readiness, durable outbox recovery/retry və data retention.
+16. Application-native landing lifecycle və hosted runtime.
+17. Capability kataloqu, planned-provider honesty, installation isolation və
+    mənfi quraşdırma ssenariləri.
 
 Hər suite gözlənən uğurlu cavablarla yanaşı `400`, `401`, `403`, `404`, `409` və `410` mənfi ssenarilərini, DB state dəyişikliklərini və uyğun concurrency invariant-lərini də yoxlayır.
 
@@ -62,7 +65,7 @@ npm run audit:mvp
 ```
 
 Auditor ilk uğursuz suite-də dayanır və non-zero exit code qaytarır. Bütün
-mərhələlər keçəndə `Backend MVP audit passed (22/22 suites)` nəticəsi buraxılış
+mərhələlər keçəndə `Backend MVP audit passed (23/23 suites)` nəticəsi buraxılış
 sübutudur. Matris panel-auditoriya sərhədini və OpenAPI drift yoxlamasını da
 öz daxilində icra edir.
 
@@ -85,3 +88,24 @@ Tamamilə yeni əsas və retention database-lərində:
 - OpenAPI kontraktı `212 operation / 100 schema` səviyyəsində dondurulub;
 - `audit:mvp` matrisi `audit:panel-audience` və `audit:openapi` daxil olmaqla
   `22` mərhələyə genişləndirilib.
+
+## 2026-07-30 cari vəziyyət
+
+- 34 migration lokal bazaya tətbiq olunub və Prisma schema aktualdır;
+- application-native landing ayrıca layihə deyil, eyni application daxilində
+  draft, preview, publish və hosted runtime lifecycle-ı ilə işləyir;
+- capability-center matrisi `audit:mvp`-yə 23-cü mərhələ kimi əlavə olunub;
+- capability API auditi `11/11` HTTP yoxlamasında 10 `CORE` və 12 `PLANNED`
+  kataloq maddəsini, auth sərhədini və planned installation rejection-u
+  təsdiqləyib;
+- OpenAPI kontraktı `227 operation / 108 schema` səviyyəsinə genişlənib.
+
+## 2026-08-02 təqdimat hazırlığı
+
+- İlk real əlavə provider — `analytics.reports-export` — `BETA` statusunda aktiv edildi;
+- capability auditi provider-in kataloq, eligibility, atomik installation və activation axınını `14/14` HTTP yoxlaması ilə təsdiqləyir;
+- CSV/JSON ixracı runtime capability binding-lərini və record-engine icazələrini birlikdə tətbiq edir;
+- platform root dashboard-u real istifadəçi, workspace, application, session, record, database və outbox göstəricilərini qaytarır;
+- root dashboard canlı audit ssenarisi `3/3` keçib;
+- tam Jest nəticəsi yeni provider testlərindən əvvəl `43 suite / 152 test`, provider fokuslu əlavə nəticə `2 suite / 3 test`-dir;
+- OpenAPI kontraktı `229 operation / 109 schema` səviyyəsində keçib.

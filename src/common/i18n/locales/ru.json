@@ -255,5 +255,20 @@
   "applicationCatalog.template.created": "Шаблон приложения успешно создан.",
   "applicationCatalog.template.updated": "Шаблон приложения успешно обновлён.",
   "applicationCatalog.theme.created": "Тема приложения успешно создана.",
-  "applicationCatalog.theme.updated": "Тема приложения успешно обновлена."
+  "applicationCatalog.theme.updated": "Тема приложения успешно обновлена.",
+  "capabilityCatalog.retrieved": "Каталог функций успешно получен.",
+  "capabilityCatalog.detail.retrieved": "Описание функции успешно получено.",
+  "capabilities.list.retrieved": "Функции приложения успешно получены.",
+  "capabilities.detail.retrieved": "Функция приложения успешно получена.",
+  "capabilities.installed": "Функция успешно установлена как черновик.",
+  "capabilities.updated": "Конфигурация функции успешно обновлена.",
+  "capabilities.bindings.updated": "Привязки функции к панелям и ролям успешно обновлены.",
+  "capabilities.eligibility.checked": "Готовность функции успешно проверена.",
+  "capabilities.activated": "Функция успешно активирована.",
+  "capabilities.suspended": "Функция успешно приостановлена.",
+  "capabilities.uninstall.previewed": "Влияние удаления функции успешно рассчитано.",
+  "capabilities.uninstalled": "Функция успешно удалена из приложения.",
+  "capabilities.runtime.retrieved": "Доступные функции среды выполнения успешно получены.",
+  "capabilities.runtime.bootstrap.retrieved": "Данные запуска функции успешно получены.",
+  "capabilities.runtime.export.completed": "Записи успешно экспортированы."
 }

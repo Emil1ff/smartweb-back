@@ -44,8 +44,8 @@ async function main() {
   const schemas = Object.keys(document.components?.schemas ?? {});
 
   assert(document.openapi === '3.0.0', 'Unexpected OpenAPI version.');
-  assert(operations.length === 212, 'OpenAPI operation count drifted.');
-  assert(schemas.length === 100, 'OpenAPI schema count drifted.');
+  assert(operations.length === 229, 'OpenAPI operation count drifted.');
+  assert(schemas.length === 109, 'OpenAPI schema count drifted.');
   assert(
     operations.every((value) => value.operationId && value.tags?.length),
     'Every operation must have operationId and at least one tag.',
@@ -172,6 +172,47 @@ async function main() {
   assert(
     isBearerRequirement(resolvedSecurity(document, recordPrincipals)),
     'Record-principal endpoint must require bearer auth.',
+  );
+  const capabilityCatalog = operation(
+    document,
+    'get',
+    '/api/{lang}/capabilities/catalog',
+  );
+  assert(
+    isBearerRequirement(resolvedSecurity(document, capabilityCatalog)),
+    'Capability catalog must require bearer auth.',
+  );
+  const platformDashboard = operation(
+    document,
+    'get',
+    '/api/{lang}/platform/dashboard',
+  );
+  assert(
+    isBearerRequirement(resolvedSecurity(document, platformDashboard)),
+    'Platform dashboard must require bearer auth.',
+  );
+  const capabilityInstall = operation(
+    document,
+    'post',
+    '/api/{lang}/applications/{applicationId}/capabilities',
+  );
+  assert(
+    isBearerRequirement(resolvedSecurity(document, capabilityInstall)),
+    'Capability installation must require bearer auth.',
+  );
+  assert(
+    capabilityInstall.requestBody?.content?.['application/json']?.schema
+      ?.$ref === '#/components/schemas/InstallApplicationCapabilityDto',
+    'Capability installation request contract is missing.',
+  );
+  const capabilityManifest = operation(
+    document,
+    'get',
+    '/api/{lang}/applications/{applicationId}/runtime/capabilities/manifest',
+  );
+  assert(
+    isBearerRequirement(resolvedSecurity(document, capabilityManifest)),
+    'Capability runtime manifest must require bearer auth.',
   );
 
   console.log(

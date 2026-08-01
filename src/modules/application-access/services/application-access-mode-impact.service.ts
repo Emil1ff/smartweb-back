@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   ApplicationAccessMode,
+  ApplicationCapabilityStatus,
   ApplicationMemberRole,
   ApplicationMembershipStatus,
   ApplicationPanelMode,
@@ -31,6 +32,7 @@ type AccessModeDb = Pick<
   | 'applicationRole'
   | 'applicationMembership'
   | 'applicationRoleAssignment'
+  | 'applicationCapabilityRole'
   | 'publishedVersion'
 >;
 
@@ -66,38 +68,53 @@ export class ApplicationAccessModeImpactService {
     state: ApplicationAccessModeState,
     targetMode: ApplicationAccessMode,
   ) {
-    const [models, permissions, roles, memberships, assignments, policyPaths] =
-      await Promise.all([
-        db.dataModel.findMany({
-          where: { applicationId: state.id, deletedAt: null },
-          select: { key: true },
-        }),
-        db.applicationPermission.findMany({
-          where: { applicationId: state.id },
-          select: { code: true, isActive: true },
-        }),
-        db.applicationRole.findMany({
-          where: { applicationId: state.id },
-          select: {
-            normalizedName: true,
-            isActive: true,
-            deletedAt: true,
+    const [
+      models,
+      permissions,
+      roles,
+      memberships,
+      assignments,
+      policyPaths,
+      capabilityRoleBindings,
+    ] = await Promise.all([
+      db.dataModel.findMany({
+        where: { applicationId: state.id, deletedAt: null },
+        select: { key: true },
+      }),
+      db.applicationPermission.findMany({
+        where: { applicationId: state.id },
+        select: { code: true, isActive: true },
+      }),
+      db.applicationRole.findMany({
+        where: { applicationId: state.id },
+        select: {
+          normalizedName: true,
+          isActive: true,
+          deletedAt: true,
+        },
+      }),
+      db.applicationMembership.findMany({
+        where: {
+          applicationId: state.id,
+          role: ApplicationMemberRole.USER,
+          status: ApplicationMembershipStatus.ACTIVE,
+          deletedAt: null,
+        },
+        select: { id: true, roles: { select: { roleId: true }, take: 1 } },
+      }),
+      db.applicationRoleAssignment.count({
+        where: { membership: { applicationId: state.id } },
+      }),
+      this.policyPaths(db, state),
+      db.applicationCapabilityRole.count({
+        where: {
+          applicationId: state.id,
+          capability: {
+            status: { not: ApplicationCapabilityStatus.UNINSTALLED },
           },
-        }),
-        db.applicationMembership.findMany({
-          where: {
-            applicationId: state.id,
-            role: ApplicationMemberRole.USER,
-            status: ApplicationMembershipStatus.ACTIVE,
-            deletedAt: null,
-          },
-          select: { id: true, roles: { select: { roleId: true }, take: 1 } },
-        }),
-        db.applicationRoleAssignment.count({
-          where: { membership: { applicationId: state.id } },
-        }),
-        this.policyPaths(db, state),
-      ]);
+        },
+      }),
+    ]);
     const existingPermissions = new Map(
       permissions.map(({ code, isActive }) => [code, isActive]),
     );
@@ -114,15 +131,29 @@ export class ApplicationAccessModeImpactService {
     );
     const systemRoleNames = ['APPLICATION_OWNER', 'APPLICATION_USER'];
     const blockers =
-      targetMode === ApplicationAccessMode.SIMPLE && policyPaths.length
+      targetMode === ApplicationAccessMode.SIMPLE
         ? [
-            {
-              code: 'RBAC_UI_POLICIES_ACTIVE',
-              count: policyPaths.length,
-              paths: policyPaths.slice(0, 50),
-              message:
-                'Remove permission-based UI policies and publish a clean version before enabling SIMPLE mode.',
-            },
+            ...(policyPaths.length
+              ? [
+                  {
+                    code: 'RBAC_UI_POLICIES_ACTIVE',
+                    count: policyPaths.length,
+                    paths: policyPaths.slice(0, 50),
+                    message:
+                      'Remove permission-based UI policies and publish a clean version before enabling SIMPLE mode.',
+                  },
+                ]
+              : []),
+            ...(capabilityRoleBindings
+              ? [
+                  {
+                    code: 'CAPABILITY_ROLE_BINDINGS_REQUIRE_RBAC',
+                    count: capabilityRoleBindings,
+                    message:
+                      'Remove application capability role bindings before enabling SIMPLE mode.',
+                  },
+                ]
+              : []),
           ]
         : [];
     return {
@@ -161,6 +192,7 @@ export class ApplicationAccessModeImpactService {
         permissions: permissions.length,
         roles: roles.length,
         assignments,
+        capabilityRoleBindings,
       },
       permissionPolicyPaths: policyPaths,
       blockers,

@@ -1949,3 +1949,13 @@ Yoxlama:
 - OpenAPI contract audit — `198` əməliyyat və `93` schema.
 - Chrome real istifadəçi axını — 5 cədvəl/4 əlaqəli canlı sxemdə tam DDL və
   seçilmiş `Mtk → Complex` JOIN/FK ixracı uğurla yoxlanıldı.
+## 2026-08-02 — Təqdimat üçün capability və root idarəetməsi
+
+- Capability Center-in şərhə alınmış application installation controller/service axını aktivləşdirildi və Nest moduluna real provider-lər kimi qoşuldu.
+- `analytics.reports-export` ilk real `BETA` provider kimi quruldu: config validation, registry manifest, bootstrap, panel/rol binding, lifecycle və runtime authorization işləyir.
+- Yeni permission-aware CSV/JSON export endpoint-i əlavə edildi; model `View`, application role, ownership və record scope qaydaları Record Engine tərəfindən yenidən tətbiq olunur.
+- Capability API canlı auditi genişləndirildi: 22 kataloq maddəsi, 10 CORE, 1 BETA və 11 PLANNED; provider installation və activation daxil olmaqla `14/14` HTTP yoxlaması keçdi.
+- Platform root dashboard-u real database statistikası, 7 günlük artım, DB/outbox health və son audit hadisələri ilə zənginləşdirildi; ayrıca `3/3` canlı audit əlavə edildi.
+- Frontend Studio-ya Redux əsaslı Funksiya Mərkəzi, provider install/status/uninstall UI-si və root panelə canlı əməliyyat dashboard-u əlavə edildi.
+- Backend ESLint uğurlu; tam Jest `43/43 suite, 152/152 test`, provider fokuslu əlavə testlər `3/3`; frontend ESLint və production build uğurlu.
+- OpenAPI contract audit `229 operation / 109 schema` ilə keçdi.

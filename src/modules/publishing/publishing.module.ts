@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ApplicationsModule } from '@/modules/applications/applications.module';
 import { ApplicationAccessModule } from '@/modules/application-access/application-access.module';
 import { BuilderModule } from '@/modules/builder/builder.module';
+import { CapabilitiesModule } from '@/modules/capabilities/capabilities.module';
 import { PublishingController } from '@/modules/publishing/controllers/publishing.controller';
 import { PreviewRuntimeController } from '@/modules/publishing/controllers/preview-runtime.controller';
 import { PreviewTokensController } from '@/modules/publishing/controllers/preview-tokens.controller';
@@ -19,7 +20,12 @@ import { LandingRuntimePresenter } from '@/modules/publishing/services/landing-r
 import { LandingRuntimeService } from '@/modules/publishing/services/landing-runtime.service';
 
 @Module({
-  imports: [ApplicationsModule, BuilderModule, ApplicationAccessModule],
+  imports: [
+    ApplicationsModule,
+    BuilderModule,
+    ApplicationAccessModule,
+    CapabilitiesModule,
+  ],
   controllers: [
     PublishingController,
     PreviewTokensController,
