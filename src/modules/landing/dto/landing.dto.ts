@@ -1,6 +1,11 @@
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ApplicationVisibility, BuilderPageStatus } from '@prisma/client';
+import {
+  ApplicationVisibility,
+  BuilderPageStatus,
+  LandingStructureMode,
+  LandingSubmissionStatus,
+} from '@prisma/client';
 import {
   ArrayMaxSize,
   IsArray,
@@ -13,6 +18,7 @@ import {
   IsUUID,
   Matches,
   MaxLength,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -122,6 +128,16 @@ export class CreateLandingDto {
   @IsBoolean()
   enabled = false;
 
+  @ApiPropertyOptional({
+    enum: LandingStructureMode,
+    default: LandingStructureMode.SINGLE_PAGE,
+    description:
+      'SINGLE_PAGE scrolls navigation to sections; MULTI_PAGE routes to separate landing pages.',
+  })
+  @IsOptional()
+  @IsEnum(LandingStructureMode)
+  structureMode: LandingStructureMode = LandingStructureMode.SINGLE_PAGE;
+
   @ApiPropertyOptional({ type: LandingSeoDto })
   @IsOptional()
   @ValidateNested()
@@ -166,6 +182,11 @@ export class UpdateLandingDto {
   @IsOptional()
   @IsBoolean()
   enabled?: boolean;
+
+  @ApiPropertyOptional({ enum: LandingStructureMode })
+  @IsOptional()
+  @IsEnum(LandingStructureMode)
+  structureMode?: LandingStructureMode;
 
   @ApiPropertyOptional({ type: LandingSeoDto })
   @IsOptional()
@@ -278,6 +299,39 @@ export class UpdateLandingPageDto {
   @ValidateNested()
   @Type(() => LandingPagePresentationDto)
   presentation?: LandingPagePresentationDto;
+
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  version!: number;
+}
+
+export class ListLandingSubmissionsDto {
+  @ApiPropertyOptional({ enum: LandingSubmissionStatus })
+  @IsOptional()
+  @IsEnum(LandingSubmissionStatus)
+  status?: LandingSubmissionStatus;
+
+  @ApiPropertyOptional({ minimum: 1, default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  page = 1;
+
+  @ApiPropertyOptional({ minimum: 1, default: 20 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  limit = 20;
+}
+
+export class UpdateLandingSubmissionDto {
+  @ApiProperty({ enum: LandingSubmissionStatus })
+  @IsEnum(LandingSubmissionStatus)
+  status!: LandingSubmissionStatus;
 
   @ApiProperty({ minimum: 1 })
   @IsInt()

@@ -51,6 +51,57 @@ describe('ComponentBindingService presentational components', () => {
     expect(prisma.builderPage.count).toHaveBeenCalledTimes(1);
   });
 
+  it('supports section, auth and external landing actions without page lookups', async () => {
+    const result = await service.validate({
+      applicationId: 'application-id',
+      type: BuilderComponentType.NAVBAR,
+      componentVersion: 1,
+      config: {
+        sectionName: 'Main navigation',
+        sectionKey: 'main-navigation',
+        brandName: 'SmartWeb',
+        items: [
+          {
+            type: 'SCROLL_SECTION',
+            label: 'Features',
+            targetSectionKey: 'features',
+          },
+          { type: 'AUTH_LOGIN', label: 'Login' },
+          { type: 'AUTH_REGISTER', label: 'Register' },
+          {
+            type: 'OPEN_URL',
+            label: 'Docs',
+            url: 'https://example.com/docs',
+            newTab: true,
+          },
+        ],
+      },
+      binding: {},
+    });
+
+    expect(result.config).toEqual({
+      sectionName: 'Main navigation',
+      sectionKey: 'main-navigation',
+      brandName: 'SmartWeb',
+      items: [
+        {
+          type: 'SCROLL_SECTION',
+          label: 'Features',
+          targetSectionKey: 'features',
+        },
+        { type: 'AUTH_LOGIN', label: 'Login' },
+        { type: 'AUTH_REGISTER', label: 'Register' },
+        {
+          type: 'OPEN_URL',
+          label: 'Docs',
+          url: 'https://example.com/docs',
+          newTab: true,
+        },
+      ],
+    });
+    expect(prisma.builderPage.count).not.toHaveBeenCalled();
+  });
+
   it('rejects a landing action when the target is not on the landing surface', async () => {
     prisma.builderPage.count.mockResolvedValue(0);
 

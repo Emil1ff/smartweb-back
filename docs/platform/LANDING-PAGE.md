@@ -116,9 +116,9 @@ safe HTTP(S)/absolute path URL-ləri və typed navigation action-ları yoxlayır
 Publish compiler cross-surface komponenti, model binding-i, access policy-ni,
 itmiş action target-i və grid overlap-i bloklayır.
 
-`CONTACT_FORM` bu mərhələdə təhlükəsiz form təqdimat sxemidir. Submission
-persistence, spam/rate-limit və notification workflow ayrıca backend mərhələsidir;
-frontend onu artıq serverə yazılmış kimi göstərməməlidir.
+`CONTACT_FORM` komponentinin sahə sxemi publish snapshot-da saxlanır. Public
+runtime həmin sxemə uyğun submission qəbul edir; persistensiya, spam qoruması
+və Studio inbox müqaviləsi aşağıdakı tamamlanmış builder bölməsində verilib.
 
 ## Preview və yayımlanmış runtime
 
@@ -184,3 +184,61 @@ snapshot-a salır. Compiler aşağıdakı hallarda publish-i dayandırır:
 - dashboard səhifəsində landing komponenti;
 - landing komponentində model binding;
 - component grid overlap və ya itmiş action target.
+
+## 2026-08-02 tamamlanmış builder müqaviləsi
+
+Bu bölmə yuxarıdakı köhnə mərhələ qeydlərini funksional baxımdan tamamlayır.
+
+### Tək və çox səhifəli quruluş
+
+- `LandingSite.structureMode` yalnız `SINGLE_PAGE` və ya `MULTI_PAGE` ola bilər.
+- `SINGLE_PAGE` rejimində yalnız home səhifəsi mövcuddur. Navbar və CTA
+  hərəkətləri `SCROLL_SECTION` ilə həmin səhifədəki `sectionKey`-ə sürüşür.
+- `MULTI_PAGE` rejimində əlavə səhifələr yaradıla bilər. Navbar və CTA
+  hərəkətləri `NAVIGATE` ilə hədəf `pageId`-yə, runtime-da isə təhlükəsiz
+  `targetPageSlug`-a çevrilir.
+- Birdən çox aktiv səhifəsi olan landing `SINGLE_PAGE` rejiminə keçirilmir;
+  əvvəlcə artıq səhifələr silinməlidir.
+- Tək səhifəli landing-də ikinci səhifə yaratmaq backend invariantı ilə
+  bloklanır; bu yalnız UI məhdudiyyəti deyil.
+
+### Bölmələr və hərəkətlər
+
+- Hər presentational komponentin `sectionName` və unikal `sectionKey` dəyəri
+  var. Builder yeni komponent əlavə ediləndə bölmə adını istifadəçidən alır,
+  açarı avtomatik yaradır və komponentin sırasını landing sırası kimi saxlayır.
+- Dəstəklənən hərəkətlər: `SCROLL_SECTION`, `NAVIGATE`, `AUTH_LOGIN`,
+  `AUTH_REGISTER`, `OPEN_URL`.
+- `AUTH_LOGIN` və `AUTH_REGISTER` hosted shell-in uyğun auth route-larına
+  aparır. `OPEN_URL` yalnız təhlükəsiz HTTP(S) ünvanını qəbul edir və istəyə
+  görə yeni tabda açıla bilər.
+- Server action hədəfinin cari application-a və uyğun landing rejiminə aid
+  olduğunu yoxlayır. Client-dən gələn kor və ya itmiş hədəf saxlanmır.
+
+### Kontakt formu və mesaj inbox-u
+
+`CONTACT_FORM` artıq yalnız vizual sxem deyil. Yayımlanmış landing-də form:
+
+- yalnız komponentdə elan edilmiş sahələri qəbul edir;
+- required, email, tip və ölçü yoxlamalarını serverdə təkrar edir;
+- honeypot və `8 sorğu/dəqiqə` limiti ilə qorunur;
+- nəticəni `LandingSubmission` kimi `NEW` statusunda saxlayır.
+
+Public submit route-u:
+
+`POST /api/{lang}/applications/{applicationId}/runtime/landing/pages/{pageSlug}/submissions`
+
+Studio owner/admin inbox route-ları:
+
+- `GET /api/{lang}/applications/{applicationId}/landing/submissions`
+- `PATCH /api/{lang}/applications/{applicationId}/landing/submissions/{submissionId}`
+
+Mesaj statusları `NEW`, `READ`, `ARCHIVED`-dir. Status dəyişməsi optimistic
+`version` və audit izi ilə qorunur.
+
+### Yayımlama
+
+Landing dashboard ilə eyni draft revision və atomik publish snapshot-dan
+istifadə edir. Studio preview draft tokenini, canlı sayt isə immutable published
+snapshot-u oxuyur. Buna görə preview publish etmədən işləyir, public domain isə
+yalnız son uğurlu publish-i göstərir.

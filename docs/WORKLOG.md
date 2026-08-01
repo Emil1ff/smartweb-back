@@ -1959,3 +1959,28 @@ Yoxlama:
 - Frontend Studio-ya Redux əsaslı Funksiya Mərkəzi, provider install/status/uninstall UI-si və root panelə canlı əməliyyat dashboard-u əlavə edildi.
 - Backend ESLint uğurlu; tam Jest `43/43 suite, 152/152 test`, provider fokuslu əlavə testlər `3/3`; frontend ESLint və production build uğurlu.
 - OpenAPI contract audit `229 operation / 109 schema` ilə keçdi.
+
+## 2026-08-02 — Landing builder-in tam funksional mərhələsi
+
+- Landing üçün `SINGLE_PAGE` və `MULTI_PAGE` quruluş rejimi database, DTO,
+  service, runtime snapshot və frontend Studio boyunca tətbiq edildi.
+- Tək səhifəli rejimdə ikinci səhifənin yaradılması backend invariantı ilə
+  bloklandı; çox səhifədən tək səhifəyə təhlükəli keçid ayrıca conflict xətası
+  qaytarır.
+- Hər landing komponentinə istifadəçi tərəfindən verilən bölmə adı və unikal
+  `sectionKey` əlavə edildi. Komponent sırası bölmə sırası kimi işləyir.
+- Landing hərəkətləri `SCROLL_SECTION`, `NAVIGATE`, `AUTH_LOGIN`,
+  `AUTH_REGISTER` və `OPEN_URL` müqavilələri ilə həm builder, həm preview, həm
+  published/hosted runtime-da uyğunlaşdırıldı.
+- Kontakt formu real backend axınına qoşuldu: strict sahə validation-u,
+  honeypot, `8/dəqiqə` throttle, `LandingSubmission` persistensiyası və
+  `NEW/READ/ARCHIVED` owner inbox-u yaradıldı.
+- Prisma migration-ları əlavə və lokal database-ə tətbiq edildi:
+  `20260802013000_landing_structure_mode`,
+  `20260802014500_landing_submissions`.
+- Frontend Studio-da quruluş seçimi, bölmə-adlı komponent əlavə etmə, rejimə
+  uyğun action editor, mesaj inbox-u və işlək runtime kontakt formu əlavə
+  edildi.
+- Backend build və ESLint uğurlu; tam Jest `45/45 suite, 157/157 test` keçdi.
+- Landing canlı HTTP audit `89/89`; OpenAPI contract audit `232 operation /
+  111 schema`; frontend ESLint və production build uğurlu oldu.

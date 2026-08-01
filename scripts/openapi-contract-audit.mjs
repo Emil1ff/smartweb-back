@@ -44,8 +44,8 @@ async function main() {
   const schemas = Object.keys(document.components?.schemas ?? {});
 
   assert(document.openapi === '3.0.0', 'Unexpected OpenAPI version.');
-  assert(operations.length === 229, 'OpenAPI operation count drifted.');
-  assert(schemas.length === 109, 'OpenAPI schema count drifted.');
+  assert(operations.length === 232, 'OpenAPI operation count drifted.');
+  assert(schemas.length === 111, 'OpenAPI schema count drifted.');
   assert(
     operations.every((value) => value.operationId && value.tags?.length),
     'Every operation must have operationId and at least one tag.',
@@ -213,6 +213,25 @@ async function main() {
   assert(
     isBearerRequirement(resolvedSecurity(document, capabilityManifest)),
     'Capability runtime manifest must require bearer auth.',
+  );
+  const landingSubmission = operation(
+    document,
+    'post',
+    '/api/{lang}/applications/{applicationId}/runtime/landing/pages/{pageSlug}/submissions',
+  );
+  assert(
+    landingSubmission.requestBody?.content?.['application/json']?.schema
+      ?.$ref === '#/components/schemas/CreateLandingSubmissionDto',
+    'Landing submission request contract is missing.',
+  );
+  const landingInbox = operation(
+    document,
+    'get',
+    '/api/{lang}/applications/{applicationId}/landing/submissions',
+  );
+  assert(
+    isBearerRequirement(resolvedSecurity(document, landingInbox)),
+    'Landing submission inbox must require bearer auth.',
   );
 
   console.log(

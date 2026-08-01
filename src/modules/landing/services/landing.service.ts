@@ -11,6 +11,7 @@ import {
   BuilderPageStatus,
   BuilderPageType,
   FileAssetStatus,
+  LandingStructureMode,
   PanelLayoutType,
   Prisma,
   WorkspaceMemberRole,
@@ -27,8 +28,10 @@ import { ApplicationMutationService } from '@/modules/applications/services/appl
 import {
   CreateLandingDto,
   CreateLandingPageDto,
+  ListLandingSubmissionsDto,
   UpdateLandingDto,
   UpdateLandingPageDto,
+  UpdateLandingSubmissionDto,
 } from '@/modules/landing/dto/landing.dto';
 import { LANDING_INTERNAL_IDENTIFIERS } from '@/modules/builder/constants/reserved-identifiers.constants';
 
@@ -168,6 +171,7 @@ export class LandingService {
             panelId: panel.id,
             enabled: dto.enabled,
             visibility: dto.visibility,
+            structureMode: dto.structureMode,
             templateKey: dto.templateKey,
             title: dto.title.trim(),
             description: dto.description?.trim(),
@@ -241,6 +245,25 @@ export class LandingService {
           throw new ConflictException({
             code: 'LANDING_HOME_INVALID',
             message: 'Landing site requires exactly one home page.',
+          });
+      }
+      if (
+        changes.structureMode === LandingStructureMode.SINGLE_PAGE &&
+        current.structureMode !== LandingStructureMode.SINGLE_PAGE
+      ) {
+        const pageCount = await tx.builderPage.count({
+          where: {
+            applicationId,
+            panelId: current.panelId,
+            deletedAt: null,
+            status: { not: BuilderPageStatus.HIDDEN },
+          },
+        });
+        if (pageCount > 1)
+          throw new ConflictException({
+            code: 'LANDING_STRUCTURE_MODE_CONFLICT',
+            message:
+              'Remove or hide extra landing pages before switching to single-page mode.',
           });
       }
       const updated = await tx.landingSite.updateMany({
@@ -335,6 +358,12 @@ export class LandingService {
             deletedAt: null,
           },
         });
+        if (landing.structureMode === LandingStructureMode.SINGLE_PAGE)
+          throw new ConflictException({
+            code: 'LANDING_SINGLE_PAGE_LIMIT',
+            message:
+              'Single-page landing mode stores content as ordered sections. Switch to multi-page mode to create another page.',
+          });
         if (count >= 100)
           throw new BadRequestException({
             code: 'LANDING_PAGE_LIMIT_REACHED',
@@ -527,6 +556,74 @@ export class LandingService {
     return this.response(lang, 'landing.page.deleted', { id: pageId });
   }
 
+  async submissions(
+    lang: string,
+    actor: AuthenticatedUser,
+    applicationId: string,
+    query: ListLandingSubmissionsDto,
+  ) {
+    await this.write(actor, applicationId);
+    const where = {
+      applicationId,
+      ...(query.status ? { status: query.status } : {}),
+    };
+    const [items, total, unread] = await this.prisma.$transaction([
+      this.prisma.landingSubmission.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+      }),
+      this.prisma.landingSubmission.count({ where }),
+      this.prisma.landingSubmission.count({
+        where: { applicationId, status: 'NEW' },
+      }),
+    ]);
+    return this.response(lang, 'landing.submissions.retrieved', {
+      submissions: items,
+      pagination: {
+        page: query.page,
+        limit: query.limit,
+        total,
+        pages: Math.ceil(total / query.limit),
+      },
+      unread,
+    });
+  }
+
+  async updateSubmission(
+    lang: string,
+    actor: AuthenticatedUser,
+    applicationId: string,
+    submissionId: string,
+    dto: UpdateLandingSubmissionDto,
+  ) {
+    const { application } = await this.write(actor, applicationId);
+    await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.landingSubmission.updateMany({
+        where: { id: submissionId, applicationId, version: dto.version },
+        data: { status: dto.status, version: { increment: 1 } },
+      });
+      if (!updated.count)
+        throw new ConflictException({
+          code: 'LANDING_SUBMISSION_VERSION_CONFLICT',
+          message: 'Submission was changed or no longer exists.',
+        });
+      await this.mutation.audit(tx, {
+        actorId: actor.id,
+        workspaceId: application.workspaceId,
+        action: 'LANDING_SUBMISSION_STATUS_UPDATED',
+        resource: 'LandingSubmission',
+        resourceId: submissionId,
+        newValue: { applicationId, status: dto.status },
+      });
+    });
+    const submission = await this.prisma.landingSubmission.findFirstOrThrow({
+      where: { id: submissionId, applicationId },
+    });
+    return this.response(lang, 'landing.submission.updated', { submission });
+  }
+
   private async changed(
     tx: Prisma.TransactionClient,
     input: {
@@ -649,6 +746,7 @@ export class LandingService {
       applicationId: landing.applicationId,
       enabled: landing.enabled,
       visibility: landing.visibility,
+      structureMode: landing.structureMode,
       templateKey: landing.templateKey,
       title: landing.title,
       description: landing.description,
@@ -754,7 +852,11 @@ export class LandingService {
         type: BuilderComponentType.NAVBAR,
         componentVersion: 1,
         grid: grid(0, 1),
-        config: { brandName: title },
+        config: {
+          sectionName: 'Navigation',
+          sectionKey: 'navigation',
+          brandName: title,
+        },
         binding: {},
         order: 0,
       },
@@ -764,6 +866,8 @@ export class LandingService {
         componentVersion: 1,
         grid: grid(1, 5),
         config: {
+          sectionName: 'Hero',
+          sectionKey: 'hero',
           eyebrow: 'Build, launch, grow',
           title,
           description:
@@ -780,6 +884,8 @@ export class LandingService {
         componentVersion: 1,
         grid: grid(6, 4),
         config: {
+          sectionName: 'Features',
+          sectionKey: 'features',
           eyebrow: 'Why us',
           title: 'Everything you need to move forward',
           description:
@@ -813,6 +919,8 @@ export class LandingService {
         componentVersion: 1,
         grid: grid(10, 4),
         config: {
+          sectionName: 'Testimonials',
+          sectionKey: 'testimonials',
           eyebrow: 'Customer story',
           title: 'Made for real teams',
           columns: 2,
@@ -840,6 +948,8 @@ export class LandingService {
         componentVersion: 1,
         grid: grid(14, 3),
         config: {
+          sectionName: 'Call to action',
+          sectionKey: 'call-to-action',
           eyebrow: 'Get started',
           title: 'Ready to build something useful?',
           description:
@@ -855,6 +965,8 @@ export class LandingService {
         componentVersion: 1,
         grid: grid(17, 5),
         config: {
+          sectionName: 'Frequently asked questions',
+          sectionKey: 'faq',
           eyebrow: 'FAQ',
           title: 'Common questions',
           items: [
@@ -884,6 +996,8 @@ export class LandingService {
         componentVersion: 1,
         grid: grid(22, 5),
         config: {
+          sectionName: 'Contact',
+          sectionKey: 'contact',
           eyebrow: 'Contact',
           title: 'Let us start a conversation',
           description: 'Collect the details your team needs to follow up.',
@@ -922,6 +1036,8 @@ export class LandingService {
         componentVersion: 1,
         grid: grid(27, 2),
         config: {
+          sectionName: 'Footer',
+          sectionKey: 'footer',
           brandName: title,
           description:
             description ?? 'A digital experience powered by SmartWeb.',
@@ -953,8 +1069,14 @@ export class LandingService {
     tx: Prisma.TransactionClient,
     applicationId: string,
   ) {
-    const rows = await tx.$queryRaw<Array<{ id: string; panelId: string }>>`
-      SELECT "id", "panelId" FROM "LandingSite"
+    const rows = await tx.$queryRaw<
+      Array<{
+        id: string;
+        panelId: string;
+        structureMode: LandingStructureMode;
+      }>
+    >`
+      SELECT "id", "panelId", "structureMode" FROM "LandingSite"
       WHERE "applicationId" = ${applicationId}::uuid
       FOR UPDATE
     `;

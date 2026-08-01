@@ -5,6 +5,17 @@ import { LandingRuntimePresenter } from '@/modules/publishing/services/landing-r
 import { LandingRuntimeService } from '@/modules/publishing/services/landing-runtime.service';
 
 describe('LandingRuntimeService access', () => {
+  const landingSubmissionCreate: jest.MockedFunction<
+    (input: {
+      data: Record<string, unknown>;
+      select: Record<string, boolean>;
+    }) => Promise<{
+      id: string;
+      status: string;
+      version: number;
+      createdAt: Date;
+    }>
+  > = jest.fn();
   const actor = {
     id: 'actor-id',
     isRoot: false,
@@ -15,6 +26,9 @@ describe('LandingRuntimeService access', () => {
     },
     publishedVersion: {
       findUnique: jest.fn(),
+    },
+    landingSubmission: {
+      create: landingSubmissionCreate,
     },
   };
   const presenter = {
@@ -53,6 +67,62 @@ describe('LandingRuntimeService access', () => {
         visibility: ApplicationVisibility.PUBLIC,
       },
     );
+  });
+
+  it('stores only fields declared by a published contact component', async () => {
+    prisma.application.findFirst.mockResolvedValue(application([]));
+    prisma.publishedVersion.findUnique.mockResolvedValue({
+      snapshot: {
+        id: 'application-id',
+        landingSite: {
+          id: 'landing-id',
+          panelId: 'landing-panel',
+          enabled: true,
+          visibility: ApplicationVisibility.PUBLIC,
+        },
+        pages: [
+          {
+            key: 'landing-home',
+            slug: 'home',
+            panelId: 'landing-panel',
+            deletedAt: null,
+            components: [
+              {
+                key: 'contact',
+                type: 'CONTACT_FORM',
+                deletedAt: null,
+                config: {
+                  fields: [
+                    { key: 'email', type: 'EMAIL', required: true },
+                    { key: 'message', type: 'TEXTAREA', required: true },
+                  ],
+                },
+              },
+            ],
+          },
+        ],
+      },
+      version: 3,
+    });
+    landingSubmissionCreate.mockResolvedValue({
+      id: 'submission-id',
+      status: 'NEW',
+      version: 1,
+      createdAt: new Date('2026-08-02T00:00:00.000Z'),
+    });
+
+    await expect(
+      service.submit('az', undefined, 'application-id', 'home', {
+        componentKey: 'contact',
+        values: { email: 'visitor@example.com', message: ' Hello ' },
+      }),
+    ).resolves.toMatchObject({ success: true, data: { accepted: true } });
+    expect(landingSubmissionCreate).toHaveBeenCalledTimes(1);
+    expect(landingSubmissionCreate.mock.calls[0]?.[0].data).toMatchObject({
+      applicationId: 'application-id',
+      landingSiteId: 'landing-id',
+      values: { email: 'visitor@example.com', message: 'Hello' },
+    });
   });
 
   it('hides a PRIVATE landing from anonymous visitors', async () => {

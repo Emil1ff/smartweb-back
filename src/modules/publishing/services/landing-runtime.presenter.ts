@@ -127,6 +127,7 @@ export class LandingRuntimePresenter {
       title: landing.title,
       description: landing.description,
       templateKey: landing.templateKey,
+      structureMode: landing.structureMode,
       visibility,
       seo: this.safeJson(landing.seo),
       settings: this.safeJson(landing.settings),

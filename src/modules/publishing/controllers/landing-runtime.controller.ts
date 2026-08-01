@@ -1,10 +1,25 @@
-import { Controller, Get, Header, Param, ParseUUIDPipe } from '@nestjs/common';
-import { ApiBearerAuth, ApiParam, ApiTags } from '@nestjs/swagger';
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  Param,
+  ParseUUIDPipe,
+  Post,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+} from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SupportedLanguagePipe } from '@/common/pipes/supported-language.pipe';
 import { OptionalAuth } from '@/modules/auth/decorators/optional-auth.decorator';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { LandingRuntimeService } from '@/modules/publishing/services/landing-runtime.service';
+import { CreateLandingSubmissionDto } from '@/modules/publishing/dto/landing-submission.dto';
 
 @ApiTags('Landing runtime')
 @ApiBearerAuth()
@@ -33,5 +48,18 @@ export class LandingRuntimeController {
     @Param('pageSlug') pageSlug: string,
   ) {
     return this.runtime.page(lang, actor, applicationId, pageSlug);
+  }
+
+  @Post('pages/:pageSlug/submissions')
+  @Throttle({ default: { limit: 8, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Submit a published landing contact form' })
+  submit(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser | undefined,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('pageSlug') pageSlug: string,
+    @Body() dto: CreateLandingSubmissionDto,
+  ) {
+    return this.runtime.submit(lang, actor, applicationId, pageSlug, dto);
   }
 }

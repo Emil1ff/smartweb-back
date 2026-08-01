@@ -65,6 +65,17 @@ enum ApplicationVisibility {
   PUBLIC
 }
 
+enum LandingStructureMode {
+  SINGLE_PAGE
+  MULTI_PAGE
+}
+
+enum LandingSubmissionStatus {
+  NEW
+  READ
+  ARCHIVED
+}
+
 enum ApplicationAccessMode {
   SIMPLE
   RBAC
@@ -482,6 +493,7 @@ model Application {
   domains            DomainMapping[]
   landingSite        LandingSite?
   capabilities       ApplicationCapability[]
+  landingSubmissions LandingSubmission[]
 
   @@unique([workspaceId, slug])
   @@index([workspaceId, status, deletedAt])
@@ -584,6 +596,7 @@ model LandingSite {
   panelId       String                @unique @db.Uuid
   enabled       Boolean               @default(false)
   visibility    ApplicationVisibility @default(PUBLIC)
+  structureMode LandingStructureMode  @default(SINGLE_PAGE)
   templateKey   String                @default("blank")
   title         String
   description   String?
@@ -597,9 +610,29 @@ model LandingSite {
 
   application Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   panel       ApplicationPanel @relation(fields: [applicationId, panelId], references: [applicationId, id], onDelete: Cascade)
+  submissions LandingSubmission[]
 
   @@unique([applicationId, panelId])
   @@index([applicationId, enabled, visibility])
+}
+
+model LandingSubmission {
+  id            String                  @id @default(uuid()) @db.Uuid
+  applicationId String                  @db.Uuid
+  landingSiteId String                  @db.Uuid
+  pageKey       String
+  componentKey  String
+  values        Json
+  status        LandingSubmissionStatus @default(NEW)
+  version       Int                     @default(1)
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  landingSite LandingSite @relation(fields: [landingSiteId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId, status, createdAt])
+  @@index([landingSiteId, componentKey, createdAt])
 }
 
 model BuilderPage {

@@ -143,8 +143,20 @@ export class ComponentBindingService {
       NAVBAR: ['brandName', 'logoUrl', 'logoAlt', 'items', 'action'],
       FOOTER: ['brandName', 'description', 'links', 'copyright'],
     };
-    this.keys(value, allowed[type], 'config');
+    const landingSectionFields =
+      dataSource === 'NONE' ? ['sectionName', 'sectionKey'] : [];
+    this.keys(value, [...allowed[type], ...landingSectionFields], 'config');
     const result = { ...value };
+    if (value.sectionName !== undefined)
+      this.short(value.sectionName, 'config.sectionName', 120);
+    if (value.sectionKey !== undefined) {
+      const sectionKey = this.string(value.sectionKey, 'config.sectionKey');
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(sectionKey))
+        this.invalid(
+          'COMPONENT_CONFIG_INVALID',
+          'config.sectionKey must be a lowercase kebab-case identifier.',
+        );
+    }
     if (value.title !== undefined) this.short(value.title, 'config.title', 160);
     if (value.label !== undefined) this.short(value.label, 'config.label', 160);
     if (value.submitLabel !== undefined)
@@ -218,7 +230,7 @@ export class ComponentBindingService {
         result[key] = (
           await this.actions(
             applicationId,
-            ['NAVIGATE'],
+            this.landingActions(type, ['NAVIGATE']),
             [value[key]],
             `config.${key}`,
             type !== BuilderComponentType.IMAGE &&
@@ -232,7 +244,7 @@ export class ComponentBindingService {
         result[key] = (
           await this.actions(
             applicationId,
-            ['NAVIGATE'],
+            this.landingActions(type, ['NAVIGATE']),
             [value[key]],
             `config.${key}`,
             false,
@@ -243,7 +255,7 @@ export class ComponentBindingService {
     if (type === BuilderComponentType.NAVBAR && value.items !== undefined)
       result.items = await this.actions(
         applicationId,
-        ['NAVIGATE'],
+        this.landingActions(type, ['NAVIGATE']),
         value.items,
         'config.items',
         false,
@@ -252,7 +264,7 @@ export class ComponentBindingService {
     if (type === BuilderComponentType.FOOTER && value.links !== undefined)
       result.links = await this.actions(
         applicationId,
-        ['NAVIGATE'],
+        this.landingActions(type, ['NAVIGATE']),
         value.links,
         'config.links',
         false,
@@ -695,6 +707,9 @@ export class ComponentBindingService {
             'type',
             'label',
             'targetPageId',
+            'targetSectionKey',
+            'url',
+            'newTab',
             ...(allowAccessPolicy ? ['accessPolicy'] : []),
           ],
           `${path}.${index}`,
@@ -707,6 +722,30 @@ export class ComponentBindingService {
           );
         if (action.label !== undefined)
           this.short(action.label, `${path}.${index}.label`, 80);
+        if (type === 'SCROLL_SECTION') {
+          const sectionKey = this.string(
+            action.targetSectionKey,
+            `${path}.${index}.targetSectionKey`,
+          );
+          if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(sectionKey))
+            this.invalid(
+              'COMPONENT_ACTION_INVALID',
+              `${path}.${index}.targetSectionKey must be kebab-case.`,
+            );
+        }
+        if (type === 'OPEN_URL') {
+          const url = this.string(action.url, `${path}.${index}.url`);
+          if (!/^https?:\/\//i.test(url))
+            this.invalid(
+              'COMPONENT_ACTION_INVALID',
+              `${path}.${index}.url must use http or https.`,
+            );
+          if (action.newTab !== undefined && typeof action.newTab !== 'boolean')
+            this.invalid(
+              'COMPONENT_ACTION_INVALID',
+              `${path}.${index}.newTab must be boolean.`,
+            );
+        }
         return { ...action, type };
       });
     const targetIds = actions
@@ -737,6 +776,24 @@ export class ComponentBindingService {
         );
     }
     return actions as Prisma.InputJsonObject[];
+  }
+
+  private landingActions(type: BuilderComponentType, fallback: string[]) {
+    return new Set<BuilderComponentType>([
+      BuilderComponentType.HERO,
+      BuilderComponentType.IMAGE,
+      BuilderComponentType.CTA,
+      BuilderComponentType.NAVBAR,
+      BuilderComponentType.FOOTER,
+    ]).has(type)
+      ? [
+          'NAVIGATE',
+          'SCROLL_SECTION',
+          'AUTH_LOGIN',
+          'AUTH_REGISTER',
+          'OPEN_URL',
+        ]
+      : fallback;
   }
 
   private boundedArray(value: unknown, max: number, path: string): unknown[] {

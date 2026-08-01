@@ -24,8 +24,10 @@ import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-
 import {
   CreateLandingDto,
   CreateLandingPageDto,
+  ListLandingSubmissionsDto,
   UpdateLandingDto,
   UpdateLandingPageDto,
+  UpdateLandingSubmissionDto,
 } from '@/modules/landing/dto/landing.dto';
 import { LandingService } from '@/modules/landing/services/landing.service';
 
@@ -79,6 +81,38 @@ export class LandingController {
     @Body() dto: UpdateLandingDto,
   ) {
     return this.landing.update(lang, actor, applicationId, dto);
+  }
+
+  @Get('submissions')
+  @ApiOperation({ summary: 'List contact-form submissions' })
+  submissions(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Query() query: ListLandingSubmissionsDto,
+  ) {
+    return this.landing.submissions(lang, actor, applicationId, query);
+  }
+
+  @Patch('submissions/:submissionId')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Mark a landing submission as new, read or archived',
+  })
+  updateSubmission(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('submissionId', ParseUUIDPipe) submissionId: string,
+    @Body() dto: UpdateLandingSubmissionDto,
+  ) {
+    return this.landing.updateSubmission(
+      lang,
+      actor,
+      applicationId,
+      submissionId,
+      dto,
+    );
   }
 
   @Get('pages')

@@ -7,7 +7,7 @@ const baseUrl =
   process.env.LANDING_AUDIT_BASE_URL ?? 'http://127.0.0.1:3000/api';
 const runId = Date.now().toString().slice(-9);
 const password = 'LandingAudit123!';
-const maxHttpRequests = 85;
+const maxHttpRequests = 89;
 const prisma = new PrismaClient({
   adapter: new PrismaPg({
     connectionString:
@@ -273,6 +273,7 @@ async function main() {
     templateKey: 'saas',
     visibility: 'PUBLIC',
     enabled: false,
+    structureMode: 'MULTI_PAGE',
     seo: {
       title: `Hospital ${runId}`,
       description: 'Book appointments and discover our clinical services.',
@@ -960,6 +961,63 @@ async function main() {
     `/az/applications/${applicationId}/runtime/landing/pages/${homePage.slug}`,
   );
   assertSafeLandingRuntime(publicHome.payload.data);
+  const publicContact = publicHome.payload.data.page.components.find(
+    ({ type }) => type === 'CONTACT_FORM',
+  );
+  assert(publicContact, 'Published contact component is missing');
+  const invalidSubmission = await request(
+    'POST',
+    `/az/applications/${applicationId}/runtime/landing/pages/${homePage.slug}/submissions`,
+    {
+      expected: [400],
+      body: {
+        componentKey: publicContact.key,
+        values: { name: 'Visitor', email: 'invalid', message: 'Hello' },
+      },
+    },
+  );
+  assertCode(invalidSubmission, 'LANDING_SUBMISSION_INVALID');
+  const acceptedSubmission = await request(
+    'POST',
+    `/az/applications/${applicationId}/runtime/landing/pages/${homePage.slug}/submissions`,
+    {
+      expected: [201],
+      body: {
+        componentKey: publicContact.key,
+        values: {
+          name: 'Hospital Visitor',
+          email: 'visitor@example.com',
+          message: 'I would like to book an appointment.',
+        },
+      },
+    },
+  );
+  const submission = acceptedSubmission.payload.data.submission;
+  state.aggregateIds.push(submission.id);
+  const inbox = await request(
+    'GET',
+    `/az/applications/${applicationId}/landing/submissions`,
+    { token: owner.token },
+  );
+  assert(
+    inbox.payload.data.submissions.some(({ id }) => id === submission.id) &&
+      inbox.payload.data.unread >= 1,
+    'Accepted landing submission did not reach the Studio inbox',
+    inbox.payload.data,
+  );
+  const readSubmission = await request(
+    'PATCH',
+    `/az/applications/${applicationId}/landing/submissions/${submission.id}`,
+    {
+      token: admin.token,
+      body: { status: 'READ', version: submission.version },
+    },
+  );
+  assert(
+    readSubmission.payload.data.submission.status === 'READ',
+    'Landing submission status did not change',
+    readSubmission.payload.data,
+  );
   const publicCta = publicHome.payload.data.page.components.find(
     ({ key }) => key === ctaComponent.key,
   );
