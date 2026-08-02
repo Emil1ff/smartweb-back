@@ -27,6 +27,7 @@ import { ApplicationPolicyService } from '@/modules/applications/policies/applic
 import { ApplicationMutationService } from '@/modules/applications/services/application-mutation.service';
 import {
   CreateLandingDto,
+  ApplyLandingTemplateDto,
   CreateLandingPageDto,
   LandingAnalyticsQueryDto,
   ListLandingSubmissionsDto,
@@ -36,7 +37,7 @@ import {
 } from '@/modules/landing/dto/landing.dto';
 import { LANDING_INTERNAL_IDENTIFIERS } from '@/modules/builder/constants/reserved-identifiers.constants';
 
-const SUPPORTED_TEMPLATES = new Set(['blank', 'saas']);
+const SUPPORTED_TEMPLATES = new Set(['blank', 'saas', 'texnoland']);
 const RESERVED_HOSTED_PAGE_SLUGS = new Set([
   'auth',
   'portal',
@@ -88,6 +89,26 @@ export class LandingService {
             BuilderComponentType.CONTACT_FORM,
             BuilderComponentType.FOOTER,
           ],
+        },
+        {
+          key: 'texnoland',
+          name: 'TexnoLand business',
+          description:
+            'TexnoLand layihəsindən uyğunlaşdırılmış tam biznes saytı: hero, haqqımızda, göstəricilər, xidmətlər, portfolio, rəylər, komanda, tərəfdaşlar və əlaqə.',
+          category: 'BUSINESS',
+          source: 'BUILT_IN',
+          componentTypes: [
+            BuilderComponentType.NAVBAR,
+            BuilderComponentType.HERO,
+            BuilderComponentType.TEXT,
+            BuilderComponentType.IMAGE,
+            BuilderComponentType.FEATURES,
+            BuilderComponentType.TESTIMONIALS,
+            BuilderComponentType.CONTACT_FORM,
+            BuilderComponentType.CTA,
+            BuilderComponentType.FOOTER,
+          ],
+          sectionCount: 13,
         },
       ],
     });
@@ -222,6 +243,108 @@ export class LandingService {
       throw error;
     }
     return this.withMessage(lang, applicationId, 'landing.created');
+  }
+
+  async applyTemplate(
+    lang: string,
+    actor: AuthenticatedUser,
+    applicationId: string,
+    templateKey: string,
+    dto: ApplyLandingTemplateDto,
+  ) {
+    const { application } = await this.write(actor, applicationId);
+    this.canonical(application);
+    this.template(templateKey);
+    if (templateKey === 'blank' && dto.mode === 'APPEND')
+      throw new BadRequestException({
+        code: 'LANDING_TEMPLATE_EMPTY_APPEND',
+        message: 'Blank template cannot be appended.',
+      });
+    await this.prisma.$transaction(async (tx) => {
+      const landing = await this.lockLanding(tx, applicationId);
+      const current = await tx.landingSite.findUniqueOrThrow({
+        where: { applicationId },
+        select: { id: true, title: true, description: true, version: true },
+      });
+      if (current.version !== dto.version) this.versionConflict();
+      const home = await tx.builderPage.findFirst({
+        where: {
+          applicationId,
+          panelId: landing.panelId,
+          isHome: true,
+          deletedAt: null,
+        },
+        orderBy: [{ order: 'asc' }, { id: 'asc' }],
+        select: { id: true },
+      });
+      if (!home)
+        throw new ConflictException({
+          code: 'LANDING_HOME_INVALID',
+          message:
+            'Landing site requires a home page before applying a template.',
+        });
+      if (dto.mode === 'REPLACE')
+        await tx.builderComponent.updateMany({
+          where: { applicationId, pageId: home.id, deletedAt: null },
+          data: {
+            deletedAt: new Date(),
+            deletedBy: actor.id,
+            updatedBy: actor.id,
+          },
+        });
+      const existingCount = await tx.builderComponent.count({
+        where: { applicationId, pageId: home.id, deletedAt: null },
+      });
+      const stamp = Date.now().toString(36);
+      const components = this.templateComponents(
+        templateKey,
+        current.title,
+        current.description ?? undefined,
+      );
+      if (components.length)
+        await tx.builderComponent.createMany({
+          data: components.map((item, index) => ({
+            ...item,
+            key: `${templateKey}_${stamp}_${item.key}`,
+            order: existingCount + index,
+            applicationId,
+            pageId: home.id,
+            createdBy: actor.id,
+            updatedBy: actor.id,
+          })),
+        });
+      const updated = await tx.landingSite.updateMany({
+        where: { applicationId, version: dto.version },
+        data: {
+          templateKey,
+          updatedBy: actor.id,
+          version: { increment: 1 },
+        },
+      });
+      if (!updated.count) this.versionConflict();
+      await this.mutation.touchDraft(tx, applicationId, actor.id);
+      await this.mutation.audit(tx, {
+        actorId: actor.id,
+        workspaceId: application.workspaceId,
+        applicationId,
+        action: 'LANDING_TEMPLATE_APPLIED',
+        resource: 'LandingSite',
+        resourceId: current.id,
+        newValue: {
+          templateKey,
+          mode: dto.mode,
+          componentCount: components.length,
+        },
+      });
+      await this.mutation.event(
+        tx,
+        'builder.landing.template-applied.v1',
+        'LandingSite',
+        current.id,
+        { applicationId, actorId: actor.id, templateKey, mode: dto.mode },
+      );
+    });
+    return this.withMessage(lang, applicationId, 'landing.updated');
   }
 
   async update(
@@ -942,6 +1065,8 @@ export class LandingService {
     binding: Prisma.InputJsonObject;
     order: number;
   }> {
+    if (templateKey === 'texnoland')
+      return this.texnolandTemplateComponents(title, description);
     if (templateKey !== 'saas') return [];
     const grid = (y: number, height: number): Prisma.InputJsonObject => ({
       desktop: { x: 0, y, width: 12, height, hidden: false },
@@ -1148,6 +1273,279 @@ export class LandingService {
         binding: {},
         order: 7,
       },
+    ];
+  }
+
+  private texnolandTemplateComponents(
+    title: string,
+    description?: string,
+  ): ReturnType<LandingService['templateComponents']> {
+    const grid = (y: number, height: number): Prisma.InputJsonObject => ({
+      desktop: { x: 0, y, width: 12, height, hidden: false },
+      tablet: { x: 0, y, width: 12, height, hidden: false },
+      mobile: { x: 0, y, width: 12, height, hidden: false },
+    });
+    const component = (
+      key: string,
+      type: BuilderComponentType,
+      order: number,
+      y: number,
+      height: number,
+      config: Prisma.InputJsonObject,
+    ) => ({
+      key,
+      type,
+      componentVersion: 1,
+      grid: grid(y, height),
+      config: {
+        sectionName: key,
+        sectionKey: key.replaceAll('_', '-'),
+        variant: 'TEXNOLAND',
+        ...config,
+      },
+      binding: {},
+      order,
+    });
+    const intro =
+      description ??
+      'Biznesinizi rəqəmsal dünyada aydın, etibarlı və təsirli şəkildə təqdim edin.';
+    return [
+      component('navigation', BuilderComponentType.NAVBAR, 0, 0, 1, {
+        brandName: title,
+        items: [
+          {
+            type: 'SCROLL_SECTION',
+            label: 'Ana səhifə',
+            targetSectionKey: 'hero',
+          },
+          {
+            type: 'SCROLL_SECTION',
+            label: 'Haqqımızda',
+            targetSectionKey: 'about',
+          },
+          {
+            type: 'SCROLL_SECTION',
+            label: 'Xidmətlər',
+            targetSectionKey: 'services',
+          },
+          {
+            type: 'SCROLL_SECTION',
+            label: 'Portfolio',
+            targetSectionKey: 'portfolio',
+          },
+          {
+            type: 'SCROLL_SECTION',
+            label: 'Əlaqə',
+            targetSectionKey: 'contact',
+          },
+        ],
+        action: { type: 'AUTH_REGISTER', label: 'Qeydiyyat' },
+      }),
+      component('hero', BuilderComponentType.HERO, 1, 1, 5, {
+        eyebrow: 'TEXNOLAND BUSINESS',
+        title: `${title} ilə gələcəyi qurun`,
+        description: intro,
+        alignment: 'LEFT',
+        primaryAction: {
+          type: 'SCROLL_SECTION',
+          label: 'Xidmətlərə bax',
+          targetSectionKey: 'services',
+        },
+        secondaryAction: { type: 'AUTH_LOGIN', label: 'Daxil ol' },
+      }),
+      component('about', BuilderComponentType.TEXT, 2, 6, 3, {
+        eyebrow: 'HAQQIMIZDA',
+        title: 'İdeyadan işlək nəticəyə gedən tərəfdaşınız',
+        body: `${intro}\n\nBu mətn blokunu şirkətinizin hekayəsi, təcrübəsi və müştəriyə verdiyi dəyər ilə əvəz edin.`,
+        alignment: 'LEFT',
+      }),
+      component('about_visual', BuilderComponentType.IMAGE, 3, 9, 4, {
+        alt: `${title} haqqında vizual`,
+        caption:
+          'Media kitabxanasından şirkətinizi ən yaxşı ifadə edən şəkli seçin.',
+        fit: 'COVER',
+      }),
+      component('statistics', BuilderComponentType.FEATURES, 4, 13, 3, {
+        eyebrow: 'NƏTİCƏLƏR',
+        title: 'Rəqəmlərlə etibar',
+        columns: 4,
+        items: [
+          { icon: 'users', title: '120+', description: 'Məmnun müştəri' },
+          { icon: 'briefcase', title: '85+', description: 'Tamamlanan layihə' },
+          { icon: 'clock', title: '8 il', description: 'Sahə təcrübəsi' },
+          { icon: 'award', title: '24/7', description: 'Dəstək xidməti' },
+        ],
+      }),
+      component('services', BuilderComponentType.FEATURES, 5, 16, 4, {
+        eyebrow: 'XİDMƏTLƏR',
+        title: 'Biznesiniz üçün kompleks həllər',
+        description:
+          'Xidmət kartlarının adını və izahını öz fəaliyyətinizə uyğunlaşdırın.',
+        columns: 3,
+        items: [
+          {
+            icon: 'monitor',
+            title: 'Rəqəmsal məhsullar',
+            description: 'Müasir və ölçülə bilən rəqəmsal həllər.',
+          },
+          {
+            icon: 'chart',
+            title: 'Biznes analitikası',
+            description: 'Qərarları real məlumatla dəstəkləyin.',
+          },
+          {
+            icon: 'shield',
+            title: 'Texniki dəstək',
+            description: 'Davamlı, təhlükəsiz və etibarlı xidmət.',
+          },
+        ],
+      }),
+      component('capabilities', BuilderComponentType.FEATURES, 6, 20, 4, {
+        eyebrow: 'İMKANLAR',
+        title: 'Niyə bizi seçirlər?',
+        columns: 2,
+        items: [
+          {
+            icon: 'check',
+            title: 'Fərdi yanaşma',
+            description: 'Hər layihə ayrıca ehtiyaclara uyğun qurulur.',
+          },
+          {
+            icon: 'zap',
+            title: 'Sürətli icra',
+            description: 'Aydın mərhələlər və ölçülə bilən nəticələr.',
+          },
+          {
+            icon: 'lock',
+            title: 'Etibarlı infrastruktur',
+            description:
+              'Təhlükəsizlik və davamlılıq başlanğıcdan nəzərə alınır.',
+          },
+          {
+            icon: 'headphones',
+            title: 'Davamlı dəstək',
+            description: 'Yayımdan sonra da komandanızın yanındayıq.',
+          },
+        ],
+      }),
+      component('portfolio', BuilderComponentType.IMAGE, 7, 24, 5, {
+        alt: `${title} portfolio`,
+        caption:
+          'Ən yaxşı layihənizi göstərən portfolio vizualını media kitabxanasından seçin.',
+        fit: 'COVER',
+      }),
+      component('testimonials', BuilderComponentType.TESTIMONIALS, 8, 29, 4, {
+        eyebrow: 'MÜŞTƏRİ RƏYLƏRİ',
+        title: 'Əməkdaşlarımız nə deyir?',
+        columns: 2,
+        items: [
+          {
+            quote:
+              'Komanda ehtiyacımızı düzgün anladı və nəticəni vaxtında təqdim etdi.',
+            name: 'Nümunə müştəri',
+            role: 'Şirkət rəhbəri',
+          },
+          {
+            quote:
+              'İş prosesi şəffaf, nəticə isə gözləntilərimizdən yüksək oldu.',
+            name: 'Nümunə tərəfdaş',
+            role: 'Məhsul rəhbəri',
+          },
+        ],
+      }),
+      component('team', BuilderComponentType.FEATURES, 9, 33, 4, {
+        eyebrow: 'KOMANDA',
+        title: 'İşin arxasındakı insanlar',
+        columns: 3,
+        items: [
+          {
+            icon: 'user',
+            title: 'Komanda üzvü',
+            description: 'Baş icraçı direktor',
+          },
+          {
+            icon: 'user',
+            title: 'Komanda üzvü',
+            description: 'Məhsul rəhbəri',
+          },
+          {
+            icon: 'user',
+            title: 'Komanda üzvü',
+            description: 'Texnologiya rəhbəri',
+          },
+        ],
+      }),
+      component('partners', BuilderComponentType.FEATURES, 10, 37, 3, {
+        eyebrow: 'TƏRƏFDAŞLAR',
+        title: 'Bizə güvənən brendlər',
+        columns: 4,
+        items: [
+          {
+            icon: 'building',
+            title: 'Tərəfdaş 1',
+            description: 'Strateji tərəfdaş',
+          },
+          {
+            icon: 'building',
+            title: 'Tərəfdaş 2',
+            description: 'Texnologiya tərəfdaşı',
+          },
+          {
+            icon: 'building',
+            title: 'Tərəfdaş 3',
+            description: 'Biznes tərəfdaşı',
+          },
+          {
+            icon: 'building',
+            title: 'Tərəfdaş 4',
+            description: 'Xidmət tərəfdaşı',
+          },
+        ],
+      }),
+      component('contact', BuilderComponentType.CONTACT_FORM, 11, 40, 5, {
+        eyebrow: 'ƏLAQƏ',
+        title: 'Layihənizi müzakirə edək',
+        description:
+          'Məlumatlarınızı daxil edin, komanda sizinlə əlaqə saxlasın.',
+        submitLabel: 'Mesaj göndər',
+        successMessage:
+          'Mesajınız qəbul edildi. Tezliklə sizinlə əlaqə saxlanılacaq.',
+        fields: [
+          {
+            key: 'name',
+            label: 'Ad və soyad',
+            type: 'TEXT',
+            required: true,
+            placeholder: 'Adınız',
+          },
+          {
+            key: 'email',
+            label: 'E-poçt',
+            type: 'EMAIL',
+            required: true,
+            placeholder: 'name@example.com',
+          },
+          {
+            key: 'phone',
+            label: 'Telefon',
+            type: 'TEL',
+            required: false,
+            placeholder: '+994',
+          },
+          {
+            key: 'message',
+            label: 'Mesaj',
+            type: 'TEXTAREA',
+            required: true,
+            placeholder: 'Layihəniz haqqında qısa məlumat',
+          },
+        ],
+      }),
+      component('footer', BuilderComponentType.FOOTER, 12, 45, 2, {
+        brandName: title,
+        description: intro,
+        copyright: `© ${new Date().getUTCFullYear()} ${title}. Bütün hüquqlar qorunur.`,
+      }),
     ];
   }
 

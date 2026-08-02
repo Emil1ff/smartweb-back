@@ -108,10 +108,13 @@ export class CreateLandingDto {
   @MaxLength(500)
   description?: string;
 
-  @ApiPropertyOptional({ enum: ['blank', 'saas'], default: 'blank' })
+  @ApiPropertyOptional({
+    enum: ['blank', 'saas', 'texnoland'],
+    default: 'blank',
+  })
   @IsOptional()
   @IsString()
-  @IsIn(['blank', 'saas'])
+  @IsIn(['blank', 'saas', 'texnoland'])
   @Matches(SLUG_PATTERN)
   @MaxLength(80)
   templateKey = 'blank';
@@ -169,7 +172,7 @@ export class UpdateLandingDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  @IsIn(['blank', 'saas'])
+  @IsIn(['blank', 'saas', 'texnoland'])
   @Matches(SLUG_PATTERN)
   @MaxLength(80)
   templateKey?: string;
@@ -205,6 +208,18 @@ export class UpdateLandingDto {
   @IsInt()
   @Min(1)
   version!: number;
+}
+
+export class ApplyLandingTemplateDto {
+  @ApiProperty({ minimum: 1, description: 'Current landing version.' })
+  @IsInt()
+  @Min(1)
+  version!: number;
+
+  @ApiPropertyOptional({ enum: ['REPLACE', 'APPEND'], default: 'REPLACE' })
+  @IsOptional()
+  @IsIn(['REPLACE', 'APPEND'])
+  mode: 'REPLACE' | 'APPEND' = 'REPLACE';
 }
 
 export class LandingPagePresentationDto {

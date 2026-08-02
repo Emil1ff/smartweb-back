@@ -209,6 +209,52 @@ describe('LandingService', () => {
       ).resolves.toMatchObject({ binding: {}, model: null });
   });
 
+  it('creates TexnoLand as independently editable validated sections', async () => {
+    await service.create('az', actor, 'application-id', {
+      title: 'TexnoLand',
+      description: 'Texnologiya və biznes həlləri.',
+      templateKey: 'texnoland',
+      visibility: ApplicationVisibility.PUBLIC,
+      enabled: false,
+    });
+
+    const rows = builderComponentCreateMany.mock.calls[0]?.[0].data ?? [];
+    expect(rows).toHaveLength(13);
+    expect(rows.map(({ config }) => config.sectionKey)).toEqual([
+      'navigation',
+      'hero',
+      'about',
+      'about-visual',
+      'statistics',
+      'services',
+      'capabilities',
+      'portfolio',
+      'testimonials',
+      'team',
+      'partners',
+      'contact',
+      'footer',
+    ]);
+    expect(rows.every(({ config }) => config.variant === 'TEXNOLAND')).toBe(
+      true,
+    );
+
+    const binding = new ComponentBindingService(
+      {} as PrismaService,
+      new ComponentRegistryService(),
+    );
+    for (const row of rows)
+      await expect(
+        binding.validate({
+          applicationId: 'application-id',
+          type: row.type,
+          componentVersion: 1,
+          config: row.config,
+          binding: row.binding,
+        }),
+      ).resolves.toMatchObject({ binding: {}, model: null });
+  });
+
   it('rejects a second landing surface', async () => {
     landingSite.findUnique.mockReset();
     landingSite.findUnique.mockResolvedValue({ id: 'existing' });

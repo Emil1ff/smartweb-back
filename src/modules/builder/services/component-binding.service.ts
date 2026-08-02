@@ -154,7 +154,7 @@ export class ComponentBindingService {
       FOOTER: ['brandName', 'description', 'links', 'copyright'],
     };
     const landingSectionFields =
-      dataSource === 'NONE' ? ['sectionName', 'sectionKey'] : [];
+      dataSource === 'NONE' ? ['sectionName', 'sectionKey', 'variant'] : [];
     this.keys(value, [...allowed[type], ...landingSectionFields], 'config');
     const result = { ...value };
     if (value.sectionName !== undefined)
@@ -167,6 +167,8 @@ export class ComponentBindingService {
           'config.sectionKey must be a lowercase kebab-case identifier.',
         );
     }
+    if (value.variant !== undefined)
+      this.choice(value.variant, ['DEFAULT', 'TEXNOLAND'], 'config.variant');
     if (value.title !== undefined) this.short(value.title, 'config.title', 160);
     if (value.label !== undefined) this.short(value.label, 'config.label', 160);
     if (value.submitLabel !== undefined)

@@ -1,5 +1,16 @@
 # Smart Back iş jurnalı
 
+## 2026-08-02 — TexnoLand hazır landing şablonu
+
+- ASP.NET MVC TexnoLand layihəsinin 13 məzmun hissəsi SmartWeb landing
+  komponentlərinə bölündü; köhnə layihəyə runtime asılılığı yaradılmadı.
+- `texnoland` şablonu navbar, hero, haqqımızda, media, statistika, xidmətlər,
+  imkanlar, portfolio, rəylər, komanda, tərəfdaşlar, əlaqə və footer yaradır.
+- Versiya yoxlamalı template-apply endpoint-i `REPLACE` və `APPEND` rejimləri,
+  transaction, audit, outbox və draft revision yenilənməsi ilə əlavə edildi.
+- Landing Studio-ya hazır şablon modalı və TexnoLand vizual preset-i qoşuldu;
+  hər yaranmış bölmə ayrıca redaktə, sıralama və silinmə üçün açıqdır.
+
 Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəyişiklik,
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
