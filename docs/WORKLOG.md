@@ -2062,3 +2062,17 @@ Yoxlama:
   Center auditi `27` HTTP addımı, ayrıca appointment auditi `28` HTTP addımı ilə
   uğurla tamamlandı. Frontend ESLint və production build uğurludur.
 - Bu mərhələdə production/Azure deployment edilmədi; bütün iş və audit lokaldır.
+
+## 2026-08-02 — Legacy landing identifikatorunun bərpası
+
+- Köhnə dashboard səhifəsinin `landing_home` açarını tutduğu application-larda
+  landing yaradılmasının `LANDING_INTERNAL_IDENTIFIER_CONFLICT` ilə dayanması
+  aradan qaldırıldı.
+- Mövcud istifadəçi səhifəsinin açarı dəyişdirilmir. Landing xidməti qorunan
+  namespace daxilində `landing_home_site`, lazım olduqda isə nömrəli alternativ
+  açar ayırır.
+- Legacy collision üçün regression testi əlavə edildi; LandingService `11/11`
+  testi, backend ESLint/build və tam landing API auditi `89` HTTP addımı ilə
+  uğurla keçdi.
+- Yoxlamalar ayrıca local `3100` audit prosesində aparıldı; production/Azure
+  deployment edilmədi və istifadəçinin `3000` portundakı prosesi dayandırılmadı.

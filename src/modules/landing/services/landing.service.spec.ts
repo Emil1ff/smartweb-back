@@ -37,6 +37,7 @@ describe('LandingService', () => {
   const builderPage = {
     create: builderPageCreate,
     count: jest.fn(),
+    findUnique: jest.fn(),
     findFirst: jest.fn(),
   };
   const builderComponent = {
@@ -122,6 +123,7 @@ describe('LandingService', () => {
     applicationPanel.create.mockResolvedValue({ id: 'landing-panel' });
     builderPage.create.mockResolvedValue({ id: 'landing-home' });
     builderPage.count.mockResolvedValue(1);
+    builderPage.findUnique.mockResolvedValue(null);
     builderComponent.createMany.mockResolvedValue({ count: 8 });
     landingSite.create.mockResolvedValue({
       id: 'landing-id',
@@ -350,6 +352,24 @@ describe('LandingService', () => {
     ).rejects.toMatchObject({
       response: { code: 'LANDING_INTERNAL_IDENTIFIER_CONFLICT' },
     });
+  });
+
+  it('allocates a protected fallback key when a legacy dashboard owns landing_home', async () => {
+    builderPage.findUnique
+      .mockResolvedValueOnce({ id: 'legacy-dashboard-page' })
+      .mockResolvedValueOnce(null);
+
+    await service.create('en', actor, 'application-id', {
+      title: 'Acme Cloud',
+      templateKey: 'blank',
+      visibility: ApplicationVisibility.PUBLIC,
+      enabled: false,
+    });
+
+    expect(builderPageCreate).toHaveBeenCalledTimes(1);
+    expect(builderPageCreate.mock.calls[0]?.[0].data.key).toBe(
+      'landing_home_site',
+    );
   });
 
   it('maps the LandingSite unique target to the duplicate-site conflict', async () => {

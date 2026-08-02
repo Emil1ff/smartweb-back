@@ -114,6 +114,11 @@ export class LandingService {
           where: { applicationId },
           _max: { order: true },
         });
+        const homePageKey = await this.availablePageKey(
+          tx,
+          applicationId,
+          LANDING_INTERNAL_IDENTIFIERS.homePageKey,
+        );
         const panel = await tx.applicationPanel.create({
           data: {
             applicationId,
@@ -132,7 +137,7 @@ export class LandingService {
           data: {
             applicationId,
             panelId: panel.id,
-            key: LANDING_INTERNAL_IDENTIFIERS.homePageKey,
+            key: homePageKey,
             name: 'Home',
             slug: 'home',
             type: BuilderPageType.CUSTOM,
@@ -1193,6 +1198,28 @@ export class LandingService {
       code: 'LANDING_INTERNAL_IDENTIFIER_CONFLICT',
       message:
         'A reserved landing identifier is already occupied by another resource.',
+    });
+  }
+
+  private async availablePageKey(
+    tx: Prisma.TransactionClient,
+    applicationId: string,
+    preferredKey: string,
+  ): Promise<string> {
+    for (let attempt = 0; attempt <= 100; attempt += 1) {
+      const key =
+        attempt === 0
+          ? preferredKey
+          : `${preferredKey}_site${attempt === 1 ? '' : `_${attempt}`}`;
+      const existing = await tx.builderPage.findUnique({
+        where: { applicationId_key: { applicationId, key } },
+        select: { id: true },
+      });
+      if (!existing) return key;
+    }
+    throw new ConflictException({
+      code: 'LANDING_INTERNAL_IDENTIFIER_CONFLICT',
+      message: 'A landing page key could not be allocated safely.',
     });
   }
 
