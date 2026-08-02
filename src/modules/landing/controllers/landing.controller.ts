@@ -24,6 +24,7 @@ import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-
 import {
   CreateLandingDto,
   CreateLandingPageDto,
+  LandingAnalyticsQueryDto,
   ListLandingSubmissionsDto,
   UpdateLandingDto,
   UpdateLandingPageDto,
@@ -92,6 +93,17 @@ export class LandingController {
     @Query() query: ListLandingSubmissionsDto,
   ) {
     return this.landing.submissions(lang, actor, applicationId, query);
+  }
+
+  @Get('analytics')
+  @ApiOperation({ summary: 'Get privacy-aware landing analytics' })
+  analytics(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Query() query: LandingAnalyticsQueryDto,
+  ) {
+    return this.landing.analytics(lang, actor, applicationId, query);
   }
 
   @Patch('submissions/:submissionId')

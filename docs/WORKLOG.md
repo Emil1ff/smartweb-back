@@ -2095,3 +2095,23 @@ Yoxlama:
   uğurla keçdi.
 - Yoxlamalar ayrıca local `3100` audit prosesində aparıldı; production/Azure
   deployment edilmədi və istifadəçinin `3000` portundakı prosesi dayandırılmadı.
+
+## 2026-08-02 — Landing analytics və conversion hesabatı
+
+- Landing üçün privacy-aware gündəlik aggregate modeli və migration əlavə edildi;
+  raw IP, user-agent və ziyarətçi identifikatoru saxlanılmır.
+- Public runtime yalnız immutable published snapshot-da mövcud səhifə,
+  component və action kombinasiyalarını qəbul edir; saxta CTA hadisəsi stabil
+  `LANDING_EVENT_INVALID` xətası ilə bloklanır.
+- Form müraciəti və `FORM_SUBMISSION` metriyi eyni database transaction-da yazılır;
+  brauzer bu metriyi birbaşa artıra bilmir.
+- Studio üçün son 30 gün default olmaqla maksimum 366 günlük baxış, CTA,
+  müraciət, səhifə və top-action hesabatı endpoint-i əlavə edildi.
+- Frontend canlı və hosted landing baxışlarını və CTA kliklərini səssiz şəkildə
+  ötürür, preview trafiki hesaba daxil edilmir; Studio-da real analitika modalı
+  əlavə edildi və demo məlumat istifadə olunmadı.
+- Local migration uğurla tətbiq edildi. Tam backend Jest yoxlaması `49/49 suite,
+  172/172 test`, backend/frontend ESLint və production build-ləri uğurla keçdi.
+- Genişləndirilmiş landing API auditi publish, page-view, saxta və etibarlı CTA,
+  form transaction-u və Studio aggregate hesabatı daxil olmaqla `93/93` HTTP
+  addımı ilə keçdi; production/Azure deployment edilmədi.

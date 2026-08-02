@@ -228,6 +228,23 @@ Public submit route-u:
 
 `POST /api/{lang}/applications/{applicationId}/runtime/landing/pages/{pageSlug}/submissions`
 
+### Privacy-aware analitika
+
+Canlı landing səhifəsi yalnız yayımlanmış immutable snapshot-da mövcud olan
+hadisələri qəbul edir:
+
+- `POST /api/{lang}/applications/{applicationId}/runtime/landing/pages/{pageSlug}/events`
+  yalnız `PAGE_VIEW` və real component/action-a uyğun `CTA_CLICK` qəbul edir;
+- `FORM_SUBMISSION` brauzerdən qəbul edilmir, yalnız etibarlı form müraciəti eyni
+  database transaction-da saxlanıldıqda artırılır;
+- raw IP, user-agent, email və başqa ziyarətçi identifikatoru analytics cədvəlində
+  saxlanılmır; məlumat UTC gün üzrə aggregate edilir;
+- Studio sahibi və administratoru son 30 günü və ya maksimum 366 günlük intervalı
+  `GET /api/{lang}/applications/{applicationId}/landing/analytics` ilə görə bilir.
+
+Hesabat ümumi baxış/CTA/form saylarını, günlük dinamikanı, səhifə bölgüsünü və
+ən çox istifadə olunan yayımlanmış action-ları qaytarır.
+
 Studio owner/admin inbox route-ları:
 
 - `GET /api/{lang}/applications/{applicationId}/landing/submissions`

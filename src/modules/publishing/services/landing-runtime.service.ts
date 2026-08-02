@@ -7,6 +7,8 @@ import {
   ApplicationMembershipStatus,
   ApplicationStatus,
   ApplicationVisibility,
+  LandingMetricType,
+  Prisma,
 } from '@prisma/client';
 import {
   buildLocalizedResponse,
@@ -17,6 +19,10 @@ import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-
 import { LandingRuntimePresenter } from '@/modules/publishing/services/landing-runtime.presenter';
 import type { PublishingSnapshot } from '@/modules/publishing/services/publishing-compiler.service';
 import type { CreateLandingSubmissionDto } from '@/modules/publishing/dto/landing-submission.dto';
+import {
+  PublicLandingEventType,
+  type TrackLandingEventDto,
+} from '@/modules/publishing/dto/landing-analytics.dto';
 
 @Injectable()
 export class LandingRuntimeService {
@@ -93,20 +99,130 @@ export class LandingRuntimeService {
     );
     if (!landing || !page || !component) this.invalidSubmission();
     const values = this.submissionValues(component.config, dto.values);
-    const created = await this.prisma.landingSubmission.create({
-      data: {
+    const created = await this.prisma.$transaction(async (tx) => {
+      const submission = await tx.landingSubmission.create({
+        data: {
+          applicationId,
+          landingSiteId: landing.id,
+          pageKey: page.key,
+          componentKey: component.key,
+          values,
+        },
+        select: { id: true, status: true, version: true, createdAt: true },
+      });
+      await this.incrementMetric(tx, {
         applicationId,
         landingSiteId: landing.id,
         pageKey: page.key,
         componentKey: component.key,
-        values,
-      },
-      select: { id: true, status: true, version: true, createdAt: true },
+        type: LandingMetricType.FORM_SUBMISSION,
+      });
+      return submission;
     });
     return this.response(lang, 'landing.runtime.submission.created', {
       accepted: true,
       submission: created,
     });
+  }
+
+  async track(
+    lang: string,
+    actor: AuthenticatedUser | undefined,
+    applicationId: string,
+    pageSlug: string,
+    dto: TrackLandingEventDto,
+  ) {
+    const { snapshot } = await this.resolve(actor, applicationId);
+    const landing = snapshot.landingSite;
+    const page = snapshot.pages.find(
+      (item) =>
+        item.panelId === landing?.panelId &&
+        item.slug === pageSlug &&
+        item.deletedAt === null,
+    );
+    if (!landing || !page) this.invalidEvent();
+
+    let componentKey = '';
+    let actionType = '';
+    if (dto.eventType === PublicLandingEventType.CTA_CLICK) {
+      componentKey = dto.componentKey?.trim() ?? '';
+      actionType = dto.actionType ?? '';
+      const component = page.components.find(
+        (item) => item.key === componentKey && item.deletedAt === null,
+      );
+      if (
+        !component ||
+        !actionType ||
+        !this.hasPublishedAction(component.config, actionType)
+      )
+        this.invalidEvent();
+    } else if (dto.componentKey || dto.actionType) {
+      this.invalidEvent();
+    }
+
+    await this.incrementMetric(this.prisma, {
+      applicationId,
+      landingSiteId: landing.id,
+      pageKey: page.key,
+      componentKey,
+      actionType,
+      type: LandingMetricType[dto.eventType],
+    });
+    return this.response(lang, 'landing.runtime.event.accepted', {
+      accepted: true,
+    });
+  }
+
+  private async incrementMetric(
+    client: Pick<Prisma.TransactionClient, 'landingMetricDaily'>,
+    input: {
+      applicationId: string;
+      landingSiteId: string;
+      pageKey: string;
+      componentKey?: string;
+      actionType?: string;
+      type: LandingMetricType;
+    },
+  ) {
+    const now = new Date();
+    const day = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()),
+    );
+    const componentKey = input.componentKey ?? '';
+    const actionType = input.actionType ?? '';
+    await client.landingMetricDaily.upsert({
+      where: {
+        applicationId_day_pageKey_componentKey_actionType_type: {
+          applicationId: input.applicationId,
+          day,
+          pageKey: input.pageKey,
+          componentKey,
+          actionType,
+          type: input.type,
+        },
+      },
+      create: {
+        ...input,
+        componentKey,
+        actionType,
+        day,
+        count: 1,
+        firstOccurredAt: now,
+        lastOccurredAt: now,
+      },
+      update: { count: { increment: 1 }, lastOccurredAt: now },
+    });
+  }
+
+  private hasPublishedAction(value: unknown, actionType: string): boolean {
+    if (Array.isArray(value))
+      return value.some((item) => this.hasPublishedAction(item, actionType));
+    if (!value || typeof value !== 'object') return false;
+    const record = value as Record<string, unknown>;
+    if (record.type === actionType) return true;
+    return Object.values(record).some((item) =>
+      this.hasPublishedAction(item, actionType),
+    );
   }
 
   private submissionValues(rawConfig: unknown, input: Record<string, unknown>) {
@@ -153,6 +269,13 @@ export class LandingRuntimeService {
     throw new BadRequestException({
       code: 'LANDING_SUBMISSION_INVALID',
       message: 'Landing form submission is invalid.',
+    });
+  }
+
+  private invalidEvent(): never {
+    throw new BadRequestException({
+      code: 'LANDING_EVENT_INVALID',
+      message: 'Landing analytics event does not match published content.',
     });
   }
 

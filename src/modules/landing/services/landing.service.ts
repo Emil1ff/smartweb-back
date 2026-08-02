@@ -28,6 +28,7 @@ import { ApplicationMutationService } from '@/modules/applications/services/appl
 import {
   CreateLandingDto,
   CreateLandingPageDto,
+  LandingAnalyticsQueryDto,
   ListLandingSubmissionsDto,
   UpdateLandingDto,
   UpdateLandingPageDto,
@@ -594,6 +595,102 @@ export class LandingService {
       },
       unread,
     });
+  }
+
+  async analytics(
+    lang: string,
+    actor: AuthenticatedUser,
+    applicationId: string,
+    query: LandingAnalyticsQueryDto,
+  ) {
+    await this.write(actor, applicationId);
+    const today = this.utcDay(new Date());
+    const from = query.from
+      ? this.utcDay(new Date(`${query.from}T00:00:00.000Z`))
+      : new Date(today.getTime() - 29 * 86_400_000);
+    const to = query.to
+      ? this.utcDay(new Date(`${query.to}T00:00:00.000Z`))
+      : today;
+    const days = Math.floor((to.getTime() - from.getTime()) / 86_400_000) + 1;
+    if (days < 1 || days > 366)
+      throw new BadRequestException({
+        code: 'LANDING_ANALYTICS_RANGE_INVALID',
+        message: 'Analytics range must contain between 1 and 366 days.',
+      });
+
+    const metrics = await this.prisma.landingMetricDaily.findMany({
+      where: { applicationId, day: { gte: from, lte: to } },
+      orderBy: [{ day: 'asc' }, { pageKey: 'asc' }, { componentKey: 'asc' }],
+      select: {
+        day: true,
+        pageKey: true,
+        componentKey: true,
+        actionType: true,
+        type: true,
+        count: true,
+      },
+    });
+    const totals = { pageViews: 0, ctaClicks: 0, formSubmissions: 0 };
+    const byDay = new Map<string, typeof totals>();
+    const byPage = new Map<string, typeof totals>();
+    const actions = new Map<string, number>();
+    for (const metric of metrics) {
+      const key = this.metricKey(metric.type);
+      totals[key] += metric.count;
+      const date = metric.day.toISOString().slice(0, 10);
+      const daily = byDay.get(date) ?? {
+        pageViews: 0,
+        ctaClicks: 0,
+        formSubmissions: 0,
+      };
+      daily[key] += metric.count;
+      byDay.set(date, daily);
+      const page = byPage.get(metric.pageKey) ?? {
+        pageViews: 0,
+        ctaClicks: 0,
+        formSubmissions: 0,
+      };
+      page[key] += metric.count;
+      byPage.set(metric.pageKey, page);
+      if (metric.type === 'CTA_CLICK') {
+        const actionKey = `${metric.componentKey}\u0000${metric.actionType}`;
+        actions.set(actionKey, (actions.get(actionKey) ?? 0) + metric.count);
+      }
+    }
+
+    return this.response(lang, 'landing.analytics.retrieved', {
+      range: {
+        from: from.toISOString().slice(0, 10),
+        to: to.toISOString().slice(0, 10),
+        days,
+      },
+      totals,
+      byDay: Array.from(byDay, ([date, values]) => ({ date, ...values })),
+      byPage: Array.from(byPage, ([pageKey, values]) => ({
+        pageKey,
+        ...values,
+      })).sort((a, b) => b.pageViews - a.pageViews),
+      topActions: Array.from(actions, ([key, clicks]) => {
+        const [componentKey, actionType] = key.split('\u0000');
+        return { componentKey, actionType, clicks };
+      })
+        .sort((a, b) => b.clicks - a.clicks)
+        .slice(0, 20),
+    });
+  }
+
+  private utcDay(date: Date) {
+    return new Date(
+      Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()),
+    );
+  }
+
+  private metricKey(
+    type: string,
+  ): 'pageViews' | 'ctaClicks' | 'formSubmissions' {
+    if (type === 'PAGE_VIEW') return 'pageViews';
+    if (type === 'CTA_CLICK') return 'ctaClicks';
+    return 'formSubmissions';
   }
 
   async updateSubmission(

@@ -76,6 +76,12 @@ enum LandingSubmissionStatus {
   ARCHIVED
 }
 
+enum LandingMetricType {
+  PAGE_VIEW
+  CTA_CLICK
+  FORM_SUBMISSION
+}
+
 enum ApplicationAccessMode {
   SIMPLE
   RBAC
@@ -502,6 +508,7 @@ model Application {
   landingSite             LandingSite?
   capabilities            ApplicationCapability[]
   landingSubmissions      LandingSubmission[]
+  landingMetrics          LandingMetricDaily[]
   appointments            CapabilityAppointment[]
   appointmentAvailability CapabilityAppointmentAvailability[]
 
@@ -621,6 +628,7 @@ model LandingSite {
   application Application         @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   panel       ApplicationPanel    @relation(fields: [applicationId, panelId], references: [applicationId, id], onDelete: Cascade)
   submissions LandingSubmission[]
+  metrics     LandingMetricDaily[]
 
   @@unique([applicationId, panelId])
   @@index([applicationId, enabled, visibility])
@@ -643,6 +651,29 @@ model LandingSubmission {
 
   @@index([applicationId, status, createdAt])
   @@index([landingSiteId, componentKey, createdAt])
+}
+
+model LandingMetricDaily {
+  id              String            @id @default(uuid()) @db.Uuid
+  applicationId   String            @db.Uuid
+  landingSiteId   String            @db.Uuid
+  day             DateTime          @db.Date
+  pageKey         String
+  componentKey    String            @default("")
+  actionType       String            @default("")
+  type             LandingMetricType
+  count            Int               @default(0)
+  firstOccurredAt DateTime
+  lastOccurredAt  DateTime
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  landingSite LandingSite @relation(fields: [landingSiteId], references: [id], onDelete: Cascade)
+
+  @@unique([applicationId, day, pageKey, componentKey, actionType, type])
+  @@index([applicationId, day])
+  @@index([landingSiteId, type, day])
 }
 
 model BuilderPage {

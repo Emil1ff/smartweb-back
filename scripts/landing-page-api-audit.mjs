@@ -7,7 +7,7 @@ const baseUrl =
   process.env.LANDING_AUDIT_BASE_URL ?? 'http://127.0.0.1:3000/api';
 const runId = Date.now().toString().slice(-9);
 const password = 'LandingAudit123!';
-const maxHttpRequests = 89;
+const maxHttpRequests = 93;
 const prisma = new PrismaClient({
   adapter: new PrismaPg({
     connectionString:
@@ -965,6 +965,40 @@ async function main() {
     ({ type }) => type === 'CONTACT_FORM',
   );
   assert(publicContact, 'Published contact component is missing');
+  const trackedPageView = await request(
+    'POST',
+    `/az/applications/${applicationId}/runtime/landing/pages/${homePage.slug}/events`,
+    { expected: [202], body: { eventType: 'PAGE_VIEW' } },
+  );
+  assert(
+    trackedPageView.payload.data.accepted === true,
+    'Published landing page view was not accepted',
+  );
+  const invalidCtaEvent = await request(
+    'POST',
+    `/az/applications/${applicationId}/runtime/landing/pages/${homePage.slug}/events`,
+    {
+      expected: [400],
+      body: {
+        eventType: 'CTA_CLICK',
+        componentKey: ctaComponent.key,
+        actionType: 'AUTH_REGISTER',
+      },
+    },
+  );
+  assertCode(invalidCtaEvent, 'LANDING_EVENT_INVALID');
+  await request(
+    'POST',
+    `/az/applications/${applicationId}/runtime/landing/pages/${homePage.slug}/events`,
+    {
+      expected: [202],
+      body: {
+        eventType: 'CTA_CLICK',
+        componentKey: ctaComponent.key,
+        actionType: 'NAVIGATE',
+      },
+    },
+  );
   const invalidSubmission = await request(
     'POST',
     `/az/applications/${applicationId}/runtime/landing/pages/${homePage.slug}/submissions`,
@@ -1004,6 +1038,24 @@ async function main() {
       inbox.payload.data.unread >= 1,
     'Accepted landing submission did not reach the Studio inbox',
     inbox.payload.data,
+  );
+  const analytics = await request(
+    'GET',
+    `/az/applications/${applicationId}/landing/analytics`,
+    { token: owner.token },
+  );
+  assert(
+    analytics.payload.data.totals.pageViews >= 1 &&
+      analytics.payload.data.totals.ctaClicks >= 1 &&
+      analytics.payload.data.totals.formSubmissions >= 1 &&
+      analytics.payload.data.topActions.some(
+        ({ componentKey, actionType, clicks }) =>
+          componentKey === ctaComponent.key &&
+          actionType === 'NAVIGATE' &&
+          clicks >= 1,
+      ),
+    'Landing analytics did not aggregate published activity',
+    analytics.payload.data,
   );
   const readSubmission = await request(
     'PATCH',

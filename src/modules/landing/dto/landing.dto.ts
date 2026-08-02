@@ -10,6 +10,7 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
+  IsDateString,
   IsEnum,
   IsIn,
   IsInt,
@@ -326,6 +327,18 @@ export class ListLandingSubmissionsDto {
   @Min(1)
   @Max(100)
   limit = 20;
+}
+
+export class LandingAnalyticsQueryDto {
+  @ApiPropertyOptional({ example: '2026-07-01' })
+  @IsOptional()
+  @IsDateString({ strict: true })
+  from?: string;
+
+  @ApiPropertyOptional({ example: '2026-07-31' })
+  @IsOptional()
+  @IsDateString({ strict: true })
+  to?: string;
 }
 
 export class UpdateLandingSubmissionDto {
