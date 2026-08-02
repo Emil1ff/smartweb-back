@@ -1,5 +1,30 @@
 # Smart Back iş jurnalı
 
+## 2026-08-02 — Landing UX, brend mövzusu və landing-first giriş
+
+- Landing şablon seçimi ad siyahısından vizual qalereyaya çevrildi; boş səhifə,
+  məhsul təqdimatı və korporativ biznes şablonları Azərbaycan dilində istifadə
+  məqsədi, bölmə sayı və real mini önizləmə ilə göstərilir.
+- Landing mövzusuna əsas, vurğu, fon və səth rəngləri ilə şrift xarakteri əlavə
+  edildi. Frontend üç hazır palitra və ayrıca rəng seçiciləri təqdim edir, backend
+  isə yalnız düzgün HEX rəng və icazəli şrift dəyərlərini qəbul edir.
+- TexnoLand statistikası, xidmətləri, komanda və tərəfdaş hissələri mobil-first
+  responsive kartlara ayrıldı; şəkil seçilməyən media hissələri artıq boş yox,
+  aydın media placeholder-i göstərir.
+- Platform application giriş URL-i landing-first edildi: `/app/{id}` əvvəlcə
+  `/app/{id}/site` tanıtım saytını açır; auth keçidləri `?auth=login|register`
+  ilə mövcud application auth gate-ə, girişdən sonra isə uyğun panelə davam edir.
+  Custom domain ana yolu da landing, `/portal` isə qorunan dashboard olaraq qalır.
+- Studio preview və canlı sayt düymələri landing-i açır; sistem kartında canlı
+  tanıtım saytı və Studio redaktəsi ayrı, aydın əməliyyatlar kimi göstərilir.
+
+Yoxlama:
+
+- Backend lint/build və landing/binding unit testləri — `23/23` uğurlu.
+- Frontend lint və production build — uğurlu.
+- Chrome smoke testi — vizual şablon qalereyası, 390px mobil modal, rəng/şrift
+  ayarları və `/app/{id}` → `/site` landing-first keçidi uğurlu; console xətası yoxdur.
+
 ## 2026-08-02 — TexnoLand hazır landing şablonu
 
 - ASP.NET MVC TexnoLand layihəsinin 13 məzmun hissəsi SmartWeb landing

@@ -12,6 +12,7 @@ import {
   IsBoolean,
   IsDateString,
   IsEnum,
+  IsHexColor,
   IsIn,
   IsInt,
   IsOptional,
@@ -78,6 +79,33 @@ export class LandingSeoDto {
   ogImageAssetId?: string;
 }
 
+export class LandingThemeDto {
+  @ApiPropertyOptional({ example: '#f97316' })
+  @IsOptional()
+  @IsHexColor()
+  primaryColor?: string;
+
+  @ApiPropertyOptional({ example: '#06b6d4' })
+  @IsOptional()
+  @IsHexColor()
+  accentColor?: string;
+
+  @ApiPropertyOptional({ example: '#f8fafc' })
+  @IsOptional()
+  @IsHexColor()
+  backgroundColor?: string;
+
+  @ApiPropertyOptional({ example: '#ffffff' })
+  @IsOptional()
+  @IsHexColor()
+  surfaceColor?: string;
+
+  @ApiPropertyOptional({ enum: ['MODERN', 'CLASSIC', 'ROUNDED'] })
+  @IsOptional()
+  @IsIn(['MODERN', 'CLASSIC', 'ROUNDED'])
+  fontFamily?: 'MODERN' | 'CLASSIC' | 'ROUNDED';
+}
+
 export class LandingSettingsDto {
   @ApiPropertyOptional({ default: true })
   @IsOptional()
@@ -93,6 +121,12 @@ export class LandingSettingsDto {
   @IsOptional()
   @IsIn(['STATIC', 'FIXED'])
   navigationBehavior?: 'STATIC' | 'FIXED';
+
+  @ApiPropertyOptional({ type: () => LandingThemeDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LandingThemeDto)
+  theme?: LandingThemeDto;
 }
 
 export class CreateLandingDto {
