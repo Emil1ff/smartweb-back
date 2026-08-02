@@ -286,31 +286,34 @@ const DEFINITIONS: readonly CapabilityDefinition[] = [
     ),
     configKeys: ['retentionDays', 'attachmentsEnabled', 'relationshipPolicy'],
   }),
-  planned({
-    key: 'scheduling.appointments',
-    category: 'SCHEDULING',
-    name: t(
-      'Randevu və təqvim',
-      'Appointments and calendar',
-      'Записи и календарь',
-    ),
-    description: t(
-      'Mövcudluq, vaxt aralığı, rezervasiya və ləğv axını.',
-      'Availability, time slots, booking and cancellation workflow.',
-      'Доступность, временные слоты, бронирование и отмена.',
-    ),
-    feature: t(
-      'Rol əsaslı rezervasiya',
-      'Role-aware booking',
-      'Бронирование с учетом ролей',
-    ),
-    requirement: t(
-      'Təqvim provayderi hazırlanmalıdır.',
-      'Scheduling provider must be implemented.',
-      'Необходимо реализовать провайдер расписаний.',
-    ),
-    configKeys: ['timezone', 'slotMinutes', 'cancellationWindowMinutes'],
-  }),
+  available(
+    {
+      key: 'scheduling.appointments',
+      category: 'SCHEDULING',
+      name: t(
+        'Randevu və təqvim',
+        'Appointments and calendar',
+        'Записи и календарь',
+      ),
+      description: t(
+        'Mövcudluq, vaxt aralığı, rezervasiya və ləğv axını.',
+        'Availability, time slots, booking and cancellation workflow.',
+        'Доступность, временные слоты, бронирование и отмена.',
+      ),
+      feature: t(
+        'Rol əsaslı rezervasiya',
+        'Role-aware booking',
+        'Бронирование с учетом ролей',
+      ),
+      requirement: t(
+        'Ayrı provider/customer rolları və ən azı bir panel seçilməlidir.',
+        'Separate provider/customer roles and at least one panel are required.',
+        'Требуются отдельные роли поставщика/клиента и как минимум одна панель.',
+      ),
+      configKeys: ['timezone', 'slotMinutes', 'cancellationWindowMinutes'],
+    },
+    'BETA',
+  ),
   planned({
     key: 'communication.reminders',
     category: 'COMMUNICATION',

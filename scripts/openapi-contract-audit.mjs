@@ -44,8 +44,8 @@ async function main() {
   const schemas = Object.keys(document.components?.schemas ?? {});
 
   assert(document.openapi === '3.0.0', 'Unexpected OpenAPI version.');
-  assert(operations.length === 233, 'OpenAPI operation count drifted.');
-  assert(schemas.length === 112, 'OpenAPI schema count drifted.');
+  assert(operations.length === 239, 'OpenAPI operation count drifted.');
+  assert(schemas.length === 116, 'OpenAPI schema count drifted.');
   assert(
     operations.every((value) => value.operationId && value.tags?.length),
     'Every operation must have operationId and at least one tag.',
@@ -57,6 +57,45 @@ async function main() {
   assert(
     document.components?.securitySchemes?.bearer,
     'Bearer security scheme is missing.',
+  );
+
+  const appointmentOperations = [
+    operation(
+      document,
+      'get',
+      '/api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/providers',
+    ),
+    operation(
+      document,
+      'post',
+      '/api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/availability',
+    ),
+    operation(
+      document,
+      'patch',
+      '/api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/availability/{availabilityId}',
+    ),
+    operation(
+      document,
+      'post',
+      '/api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/appointments',
+    ),
+    operation(
+      document,
+      'get',
+      '/api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/appointments',
+    ),
+    operation(
+      document,
+      'patch',
+      '/api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/appointments/{appointmentId}/status',
+    ),
+  ];
+  assert(
+    appointmentOperations.every((value) =>
+      isBearerRequirement(resolvedSecurity(document, value)),
+    ),
+    'Appointment runtime endpoints must require bearer authentication.',
   );
 
   const register = operation(document, 'post', '/api/{lang}/auth/register');

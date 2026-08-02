@@ -2031,3 +2031,34 @@ Yoxlama:
 - App, PostgreSQL və Redis container-ləri healthy vəziyyətə gəldi; public
   `/api/health/live`, `/api/health/ready` və `/docs-json` endpoint-ləri HTTP 200
   qaytardı.
+
+## 2026-08-02 — Randevu və təqvim capability-si
+
+- `scheduling.appointments` saxta `PLANNED` kataloq maddəsindən real native
+  provider-backed `BETA` capability-yə keçirildi.
+- Application-scoped availability və appointment modelləri, status enum-u və
+  `20260802033000_capability_appointments` migration-u əlavə edildi.
+- Provider/customer/moderator rol scope-ları, panel binding, IANA timezone,
+  `15–240` dəqiqəlik slot və `0–10080` dəqiqəlik ləğv pəncərəsi eligibility
+  qaydaları ilə qorundu.
+- Availability yaratma/deaktiv etmə, provider siyahısı, rezervasiya, görünən
+  randevuların siyahısı və `CONFIRM/CANCEL/COMPLETE/NO_SHOW` lifecycle
+  endpoint-ləri Swagger-a əlavə edildi.
+- Eyni provayderin availability intervallarının üst-üstə düşməsi, slot
+  hizalanması, keçmiş/366 gündən uzaq tarix, özünə rezervasiya və iştirakçı
+  overlap halları stabil domen xətaları ilə bloklandı.
+- Provider və customer üçün sıralanmış PostgreSQL advisory transaction lock
+  tətbiq edildi. Canlı iki-pasiyent concurrency auditində eyni slot üçün dəqiq
+  bir `201` qalib və bir `409 APPOINTMENT_TIME_CONFLICT` alındı.
+- Runtime manifest audience scope-ları bütün quraşdırma rollarını göstərmək
+  əvəzinə yalnız cari istifadəçinin rollarına görə proyeksiya olunur.
+- Frontend Funksiya Mərkəzinə provider/customer/moderator rol seçimi,
+  timezone/slot/ləğv sazlamaları və real randevu idarəetmə modalı əlavə edildi.
+- Capability bağlandığı panelin ana səhifəsində avtomatik runtime widget kimi
+  görünür: customer rezervasiya edir, provider təsdiqləyir/tamamlayır,
+  iştirakçılar ləğv və siyahı əməliyyatlarını edir.
+- Backend capability/publishing Jest yoxlaması `11/11 suite, 29/29 test`, ESLint
+  və build uğurludur. OpenAPI auditi `239 operation / 116 schema`, Capability
+  Center auditi `27` HTTP addımı, ayrıca appointment auditi `28` HTTP addımı ilə
+  uğurla tamamlandı. Frontend ESLint və production build uğurludur.
+- Bu mərhələdə production/Azure deployment edilmədi; bütün iş və audit lokaldır.

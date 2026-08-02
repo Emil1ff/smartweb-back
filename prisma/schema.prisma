@@ -134,6 +134,14 @@ enum CapabilityAudienceScope {
   MODERATOR
 }
 
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+}
+
 enum BuilderPageType {
   CUSTOM
   DATA_TABLE
@@ -467,33 +475,35 @@ model Application {
   updatedAt          DateTime                    @updatedAt
   deletedAt          DateTime?
 
-  workspace          Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  creator            User                      @relation("ApplicationCreator", fields: [createdBy], references: [id], onDelete: Restrict)
-  registrationRole   ApplicationRole?          @relation("ApplicationRegistrationRole", fields: [registrationRoleId], references: [id], onDelete: SetNull)
-  panels             ApplicationPanel[]
-  pages              BuilderPage[]
-  components         BuilderComponent[]
-  models             DataModel[]
-  relations          DataRelation[]
-  records            ApplicationRecord[]
-  recordRelations    RecordRelation[]
-  recordIndexValues  RecordIndexValue[]
-  recordUniqueValues RecordUniqueValue[]
-  draft              ApplicationDraft?
-  versions           PublishedVersion[]
-  previewTokens      PreviewToken[]
-  memberships        ApplicationMembership[]
-  invitations        ApplicationInvitation[]
-  accessRoles        ApplicationRole[]
-  accessPermissions  ApplicationPermission[]
-  systemSettings     ApplicationSystemSetting?
-  notifications      Notification[]
-  auditLogs          AuditLog[]
-  fileAssets         FileAsset[]
-  domains            DomainMapping[]
-  landingSite        LandingSite?
-  capabilities       ApplicationCapability[]
-  landingSubmissions LandingSubmission[]
+  workspace               Workspace                           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  creator                 User                                @relation("ApplicationCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  registrationRole        ApplicationRole?                    @relation("ApplicationRegistrationRole", fields: [registrationRoleId], references: [id], onDelete: SetNull)
+  panels                  ApplicationPanel[]
+  pages                   BuilderPage[]
+  components              BuilderComponent[]
+  models                  DataModel[]
+  relations               DataRelation[]
+  records                 ApplicationRecord[]
+  recordRelations         RecordRelation[]
+  recordIndexValues       RecordIndexValue[]
+  recordUniqueValues      RecordUniqueValue[]
+  draft                   ApplicationDraft?
+  versions                PublishedVersion[]
+  previewTokens           PreviewToken[]
+  memberships             ApplicationMembership[]
+  invitations             ApplicationInvitation[]
+  accessRoles             ApplicationRole[]
+  accessPermissions       ApplicationPermission[]
+  systemSettings          ApplicationSystemSetting?
+  notifications           Notification[]
+  auditLogs               AuditLog[]
+  fileAssets              FileAsset[]
+  domains                 DomainMapping[]
+  landingSite             LandingSite?
+  capabilities            ApplicationCapability[]
+  landingSubmissions      LandingSubmission[]
+  appointments            CapabilityAppointment[]
+  appointmentAvailability CapabilityAppointmentAvailability[]
 
   @@unique([workspaceId, slug])
   @@index([workspaceId, status, deletedAt])
@@ -608,8 +618,8 @@ model LandingSite {
   createdAt     DateTime              @default(now())
   updatedAt     DateTime              @updatedAt
 
-  application Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  panel       ApplicationPanel @relation(fields: [applicationId, panelId], references: [applicationId, id], onDelete: Cascade)
+  application Application         @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  panel       ApplicationPanel    @relation(fields: [applicationId, panelId], references: [applicationId, id], onDelete: Cascade)
   submissions LandingSubmission[]
 
   @@unique([applicationId, panelId])
@@ -979,11 +989,14 @@ model ApplicationMembership {
   updatedAt     DateTime                    @updatedAt
   deletedAt     DateTime?
 
-  application Application                  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  user        User                         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  roles       ApplicationRoleAssignment[]
-  profile     ApplicationMemberProfile?
-  preferences ApplicationMemberPreference?
+  application             Application                         @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  user                    User                                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  roles                   ApplicationRoleAssignment[]
+  profile                 ApplicationMemberProfile?
+  preferences             ApplicationMemberPreference?
+  providedAppointments    CapabilityAppointment[]             @relation("AppointmentProvider")
+  bookedAppointments      CapabilityAppointment[]             @relation("AppointmentCustomer")
+  appointmentAvailability CapabilityAppointmentAvailability[]
 
   @@unique([applicationId, userId])
   @@index([userId, status, deletedAt])
@@ -1181,14 +1194,69 @@ model ApplicationCapability {
   lastValidatedAt     DateTime?
   lastValidationValid Boolean?
 
-  application   Application                  @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  application   Application                         @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   panelBindings ApplicationCapabilityPanel[]
   roleBindings  ApplicationCapabilityRole[]
+  appointments  CapabilityAppointment[]
+  availability  CapabilityAppointmentAvailability[]
 
   @@unique([applicationId, capabilityKey])
   @@unique([applicationId, id])
   @@index([applicationId, status])
   @@index([capabilityKey, status])
+}
+
+model CapabilityAppointmentAvailability {
+  id                   String   @id @default(uuid()) @db.Uuid
+  applicationId        String   @db.Uuid
+  capabilityId         String   @db.Uuid
+  providerMembershipId String   @db.Uuid
+  weekday              Int
+  startMinute          Int
+  endMinute            Int
+  timezone             String
+  isActive             Boolean  @default(true)
+  version              Int      @default(1)
+  createdBy            String   @db.Uuid
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  application Application           @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  capability  ApplicationCapability @relation(fields: [applicationId, capabilityId], references: [applicationId, id], onDelete: Cascade)
+  provider    ApplicationMembership @relation(fields: [providerMembershipId], references: [id], onDelete: Cascade)
+
+  @@unique([capabilityId, providerMembershipId, weekday, startMinute, endMinute])
+  @@index([applicationId, providerMembershipId, weekday, isActive])
+}
+
+model CapabilityAppointment {
+  id                   String            @id @default(uuid()) @db.Uuid
+  applicationId        String            @db.Uuid
+  capabilityId         String            @db.Uuid
+  providerMembershipId String            @db.Uuid
+  customerMembershipId String            @db.Uuid
+  startAt              DateTime
+  endAt                DateTime
+  timezone             String
+  status               AppointmentStatus @default(PENDING)
+  reason               String?
+  notes                String?
+  cancellationReason   String?
+  cancelledBy          String?           @db.Uuid
+  cancelledAt          DateTime?
+  version              Int               @default(1)
+  createdBy            String            @db.Uuid
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  application Application           @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  capability  ApplicationCapability @relation(fields: [applicationId, capabilityId], references: [applicationId, id], onDelete: Cascade)
+  provider    ApplicationMembership @relation("AppointmentProvider", fields: [providerMembershipId], references: [id], onDelete: Restrict)
+  customer    ApplicationMembership @relation("AppointmentCustomer", fields: [customerMembershipId], references: [id], onDelete: Restrict)
+
+  @@index([applicationId, providerMembershipId, startAt, endAt, status])
+  @@index([applicationId, customerMembershipId, startAt, endAt, status])
+  @@index([capabilityId, status, startAt])
 }
 
 model ApplicationCapabilityPanel {

@@ -5,6 +5,7 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
@@ -23,6 +24,15 @@ import { ExportCapabilityRecordsDto } from '@/modules/capabilities/dto/export-ca
 import { ReportsExportService } from '@/modules/capabilities/services/reports-export.service';
 import { SearchCapabilityRecordsDto } from '@/modules/capabilities/dto/search-capability-records.dto';
 import { ApplicationSearchService } from '@/modules/capabilities/services/application-search.service';
+import {
+  AppointmentRuntimeQueryDto,
+  BookAppointmentDto,
+  CreateAppointmentAvailabilityDto,
+  ListAppointmentsDto,
+  TransitionAppointmentDto,
+  UpdateAppointmentAvailabilityDto,
+} from '@/modules/capabilities/dto/appointment-capability.dto';
+import { AppointmentsService } from '@/modules/capabilities/services/appointments.service';
 
 @ApiTags('Application capabilities / Runtime')
 @ApiBearerAuth()
@@ -33,6 +43,7 @@ export class CapabilityRuntimeController {
     private readonly runtime: CapabilityRuntimeService,
     private readonly reportsExport: ReportsExportService,
     private readonly applicationSearch: ApplicationSearchService,
+    private readonly appointments: AppointmentsService,
   ) {}
 
   @Get('manifest')
@@ -103,5 +114,108 @@ export class CapabilityRuntimeController {
     @Body() dto: SearchCapabilityRecordsDto,
   ) {
     return this.applicationSearch.search(lang, actor, applicationId, dto);
+  }
+
+  @Get('scheduling.appointments/providers')
+  @ApiOperation({ summary: 'List appointment providers and availability' })
+  appointmentProviders(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Query() query: AppointmentRuntimeQueryDto,
+  ) {
+    return this.appointments.providers(
+      lang,
+      actor,
+      applicationId,
+      query.panelId,
+    );
+  }
+
+  @Post('scheduling.appointments/availability')
+  @ApiOperation({ summary: 'Create provider appointment availability' })
+  createAppointmentAvailability(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Query() query: AppointmentRuntimeQueryDto,
+    @Body() dto: CreateAppointmentAvailabilityDto,
+  ) {
+    return this.appointments.createAvailability(
+      lang,
+      actor,
+      applicationId,
+      dto,
+      query.panelId,
+    );
+  }
+
+  @Patch('scheduling.appointments/availability/:availabilityId')
+  @ApiOperation({ summary: 'Update provider appointment availability' })
+  updateAppointmentAvailability(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('availabilityId', ParseUUIDPipe) availabilityId: string,
+    @Query() query: AppointmentRuntimeQueryDto,
+    @Body() dto: UpdateAppointmentAvailabilityDto,
+  ) {
+    return this.appointments.updateAvailability(
+      lang,
+      actor,
+      applicationId,
+      availabilityId,
+      dto,
+      query.panelId,
+    );
+  }
+
+  @Post('scheduling.appointments/appointments')
+  @ApiOperation({ summary: 'Book an appointment in an available slot' })
+  bookAppointment(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Query() query: AppointmentRuntimeQueryDto,
+    @Body() dto: BookAppointmentDto,
+  ) {
+    return this.appointments.book(
+      lang,
+      actor,
+      applicationId,
+      dto,
+      query.panelId,
+    );
+  }
+
+  @Get('scheduling.appointments/appointments')
+  @ApiOperation({ summary: 'List visible appointments' })
+  listAppointments(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Query() dto: ListAppointmentsDto,
+  ) {
+    return this.appointments.list(lang, actor, applicationId, dto, dto.panelId);
+  }
+
+  @Patch('scheduling.appointments/appointments/:appointmentId/status')
+  @ApiOperation({ summary: 'Confirm, cancel or close an appointment' })
+  transitionAppointment(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('appointmentId', ParseUUIDPipe) appointmentId: string,
+    @Query() query: AppointmentRuntimeQueryDto,
+    @Body() dto: TransitionAppointmentDto,
+  ) {
+    return this.appointments.transition(
+      lang,
+      actor,
+      applicationId,
+      appointmentId,
+      dto,
+      query.panelId,
+    );
   }
 }
