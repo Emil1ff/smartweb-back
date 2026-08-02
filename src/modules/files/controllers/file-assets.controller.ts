@@ -102,6 +102,29 @@ export class FileAssetsController {
     response.send(content);
   }
 
+  @Get(':assetId/public-content')
+  @Public()
+  async publicContent(
+    @Param('lang', SupportedLanguagePipe) _lang: string,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('assetId', ParseUUIDPipe) assetId: string,
+    @Res() response: Response,
+  ) {
+    const { asset, content } = await this.files.publicContent(
+      applicationId,
+      assetId,
+    );
+    response.setHeader('Content-Type', asset.mimeType);
+    response.setHeader('Content-Length', content.length);
+    response.setHeader('Content-Disposition', 'inline');
+    response.setHeader(
+      'Cache-Control',
+      'public, max-age=3600, stale-while-revalidate=86400, no-transform',
+    );
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.send(content);
+  }
+
   @Get(':assetId')
   get(
     @Param('lang', SupportedLanguagePipe) lang: string,

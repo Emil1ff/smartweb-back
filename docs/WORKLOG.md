@@ -91,6 +91,25 @@ Endpoint-lər:
 - `POST /applications/{id}/assets/{assetId}/access-url`
 - `GET /applications/{id}/assets/content?token=...`
 
+### 2026-08-02 — Landing media kitabxanası və tətbiq auth keçidləri
+
+- Landing loqo, hero, image və testimonial avatarı URL mətni kimi deyil,
+  application fayl kitabxanasındakı `FileAsset` ID-si kimi saxlanılır.
+- Studio yalnız həmin application-a aid public şəkilləri seçir və yeni şəkli
+  `APPLICATION_PUBLIC` girişi ilə birbaşa media kitabxanasına yükləyir.
+- Backend media faylının UUID, application ownership, `READY`, public və
+  `image/*` şərtlərini komponent yazılarkən yoxlayır.
+- Public landing mediası üçün
+  `GET /api/{lang}/applications/{applicationId}/assets/{assetId}/public-content`
+  əlavə edildi; private və başqa application faylları açılmır.
+- Landing/SEO tərəfindən istifadə edilən asset silinməyə qarşı qorunur.
+- `AUTH_LOGIN` və `AUTH_REGISTER` CTA-ları platform hostunda
+  `/app/{applicationId}`, custom domaində `/portal` application auth gate-inə
+  keçir, login/register rejimini qoruyur və girişdən sonra həmin application
+  runtime-nı açır.
+- ComponentBinding testi `11/11`, backend/frontend ESLint və production build
+  uğurludur. Production/Azure deployment edilmədi.
+
 Yoxlama:
 
 - File asset real HTTP/PostgreSQL/filesystem auditi — `32/32` uğurlu; multipart, signature/malware rejection,

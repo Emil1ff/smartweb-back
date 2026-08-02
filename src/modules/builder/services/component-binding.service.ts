@@ -3,6 +3,8 @@ import {
   ApplicationPanelSurfaceType,
   BuilderComponentType,
   DataFieldType,
+  FileAssetAccess,
+  FileAssetStatus,
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
@@ -113,13 +115,14 @@ export class ComponentBindingService {
         'title',
         'description',
         'imageUrl',
+        'imageAssetId',
         'imageAlt',
         'alignment',
         'primaryAction',
         'secondaryAction',
       ],
       TEXT: ['eyebrow', 'title', 'body', 'alignment'],
-      IMAGE: ['src', 'alt', 'caption', 'fit', 'action'],
+      IMAGE: ['src', 'assetId', 'alt', 'caption', 'fit', 'action'],
       CTA: [
         'eyebrow',
         'title',
@@ -140,7 +143,14 @@ export class ComponentBindingService {
         'successMessage',
         'privacyText',
       ],
-      NAVBAR: ['brandName', 'logoUrl', 'logoAlt', 'items', 'action'],
+      NAVBAR: [
+        'brandName',
+        'logoUrl',
+        'logoAssetId',
+        'logoAlt',
+        'items',
+        'action',
+      ],
       FOOTER: ['brandName', 'description', 'links', 'copyright'],
     };
     const landingSectionFields =
@@ -281,6 +291,7 @@ export class ComponentBindingService {
       value.fields !== undefined
     )
       result.fields = this.contactFields(value.fields);
+    await this.validateLandingAssets(applicationId, type, result);
     return result as Prisma.InputJsonObject;
   }
 
@@ -605,7 +616,11 @@ export class ComponentBindingService {
     return items.map((item, index) => {
       const path = `config.items.${index}`;
       const input = this.object(item, path);
-      this.keys(input, ['quote', 'name', 'role', 'avatarUrl'], path);
+      this.keys(
+        input,
+        ['quote', 'name', 'role', 'avatarUrl', 'avatarAssetId'],
+        path,
+      );
       const result: Record<string, Prisma.InputJsonValue> = {
         quote: this.short(input.quote, `${path}.quote`, 1_500),
         name: this.short(input.name, `${path}.name`, 120),
@@ -614,8 +629,55 @@ export class ComponentBindingService {
         result.role = this.short(input.role, `${path}.role`, 160);
       if (input.avatarUrl !== undefined)
         result.avatarUrl = this.url(input.avatarUrl, `${path}.avatarUrl`);
+      if (input.avatarAssetId !== undefined)
+        result.avatarAssetId = this.uuid(
+          input.avatarAssetId,
+          `${path}.avatarAssetId`,
+        );
       return result;
     });
+  }
+
+  private async validateLandingAssets(
+    applicationId: string,
+    type: BuilderComponentType,
+    config: Record<string, unknown>,
+  ) {
+    const ids: string[] = [];
+    const add = (value: unknown, path: string) => {
+      if (value !== undefined && value !== null && value !== '')
+        ids.push(this.uuid(value, path));
+    };
+    if (type === BuilderComponentType.NAVBAR)
+      add(config.logoAssetId, 'config.logoAssetId');
+    if (type === BuilderComponentType.HERO)
+      add(config.imageAssetId, 'config.imageAssetId');
+    if (type === BuilderComponentType.IMAGE)
+      add(config.assetId, 'config.assetId');
+    if (type === BuilderComponentType.TESTIMONIALS)
+      (Array.isArray(config.items) ? config.items : []).forEach((item, index) =>
+        add(
+          this.object(item, `config.items.${index}`).avatarAssetId,
+          `config.items.${index}.avatarAssetId`,
+        ),
+      );
+    const uniqueIds = [...new Set(ids)];
+    if (!uniqueIds.length) return;
+    const count = await this.prisma.fileAsset.count({
+      where: {
+        id: { in: uniqueIds },
+        applicationId,
+        status: FileAssetStatus.READY,
+        access: FileAssetAccess.APPLICATION_PUBLIC,
+        deletedAt: null,
+        mimeType: { startsWith: 'image/' },
+      },
+    });
+    if (count !== uniqueIds.length)
+      this.invalid(
+        'LANDING_IMAGE_ASSET_INVALID',
+        'Landing media must use ready public image files from this application.',
+      );
   }
 
   private contactFields(value: unknown): Prisma.InputJsonArray {
@@ -883,6 +945,17 @@ export class ComponentBindingService {
     if (typeof value !== 'string' || !value.trim())
       this.invalid('COMPONENT_BINDING_INVALID', `${path} must be a string.`);
     return value;
+  }
+
+  private uuid(value: unknown, path: string) {
+    const text = this.string(value, path);
+    if (
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+        text,
+      )
+    )
+      this.invalid('COMPONENT_CONFIG_INVALID', `${path} must be a UUID.`);
+    return text;
   }
 
   private short(value: unknown, path: string, max: number) {
