@@ -4,6 +4,7 @@ import {
   ApplicationVisibility,
   BuilderComponentType,
   BuilderPageStatus,
+  LandingStructureMode,
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
@@ -158,6 +159,7 @@ describe('LandingService', () => {
         templateKey: 'saas',
         visibility: ApplicationVisibility.PUBLIC,
         enabled: false,
+        structureMode: LandingStructureMode.SINGLE_PAGE,
       }),
     ).resolves.toMatchObject({
       success: true,
@@ -216,6 +218,7 @@ describe('LandingService', () => {
       templateKey: 'texnoland',
       visibility: ApplicationVisibility.PUBLIC,
       enabled: false,
+      structureMode: LandingStructureMode.SINGLE_PAGE,
     });
 
     const rows = builderComponentCreateMany.mock.calls[0]?.[0].data ?? [];
@@ -265,6 +268,7 @@ describe('LandingService', () => {
         templateKey: 'blank',
         visibility: ApplicationVisibility.PUBLIC,
         enabled: false,
+        structureMode: LandingStructureMode.SINGLE_PAGE,
       }),
     ).rejects.toMatchObject({
       response: { code: 'LANDING_ALREADY_EXISTS' },
@@ -356,6 +360,7 @@ describe('LandingService', () => {
         templateKey: 'blank',
         visibility: ApplicationVisibility.PUBLIC,
         enabled: false,
+        structureMode: LandingStructureMode.SINGLE_PAGE,
         seo: {
           ogImageAssetId: '00000000-0000-4000-8000-000000000001',
         },
@@ -394,6 +399,7 @@ describe('LandingService', () => {
         templateKey: 'blank',
         visibility: ApplicationVisibility.PUBLIC,
         enabled: false,
+        structureMode: LandingStructureMode.SINGLE_PAGE,
       }),
     ).rejects.toMatchObject({
       response: { code: 'LANDING_INTERNAL_IDENTIFIER_CONFLICT' },
@@ -410,6 +416,7 @@ describe('LandingService', () => {
       templateKey: 'blank',
       visibility: ApplicationVisibility.PUBLIC,
       enabled: false,
+      structureMode: LandingStructureMode.SINGLE_PAGE,
     });
 
     expect(builderPageCreate).toHaveBeenCalledTimes(1);
@@ -436,6 +443,7 @@ describe('LandingService', () => {
         templateKey: 'blank',
         visibility: ApplicationVisibility.PUBLIC,
         enabled: false,
+        structureMode: LandingStructureMode.SINGLE_PAGE,
       }),
     ).rejects.toMatchObject({
       response: { code: 'LANDING_ALREADY_EXISTS' },

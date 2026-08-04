@@ -317,11 +317,11 @@ async function main() {
     `/az/applications/${applicationId}/landing/templates`,
     { token: member.token },
   );
+  const templateKeys = new Set(
+    templates.payload.data.templates.map(({ key }) => key),
+  );
   assert(
-    templates.payload.data.templates
-      .map(({ key }) => key)
-      .sort()
-      .join(',') === 'blank,saas',
+    ['blank', 'saas', 'texnoland'].every((key) => templateKeys.has(key)),
     'Landing template registry is incomplete',
     templates.payload.data.templates,
   );

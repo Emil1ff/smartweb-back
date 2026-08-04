@@ -1,5 +1,40 @@
 # Smart Back iş jurnalı
 
+## 2026-08-05 — Təqdimat MVP buraxılış qapısının yekunlaşdırılması
+
+- Backend MVP matrisi landing lifecycle və appointment capability mərhələləri ilə
+  `26` sistem suite-inə çatdırıldı. Audit runner bütün child script-lərə eyni
+  izolə database, Redis, file storage və runtime URL kontekstini ötürür.
+- Builder component və landing template registry yoxlamaları gələcək kataloq
+  əlavələrinə açıq saxlanaraq tələb olunan əsas tipləri və şablonları ayrıca
+  təsdiqləyir; OpenAPI və presentation baseline-ları `243 operation / 119 schema`
+  səviyyəsinə yeniləndi.
+- Landing service test fixture-ləri məcburi `structureMode` kontraktına uyğunlaşdırıldı.
+- Prisma CLI, client və PostgreSQL adapter `7.9.1` versiyasına eyniləşdirildi;
+  backend dependency auditində zəiflik sayı `0` oldu.
+- Frontend React Router `7.18.2` versiyasına dəqiq pinləndi. Landing FORM
+  komponentində köhnə “public endpoint əlçatan deyil” xəbərdarlığı real davranışla
+  əvəzləndi: müraciətlər təhlükəsiz saxlanılır və Studio-nun “Mesajlar” bölməsindən
+  idarə olunur.
+
+Yekun yoxlama:
+
+- İzolə PostgreSQL bazası — `38/38` migration, schema aktualdır.
+- Backend sistem auditi — `26/26` suite, 91 saniyə; auth `28/28`, platform API
+  `105/105`, builder `53/53`, components `40/40`, landing `93/93`, appointment
+  `28` HTTP yoxlaması və production foundation `36/36` uğurludur.
+- OpenAPI — `243 operation / 119 schema`.
+- Backend — Jest `49/49 suite`, `173/173 test`, ESLint, TypeScript no-emit,
+  production build və dependency audit uğurludur.
+- Frontend — ESLint və production build uğurludur. Vite yalnız iki böyük bundle
+  üçün qeyri-bloklayıcı code-splitting xəbərdarlığı verir.
+- Frontend dependency auditində qalan iki yüksək xəbərdarlıq yalnız React Server
+  Components rejiminə aiddir; layihə Vite `BrowserRouter` SPA olduğuna və RSC/server
+  router istifadə etmədiyinə görə bu buraxılış üçün tətbiq olunmayan risk kimi
+  sənədləşdirildi.
+- Production deploy, TLS və server compose işi əvvəlki qərara əsasən bu lokal
+  təqdimat buraxılışının xaricində saxlanıldı.
+
 ## 2026-08-02 — Landing UX, brend mövzusu və landing-first giriş
 
 - Landing şablon seçimi ad siyahısından vizual qalereyaya çevrildi; boş səhifə,
@@ -2004,6 +2039,7 @@ Yoxlama:
 - OpenAPI contract audit — `198` əməliyyat və `93` schema.
 - Chrome real istifadəçi axını — 5 cədvəl/4 əlaqəli canlı sxemdə tam DDL və
   seçilmiş `Mtk → Complex` JOIN/FK ixracı uğurla yoxlanıldı.
+
 ## 2026-08-02 — Təqdimat üçün capability və root idarəetməsi
 
 - Capability Center-in şərhə alınmış application installation controller/service axını aktivləşdirildi və Nest moduluna real provider-lər kimi qoşuldu.
@@ -2038,7 +2074,7 @@ Yoxlama:
   edildi.
 - Backend build və ESLint uğurlu; tam Jest `45/45 suite, 157/157 test` keçdi.
 - Landing canlı HTTP audit `89/89`; OpenAPI contract audit `232 operation /
-  111 schema`; frontend ESLint və production build uğurlu oldu.
+111 schema`; frontend ESLint və production build uğurlu oldu.
 
 ## 2026-08-02 — Permission-aware Application Search provider-i
 
@@ -2147,7 +2183,7 @@ Yoxlama:
   ötürür, preview trafiki hesaba daxil edilmir; Studio-da real analitika modalı
   əlavə edildi və demo məlumat istifadə olunmadı.
 - Local migration uğurla tətbiq edildi. Tam backend Jest yoxlaması `49/49 suite,
-  172/172 test`, backend/frontend ESLint və production build-ləri uğurla keçdi.
+172/172 test`, backend/frontend ESLint və production build-ləri uğurla keçdi.
 - Genişləndirilmiş landing API auditi publish, page-view, saxta və etibarlı CTA,
   form transaction-u və Studio aggregate hesabatı daxil olmaqla `93/93` HTTP
   addımı ilə keçdi; production/Azure deployment edilmədi.

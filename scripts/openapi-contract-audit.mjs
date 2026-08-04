@@ -44,8 +44,8 @@ async function main() {
   const schemas = Object.keys(document.components?.schemas ?? {});
 
   assert(document.openapi === '3.0.0', 'Unexpected OpenAPI version.');
-  assert(operations.length === 239, 'OpenAPI operation count drifted.');
-  assert(schemas.length === 116, 'OpenAPI schema count drifted.');
+  assert(operations.length === 243, 'OpenAPI operation count drifted.');
+  assert(schemas.length === 119, 'OpenAPI schema count drifted.');
   assert(
     operations.every((value) => value.operationId && value.tags?.length),
     'Every operation must have operationId and at least one tag.',

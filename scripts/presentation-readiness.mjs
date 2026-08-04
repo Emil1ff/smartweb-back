@@ -34,7 +34,10 @@ async function get(url, expectedContentType) {
 }
 
 await check('Backend live', async () => {
-  const response = await get(`${apiBaseUrl}/api/health/live`, 'application/json');
+  const response = await get(
+    `${apiBaseUrl}/api/health/live`,
+    'application/json',
+  );
   const payload = await response.json();
   assert(payload.status === 'alive', 'Live health status is not alive.');
   return payload.status;
@@ -77,8 +80,8 @@ await check('OpenAPI baseline', async () => {
   );
   const schemaCount = Object.keys(document.components?.schemas ?? {}).length;
   assert(
-    operationCount === 212 && schemaCount === 100,
-    `Expected 212 operations / 100 schemas, received ${operationCount} / ${schemaCount}.`,
+    operationCount === 243 && schemaCount === 119,
+    `Expected 243 operations / 119 schemas, received ${operationCount} / ${schemaCount}.`,
   );
   return `${operationCount} operations, ${schemaCount} schemas`;
 });

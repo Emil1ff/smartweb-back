@@ -56,6 +56,8 @@ const sharedEnvironment = {
   WORKSPACE_AUDIT_BASE_URL: baseUrl,
   WORKSPACE_TOPOLOGY_AUDIT_BASE_URL: baseUrl,
   HOSTED_RUNTIME_AUDIT_BASE_URL: baseUrl,
+  LANDING_AUDIT_BASE_URL: baseUrl,
+  APPOINTMENT_AUDIT_BASE_URL: baseUrl,
   PRODUCTION_FOUNDATION_AUDIT_BASE_URL: baseUrl,
   OPENAPI_AUDIT_BASE_URL: socketUrl,
 };
@@ -83,6 +85,8 @@ const phases = [
   'audit:workspace-lifecycle',
   'audit:workspace-topology',
   'audit:hosted-runtime',
+  'audit:landing',
+  'audit:appointments',
   'audit:production-foundation',
   'audit:openapi',
 ];
