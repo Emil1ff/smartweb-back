@@ -2219,3 +2219,13 @@ Yoxlama:
   auditi əsas backend MVP runner-inə ayrıca mərhələ kimi daxil edildi.
 - Production/Azure deployment edilmədi. İstifadəçinin lokal `.env`, UX audit
   sənədləri və `file-assets.service.ts` iş sahəsi dəyişikliyi commit-ə daxil edilmir.
+
+## 2026-08-05 — Lokal Commercial Core database sinxronizasiyası
+
+- Lokal `smart_back` PostgreSQL bazasında tətbiq olunmamış
+  `20260804231226_billing_custom_domains_foundation` migration-u data silinmədən
+  `prisma migrate deploy` ilə tətbiq edildi.
+- Migration statusu `39/39` və schema aktual olaraq təsdiqləndi; idempotent seed
+  Commercial Core plan/provider başlanğıc məlumatlarını lokal bazaya yazdı.
+- `DomainMapping.verificationMethod` sütununun bazada mövcudluğu ayrıca yoxlanıldı;
+  domain siyahısındakı Prisma `P2022` uyğunsuzluğu aradan qalxdı.
