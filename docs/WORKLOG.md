@@ -2229,3 +2229,26 @@ Yoxlama:
   Commercial Core plan/provider başlanğıc məlumatlarını lokal bazaya yazdı.
 - `DomainMapping.verificationMethod` sütununun bazada mövcudluğu ayrıca yoxlanıldı;
   domain siyahısındakı Prisma `P2022` uyğunsuzluğu aradan qalxdı.
+
+## 2026-08-05 — Vahid cədvəl pagination standartı
+
+- Frontend-də olan bütün altı real HTML cədvəli pagination ilə tamamlandı:
+  platform audit jurnalı, hesab təhlükəsizlik audit-i, istifadəçilər,
+  commercial transaction-lar, Workspace invoice-ları və generated application
+  məlumatları.
+- Client-də olan cədvəllər üçün ortaq `TablePagination` komponenti və
+  `useTablePagination` hook-u yaradıldı. Nəticə aralığı, səhifə nömrəsi,
+  əvvəlki/növbəti keçid və `10/20/50/100` sətir seçimi vahid oldu.
+- Pagination mətnləri və accessibility label-ları AZ/EN/RU locale fayllarına
+  çıxarıldı; dil dəyişəndə cədvəl naviqasiyası da lokallaşır.
+- Platform istifadəçiləri cədvəli server cursor pagination-u ilə saxlanıldı;
+  filter, axtarış, silinmişlər rejimi və səhifə ölçüsü dəyişəndə cursor
+  tarixçəsi təmizlənir.
+- Runtime məlumat cədvəlinin mövcud server pagination-u preview və live
+  rejimlərinin ikisində də görünən edildi; total qeyd və cari səhifə
+  göstəricisi əlavə olundu.
+- Canlı brauzer yoxlamasında audit cədvəlinin `20` sətirlik ilk səhifədən
+  `2/5` səhifəsinə keçidi və istifadəçilər cədvəlinin cursor vəziyyəti
+  təsdiqləndi. Frontend ESLint və production build uğurla keçdi.
+- Production/Azure deployment edilmədi. İstifadəçinin lokal `.env`, UX audit
+  sənədləri və backend `file-assets.service.ts` dəyişikliyi toxunulmaz saxlanıldı.
