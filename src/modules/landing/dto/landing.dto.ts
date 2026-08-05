@@ -10,7 +10,9 @@ import {
   ArrayMaxSize,
   IsArray,
   IsBoolean,
+  IsDateString,
   IsEnum,
+  IsHexColor,
   IsIn,
   IsInt,
   IsOptional,
@@ -77,6 +79,33 @@ export class LandingSeoDto {
   ogImageAssetId?: string;
 }
 
+export class LandingThemeDto {
+  @ApiPropertyOptional({ example: '#f97316' })
+  @IsOptional()
+  @IsHexColor()
+  primaryColor?: string;
+
+  @ApiPropertyOptional({ example: '#06b6d4' })
+  @IsOptional()
+  @IsHexColor()
+  accentColor?: string;
+
+  @ApiPropertyOptional({ example: '#f8fafc' })
+  @IsOptional()
+  @IsHexColor()
+  backgroundColor?: string;
+
+  @ApiPropertyOptional({ example: '#ffffff' })
+  @IsOptional()
+  @IsHexColor()
+  surfaceColor?: string;
+
+  @ApiPropertyOptional({ enum: ['MODERN', 'CLASSIC', 'ROUNDED'] })
+  @IsOptional()
+  @IsIn(['MODERN', 'CLASSIC', 'ROUNDED'])
+  fontFamily?: 'MODERN' | 'CLASSIC' | 'ROUNDED';
+}
+
 export class LandingSettingsDto {
   @ApiPropertyOptional({ default: true })
   @IsOptional()
@@ -92,6 +121,12 @@ export class LandingSettingsDto {
   @IsOptional()
   @IsIn(['STATIC', 'FIXED'])
   navigationBehavior?: 'STATIC' | 'FIXED';
+
+  @ApiPropertyOptional({ type: () => LandingThemeDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => LandingThemeDto)
+  theme?: LandingThemeDto;
 }
 
 export class CreateLandingDto {
@@ -107,10 +142,13 @@ export class CreateLandingDto {
   @MaxLength(500)
   description?: string;
 
-  @ApiPropertyOptional({ enum: ['blank', 'saas'], default: 'blank' })
+  @ApiPropertyOptional({
+    enum: ['blank', 'saas', 'texnoland'],
+    default: 'blank',
+  })
   @IsOptional()
   @IsString()
-  @IsIn(['blank', 'saas'])
+  @IsIn(['blank', 'saas', 'texnoland'])
   @Matches(SLUG_PATTERN)
   @MaxLength(80)
   templateKey = 'blank';
@@ -168,7 +206,7 @@ export class UpdateLandingDto {
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  @IsIn(['blank', 'saas'])
+  @IsIn(['blank', 'saas', 'texnoland'])
   @Matches(SLUG_PATTERN)
   @MaxLength(80)
   templateKey?: string;
@@ -204,6 +242,18 @@ export class UpdateLandingDto {
   @IsInt()
   @Min(1)
   version!: number;
+}
+
+export class ApplyLandingTemplateDto {
+  @ApiProperty({ minimum: 1, description: 'Current landing version.' })
+  @IsInt()
+  @Min(1)
+  version!: number;
+
+  @ApiPropertyOptional({ enum: ['REPLACE', 'APPEND'], default: 'REPLACE' })
+  @IsOptional()
+  @IsIn(['REPLACE', 'APPEND'])
+  mode: 'REPLACE' | 'APPEND' = 'REPLACE';
 }
 
 export class LandingPagePresentationDto {
@@ -326,6 +376,18 @@ export class ListLandingSubmissionsDto {
   @Min(1)
   @Max(100)
   limit = 20;
+}
+
+export class LandingAnalyticsQueryDto {
+  @ApiPropertyOptional({ example: '2026-07-01' })
+  @IsOptional()
+  @IsDateString({ strict: true })
+  from?: string;
+
+  @ApiPropertyOptional({ example: '2026-07-31' })
+  @IsOptional()
+  @IsDateString({ strict: true })
+  to?: string;
 }
 
 export class UpdateLandingSubmissionDto {

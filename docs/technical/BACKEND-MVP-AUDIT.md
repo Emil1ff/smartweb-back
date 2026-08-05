@@ -6,10 +6,10 @@ Bu sənəd backend MVP-nin frontend inteqrasiyasına buraxılmadan əvvəl keçm
 
 Backend yalnız aşağıdakı şərtlərin hamısı ödənəndə frontend üçün hazır sayılır:
 
-- 34 Prisma migration boş database-ə uğurla tətbiq olunur;
+- 38 Prisma migration boş database-ə uğurla tətbiq olunur;
 - catalog seed və ROOT bootstrap uğurla tamamlanır;
 - PostgreSQL və Redis readiness yoxlamaları `up` qaytarır;
-- `npm run audit:mvp` daxilindəki 23 suite ardıcıl keçir;
+- `npm run audit:mvp` daxilindəki 26 suite ardıcıl keçir;
 - unit test, ESLint, TypeScript build və Prisma schema drift yoxlamaları təmizdir.
 - `npm run audit:openapi` auth metadata-sı daxil olmaqla frontend kontraktını təsdiqləyir.
 
@@ -46,12 +46,35 @@ Audit aşağıdakı ardıcıllıqla işləyir:
 16. Application-native landing lifecycle və hosted runtime.
 17. Capability kataloqu, planned-provider honesty, installation isolation və
     mənfi quraşdırma ssenariləri.
+18. Landing template, single/multi-page, preview/publish, submission və analytics
+    lifecycle-ı.
+19. Appointment capability, panel/role sərhədi və paralel slot rezervasiyası.
 
 Hər suite gözlənən uğurlu cavablarla yanaşı `400`, `401`, `403`, `404`, `409` və `410` mənfi ssenarilərini, DB state dəyişikliklərini və uyğun concurrency invariant-lərini də yoxlayır.
 
 ## İcra
 
-Backend final build-i ayrıca terminalda audit environment-i ilə başladılır. Sonra:
+Əvvəlcə yalnız audit üçün yaradılmış hər iki boş database migration edilir. Əsas
+audit database-ində catalog seed və lokal ROOT bootstrap icra olunur:
+
+```powershell
+$mainDatabaseUrl = 'postgresql://postgres:1234@127.0.0.1:5433/smart_back_mvp_audit_run'
+$retentionDatabaseUrl = 'postgresql://postgres:1234@127.0.0.1:5433/smart_back_retention_audit_run'
+$env:DATABASE_URL = $mainDatabaseUrl
+$env:RETENTION_AUDIT_DATABASE_URL = $retentionDatabaseUrl
+$env:LOCAL_ROOT_EMAIL = 'root@smartweb.local'
+$env:LOCAL_ROOT_PASSWORD = 'SmartWebRoot123!'
+npx prisma migrate deploy
+npm run prisma:seed
+npm run dev:create-root
+
+$env:DATABASE_URL = $retentionDatabaseUrl
+npx prisma migrate deploy
+$env:DATABASE_URL = $mainDatabaseUrl
+```
+
+Backend final build-i ayrıca terminalda eyni environment və `PORT=3327` ilə
+başladılır. Sonra audit terminalında:
 
 ```powershell
 $env:DATABASE_URL = 'postgresql://postgres:1234@127.0.0.1:5433/smart_back_mvp_audit_run'
@@ -61,11 +84,15 @@ $env:FILE_STORAGE_ROOT = '.storage/mvp-audit-run'
 $env:FILE_APPLICATION_QUOTA_BYTES = '10485760'
 $env:PLATFORM_BASE_DOMAIN = 'smartweb.test'
 $env:GOOGLE_OAUTH_ENABLED = 'false'
+$env:REDIS_HOST = '127.0.0.1'
+$env:REDIS_PORT = '6380'
+$env:LOCAL_ROOT_EMAIL = 'root@smartweb.local'
+$env:LOCAL_ROOT_PASSWORD = 'SmartWebRoot123!'
 npm run audit:mvp
 ```
 
 Auditor ilk uğursuz suite-də dayanır və non-zero exit code qaytarır. Bütün
-mərhələlər keçəndə `Backend MVP audit passed (23/23 suites)` nəticəsi buraxılış
+mərhələlər keçəndə `Backend MVP audit passed (26/26 suites)` nəticəsi buraxılış
 sübutudur. Matris panel-auditoriya sərhədini və OpenAPI drift yoxlamasını da
 öz daxilində icra edir.
 
@@ -109,3 +136,21 @@ Tamamilə yeni əsas və retention database-lərində:
 - root dashboard canlı audit ssenarisi `3/3` keçib;
 - tam Jest nəticəsi yeni provider testlərindən əvvəl `43 suite / 152 test`, provider fokuslu əlavə nəticə `2 suite / 3 test`-dir;
 - OpenAPI kontraktı `229 operation / 109 schema` səviyyəsində keçib.
+
+## 2026-08-05 yekun buraxılış yoxlaması
+
+- 38/38 migration izolə olunmuş PostgreSQL bazasına tətbiq edildi və Prisma
+  schema drift yoxlaması bazanı aktual təsdiqlədi;
+- catalog seed və lokal ROOT bootstrap-dan sonra yekun `audit:mvp` matrisi yeni
+  build üzərində `26/26` suite nəticəsi ilə 91 saniyədə keçdi;
+- auth `28/28`, platform IAM və sistem API `105/105`, builder `53/53`, component
+  registry `40/40`, landing lifecycle `93/93` və appointment capability `28`
+  HTTP yoxlaması ilə keçdi;
+- appointment auditində eyni slot üçün paralel rezervasiya serializasiya olundu,
+  production foundation `36/36` yoxlama ilə readiness, outbox recovery və
+  retention invariant-lərini təsdiqlədi;
+- OpenAPI kontraktı `264 operation / 129 schema` olaraq donduruldu;
+- Jest `49/49 suite` və `173/173 test`, ESLint, TypeScript no-emit və production
+  build yoxlamaları uğurlu oldu;
+- Prisma CLI, client və PostgreSQL adapter versiyaları `7.9.1` səviyyəsində
+  eyniləşdirildi; backend dependency auditində `0` zəiflik qaldı.

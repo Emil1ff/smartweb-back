@@ -23,7 +23,9 @@ import { SupportedLanguagePipe } from '@/common/pipes/supported-language.pipe';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
   CreateLandingDto,
+  ApplyLandingTemplateDto,
   CreateLandingPageDto,
+  LandingAnalyticsQueryDto,
   ListLandingSubmissionsDto,
   UpdateLandingDto,
   UpdateLandingPageDto,
@@ -71,6 +73,27 @@ export class LandingController {
     return this.landing.templates(lang, actor, applicationId);
   }
 
+  @Post('templates/:templateKey/apply')
+  @HttpCode(200)
+  @ApiOperation({
+    summary: 'Apply a built-in template to the landing home page',
+  })
+  applyTemplate(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('templateKey') templateKey: string,
+    @Body() dto: ApplyLandingTemplateDto,
+  ) {
+    return this.landing.applyTemplate(
+      lang,
+      actor,
+      applicationId,
+      templateKey,
+      dto,
+    );
+  }
+
   @Patch()
   @HttpCode(200)
   @ApiOperation({ summary: 'Update landing metadata and availability' })
@@ -92,6 +115,17 @@ export class LandingController {
     @Query() query: ListLandingSubmissionsDto,
   ) {
     return this.landing.submissions(lang, actor, applicationId, query);
+  }
+
+  @Get('analytics')
+  @ApiOperation({ summary: 'Get privacy-aware landing analytics' })
+  analytics(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Query() query: LandingAnalyticsQueryDto,
+  ) {
+    return this.landing.analytics(lang, actor, applicationId, query);
   }
 
   @Patch('submissions/:submissionId')

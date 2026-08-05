@@ -103,7 +103,12 @@ export class CapabilityRuntimeService {
           definition: presentedDefinition,
           audienceScopes: [
             ...new Set(
-              capability.roleBindings.map(({ scope: audience }) => audience),
+              capability.roleBindings
+                .filter(
+                  ({ roleId }) =>
+                    scope.isOwner || scope.roleIds.includes(roleId),
+                )
+                .map(({ scope: audience }) => audience),
             ),
           ],
           panelIds: capability.panelBindings.map(({ panelId }) => panelId),

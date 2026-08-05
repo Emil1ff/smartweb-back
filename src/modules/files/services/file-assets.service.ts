@@ -202,6 +202,16 @@ export class FileAssetsService {
     return { asset, content: await this.storage.read(asset.storageKey) };
   }
 
+  async publicContent(applicationId: string, assetId: string) {
+    const asset = await this.asset(applicationId, assetId);
+    if (asset.access !== FileAssetAccess.APPLICATION_PUBLIC)
+      throw new NotFoundException({
+        code: 'FILE_ASSET_NOT_FOUND',
+        message: 'File asset was not found.',
+      });
+    return { asset, content: await this.storage.read(asset.storageKey) };
+  }
+
   async remove(
     lang: string,
     actor: AuthenticatedUser,
@@ -222,12 +232,37 @@ export class FileAssetsService {
       const references = await tx.fileAssetReference.count({
         where: { assetId },
       });
-      if (references)
+      const [landingReferences] = await tx.$queryRaw<Array<{ count: bigint }>>`
+        SELECT (
+          (SELECT COUNT(*) FROM "BuilderComponent"
+           WHERE "applicationId" = ${applicationId}::uuid
+             AND "deletedAt" IS NULL
+             AND "config"::text LIKE ${`%${assetId}%`})
+          +
+          (SELECT COUNT(*) FROM "LandingSite"
+           WHERE "applicationId" = ${applicationId}::uuid
+             AND "seo"::text LIKE ${`%${assetId}%`})
+          +
+          (SELECT COUNT(*) FROM "PublishedVersion" version
+           INNER JOIN "Application" application
+             ON application."id" = version."applicationId"
+            AND application."publishedVersion" = version."version"
+           WHERE version."applicationId" = ${applicationId}::uuid
+             AND version."snapshot"::text LIKE ${`%${assetId}%`})
+        )::bigint AS count
+      `;
+      const landingReferenceCount = Number(landingReferences?.count ?? 0n);
+      if (references || landingReferenceCount)
         throw new ConflictException({
           code: 'FILE_ASSET_IN_USE',
           message:
-            'Remove active record references before deleting this asset.',
-          errors: [{ count: references }],
+            'Remove active record or landing references before deleting this asset.',
+          errors: [
+            {
+              recordReferences: references,
+              landingReferences: landingReferenceCount,
+            },
+          ],
         });
       const updated = await tx.fileAsset.updateMany({
         where: {

@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Header,
+  HttpCode,
   Param,
   ParseUUIDPipe,
   Post,
@@ -20,6 +21,7 @@ import { OptionalAuth } from '@/modules/auth/decorators/optional-auth.decorator'
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { LandingRuntimeService } from '@/modules/publishing/services/landing-runtime.service';
 import { CreateLandingSubmissionDto } from '@/modules/publishing/dto/landing-submission.dto';
+import { TrackLandingEventDto } from '@/modules/publishing/dto/landing-analytics.dto';
 
 @ApiTags('Landing runtime')
 @ApiBearerAuth()
@@ -61,5 +63,19 @@ export class LandingRuntimeController {
     @Body() dto: CreateLandingSubmissionDto,
   ) {
     return this.runtime.submit(lang, actor, applicationId, pageSlug, dto);
+  }
+
+  @Post('pages/:pageSlug/events')
+  @HttpCode(202)
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Record a validated published landing event' })
+  track(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser | undefined,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('pageSlug') pageSlug: string,
+    @Body() dto: TrackLandingEventDto,
+  ) {
+    return this.runtime.track(lang, actor, applicationId, pageSlug, dto);
   }
 }

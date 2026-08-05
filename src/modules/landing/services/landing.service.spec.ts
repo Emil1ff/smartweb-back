@@ -4,6 +4,7 @@ import {
   ApplicationVisibility,
   BuilderComponentType,
   BuilderPageStatus,
+  LandingStructureMode,
   Prisma,
 } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
@@ -37,6 +38,7 @@ describe('LandingService', () => {
   const builderPage = {
     create: builderPageCreate,
     count: jest.fn(),
+    findUnique: jest.fn(),
     findFirst: jest.fn(),
   };
   const builderComponent = {
@@ -122,6 +124,7 @@ describe('LandingService', () => {
     applicationPanel.create.mockResolvedValue({ id: 'landing-panel' });
     builderPage.create.mockResolvedValue({ id: 'landing-home' });
     builderPage.count.mockResolvedValue(1);
+    builderPage.findUnique.mockResolvedValue(null);
     builderComponent.createMany.mockResolvedValue({ count: 8 });
     landingSite.create.mockResolvedValue({
       id: 'landing-id',
@@ -156,6 +159,7 @@ describe('LandingService', () => {
         templateKey: 'saas',
         visibility: ApplicationVisibility.PUBLIC,
         enabled: false,
+        structureMode: LandingStructureMode.SINGLE_PAGE,
       }),
     ).resolves.toMatchObject({
       success: true,
@@ -207,6 +211,53 @@ describe('LandingService', () => {
       ).resolves.toMatchObject({ binding: {}, model: null });
   });
 
+  it('creates TexnoLand as independently editable validated sections', async () => {
+    await service.create('az', actor, 'application-id', {
+      title: 'TexnoLand',
+      description: 'Texnologiya və biznes həlləri.',
+      templateKey: 'texnoland',
+      visibility: ApplicationVisibility.PUBLIC,
+      enabled: false,
+      structureMode: LandingStructureMode.SINGLE_PAGE,
+    });
+
+    const rows = builderComponentCreateMany.mock.calls[0]?.[0].data ?? [];
+    expect(rows).toHaveLength(13);
+    expect(rows.map(({ config }) => config.sectionKey)).toEqual([
+      'navigation',
+      'hero',
+      'about',
+      'about-visual',
+      'statistics',
+      'services',
+      'capabilities',
+      'portfolio',
+      'testimonials',
+      'team',
+      'partners',
+      'contact',
+      'footer',
+    ]);
+    expect(rows.every(({ config }) => config.variant === 'TEXNOLAND')).toBe(
+      true,
+    );
+
+    const binding = new ComponentBindingService(
+      {} as PrismaService,
+      new ComponentRegistryService(),
+    );
+    for (const row of rows)
+      await expect(
+        binding.validate({
+          applicationId: 'application-id',
+          type: row.type,
+          componentVersion: 1,
+          config: row.config,
+          binding: row.binding,
+        }),
+      ).resolves.toMatchObject({ binding: {}, model: null });
+  });
+
   it('rejects a second landing surface', async () => {
     landingSite.findUnique.mockReset();
     landingSite.findUnique.mockResolvedValue({ id: 'existing' });
@@ -217,6 +268,7 @@ describe('LandingService', () => {
         templateKey: 'blank',
         visibility: ApplicationVisibility.PUBLIC,
         enabled: false,
+        structureMode: LandingStructureMode.SINGLE_PAGE,
       }),
     ).rejects.toMatchObject({
       response: { code: 'LANDING_ALREADY_EXISTS' },
@@ -308,6 +360,7 @@ describe('LandingService', () => {
         templateKey: 'blank',
         visibility: ApplicationVisibility.PUBLIC,
         enabled: false,
+        structureMode: LandingStructureMode.SINGLE_PAGE,
         seo: {
           ogImageAssetId: '00000000-0000-4000-8000-000000000001',
         },
@@ -346,10 +399,30 @@ describe('LandingService', () => {
         templateKey: 'blank',
         visibility: ApplicationVisibility.PUBLIC,
         enabled: false,
+        structureMode: LandingStructureMode.SINGLE_PAGE,
       }),
     ).rejects.toMatchObject({
       response: { code: 'LANDING_INTERNAL_IDENTIFIER_CONFLICT' },
     });
+  });
+
+  it('allocates a protected fallback key when a legacy dashboard owns landing_home', async () => {
+    builderPage.findUnique
+      .mockResolvedValueOnce({ id: 'legacy-dashboard-page' })
+      .mockResolvedValueOnce(null);
+
+    await service.create('en', actor, 'application-id', {
+      title: 'Acme Cloud',
+      templateKey: 'blank',
+      visibility: ApplicationVisibility.PUBLIC,
+      enabled: false,
+      structureMode: LandingStructureMode.SINGLE_PAGE,
+    });
+
+    expect(builderPageCreate).toHaveBeenCalledTimes(1);
+    expect(builderPageCreate.mock.calls[0]?.[0].data.key).toBe(
+      'landing_home_site',
+    );
   });
 
   it('maps the LandingSite unique target to the duplicate-site conflict', async () => {
@@ -370,6 +443,7 @@ describe('LandingService', () => {
         templateKey: 'blank',
         visibility: ApplicationVisibility.PUBLIC,
         enabled: false,
+        structureMode: LandingStructureMode.SINGLE_PAGE,
       }),
     ).rejects.toMatchObject({
       response: { code: 'LANDING_ALREADY_EXISTS' },

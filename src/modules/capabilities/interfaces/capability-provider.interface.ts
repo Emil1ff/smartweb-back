@@ -85,6 +85,13 @@ export interface CapabilityProviderContext {
   config: Record<string, unknown>;
 }
 
+export interface CapabilityProviderEligibilityContext {
+  applicationId: string;
+  config: Record<string, unknown>;
+  panelIds: string[];
+  roleBindings: Array<{ roleId: string; scope: string }>;
+}
+
 export interface CapabilityProvider {
   readonly key: string;
   readonly version: number;
@@ -92,7 +99,7 @@ export interface CapabilityProvider {
   validateConfig?(config: Record<string, unknown>): CapabilityValidationIssue[];
 
   validateEligibility?(
-    context: Pick<CapabilityProviderContext, 'applicationId' | 'config'>,
+    context: CapabilityProviderEligibilityContext,
     db: Pick<Prisma.TransactionClient, 'dataModel'>,
   ): Promise<CapabilityValidationIssue[]> | CapabilityValidationIssue[];
 

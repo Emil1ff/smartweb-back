@@ -99,6 +99,9 @@ async function main() {
   const search = items.find(
     ({ key }) => key === 'search.application-search',
   );
+  const appointments = items.find(
+    ({ key }) => key === 'scheduling.appointments',
+  );
   assert(
     reports?.availability === 'BETA' &&
       reports.installable === true &&
@@ -114,6 +117,13 @@ async function main() {
     search,
   );
   assert(
+    appointments?.availability === 'BETA' &&
+      appointments.installable === true &&
+      appointments.providerRegistered === true,
+    'Appointments must be backed by the native scheduling provider',
+    appointments,
+  );
+  assert(
     video?.availability === 'PLANNED' &&
       video.installable === false &&
       video.providerRegistered === false,
@@ -127,7 +137,7 @@ async function main() {
     { token },
   );
   assert(
-    planned.data.items.length === 10 &&
+    planned.data.items.length === 9 &&
       planned.data.items.every(
         (item) => item.availability === 'PLANNED' && !item.installable,
       ),
@@ -184,6 +194,19 @@ async function main() {
     orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
     select: { id: true },
   });
+  const customerRoleResponse = await request(
+    'POST',
+    `/az/applications/${applicationId}/roles`,
+    {
+      token,
+      expected: [201],
+      body: {
+        name: `Appointment customer ${runId}`,
+        description: 'Capability audit participant role',
+      },
+    },
+  );
+  const customerRole = customerRoleResponse.data.role;
 
   const installations = await request(
     'GET',
@@ -294,6 +317,69 @@ async function main() {
     activatedReports.data.capability,
   );
 
+  const appointmentEligibility = await request(
+    'POST',
+    `/az/applications/${applicationId}/capabilities/eligibility`,
+    {
+      token,
+      body: {
+        capabilityKey: 'scheduling.appointments',
+        config: {
+          timezone: 'Asia/Baku',
+          slotMinutes: 30,
+          cancellationWindowMinutes: 120,
+        },
+        panelIds: [panel.id],
+        roleBindings: [
+          { roleId: role.id, scope: 'ACCESS' },
+          { roleId: role.id, scope: 'INITIATOR' },
+          { roleId: customerRole.id, scope: 'ACCESS' },
+          { roleId: customerRole.id, scope: 'PARTICIPANT' },
+        ],
+      },
+    },
+  );
+  assert(
+    appointmentEligibility.data.eligibility.eligible === true,
+    'Appointments should be eligible with separate provider/customer roles',
+    appointmentEligibility.data.eligibility,
+  );
+  const installedAppointments = await request(
+    'POST',
+    `/az/applications/${applicationId}/capabilities`,
+    {
+      token,
+      expected: [201],
+      body: {
+        capabilityKey: 'scheduling.appointments',
+        config: {
+          timezone: 'Asia/Baku',
+          slotMinutes: 30,
+          cancellationWindowMinutes: 120,
+        },
+        panelIds: [panel.id],
+        roleBindings: [
+          { roleId: role.id, scope: 'ACCESS' },
+          { roleId: role.id, scope: 'INITIATOR' },
+          { roleId: customerRole.id, scope: 'ACCESS' },
+          { roleId: customerRole.id, scope: 'PARTICIPANT' },
+        ],
+      },
+    },
+  );
+  const activatedAppointments = await request(
+    'POST',
+    `/az/applications/${applicationId}/capabilities/${installedAppointments.data.capability.id}/activate`,
+    {
+      token,
+      body: { version: installedAppointments.data.capability.version },
+    },
+  );
+  assert(
+    activatedAppointments.data.capability.status === 'ACTIVE',
+    'Appointments provider did not activate',
+    activatedAppointments.data.capability,
+  );
   const searchableModel = await request(
     'POST',
     `/az/applications/${applicationId}/models`,
@@ -385,6 +471,16 @@ async function main() {
     expected: [201],
     body: { expectedRevision: draft.data.draft.revision },
   });
+  const appointmentProviders = await request(
+    'GET',
+    `/az/applications/${applicationId}/runtime/capabilities/scheduling.appointments/providers?panelId=${panel.id}`,
+    { token },
+  );
+  assert(
+    Array.isArray(appointmentProviders.data.providers),
+    'Appointments providers endpoint returned an invalid contract',
+    appointmentProviders.data,
+  );
   const article = await request(
     'POST',
     `/az/applications/${applicationId}/data/article`,

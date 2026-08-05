@@ -2,6 +2,8 @@ import { BadRequestException } from '@nestjs/common';
 import {
   ApplicationPanelSurfaceType,
   BuilderComponentType,
+  FileAssetAccess,
+  FileAssetStatus,
 } from '@prisma/client';
 import { ComponentBindingService } from '@/modules/builder/services/component-binding.service';
 import { ComponentRegistryService } from '@/modules/builder/services/component-registry.service';
@@ -14,6 +16,9 @@ describe('ComponentBindingService presentational components', () => {
     builderPage: {
       count: jest.fn(),
     },
+    fileAsset: {
+      count: jest.fn(),
+    },
   };
   const service = new ComponentBindingService(
     prisma as never,
@@ -24,6 +29,46 @@ describe('ComponentBindingService presentational components', () => {
     jest.clearAllMocks();
     prisma.dataModel.findFirst.mockReset();
     prisma.builderPage.count.mockResolvedValue(1);
+    prisma.fileAsset.count.mockResolvedValue(1);
+  });
+
+  it('accepts an application-public image asset for landing media', async () => {
+    const assetId = '11111111-1111-4111-8111-111111111111';
+    const result = await service.validate({
+      applicationId: 'application-id',
+      type: BuilderComponentType.IMAGE,
+      componentVersion: 1,
+      config: { assetId, alt: 'Hospital entrance' },
+      binding: {},
+    });
+
+    expect(result.config).toEqual({ assetId, alt: 'Hospital entrance' });
+    expect(prisma.fileAsset.count).toHaveBeenCalledWith({
+      where: {
+        applicationId: 'application-id',
+        access: FileAssetAccess.APPLICATION_PUBLIC,
+        deletedAt: null,
+        id: { in: [assetId] },
+        mimeType: { startsWith: 'image/' },
+        status: FileAssetStatus.READY,
+      },
+    });
+  });
+
+  it('rejects private, missing or foreign landing media', async () => {
+    prisma.fileAsset.count.mockResolvedValue(0);
+    await expect(
+      service.validate({
+        applicationId: 'application-id',
+        type: BuilderComponentType.HERO,
+        componentVersion: 1,
+        config: {
+          title: 'Hospital',
+          imageAssetId: '11111111-1111-4111-8111-111111111111',
+        },
+        binding: {},
+      }),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('normalizes a HERO to an empty binding without querying a model', async () => {

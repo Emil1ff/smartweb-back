@@ -32,6 +32,8 @@ import { ApplicationUrlService } from '@/modules/applications/services/applicati
   exports: [
     ApplicationPolicyService,
     ApplicationMutationService,
+    ApplicationCatalogValidatorService,
+    ApplicationTemplateMaterializerService,
     ApplicationUrlService,
   ],
 })

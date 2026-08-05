@@ -13,6 +13,8 @@ import { ReportsExportService } from '@/modules/capabilities/services/reports-ex
 import { RecordsModule } from '@/modules/records/records.module';
 import { ApplicationSearchProvider } from '@/modules/capabilities/providers/application-search.provider';
 import { ApplicationSearchService } from '@/modules/capabilities/services/application-search.service';
+import { AppointmentsProvider } from '@/modules/capabilities/providers/appointments.provider';
+import { AppointmentsService } from '@/modules/capabilities/services/appointments.service';
 
 @Module({
   imports: [ApplicationsModule, ApplicationAccessModule, RecordsModule],
@@ -30,6 +32,8 @@ import { ApplicationSearchService } from '@/modules/capabilities/services/applic
     ReportsExportService,
     ApplicationSearchProvider,
     ApplicationSearchService,
+    AppointmentsProvider,
+    AppointmentsService,
   ],
   exports: [
     CapabilityRegistryService,

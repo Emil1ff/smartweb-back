@@ -27,10 +27,12 @@ import { RefreshTokenService } from '@/modules/auth/services/tokens/refresh-toke
 import { TokenRevocationService } from '@/modules/auth/services/tokens/token-revocation.service';
 import { UserRegistrationService } from '@/modules/auth/services/user-registration.service';
 import { AuthMailProducer } from '@/modules/auth/queues/producers/auth-mail.producer';
+import { IntegrationsModule } from '@/modules/integrations/integrations.module';
 
 @Module({
   imports: [
     ConfigModule,
+    IntegrationsModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
       inject: [ConfigService],

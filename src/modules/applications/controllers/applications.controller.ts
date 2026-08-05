@@ -74,15 +74,6 @@ export class ApplicationsController {
     return this.applications.update(lang, actor, applicationId, dto);
   }
 
-  @Get('applications/:applicationId/domains')
-  domains(
-    @Param('lang', SupportedLanguagePipe) lang: string,
-    @CurrentUser() actor: AuthenticatedUser,
-    @Param('applicationId', ParseUUIDPipe) applicationId: string,
-  ) {
-    return this.applications.domains(lang, actor, applicationId);
-  }
-
   @Delete('applications/:applicationId')
   @HttpCode(200)
   remove(

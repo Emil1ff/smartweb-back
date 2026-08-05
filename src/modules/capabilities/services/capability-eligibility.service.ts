@@ -94,6 +94,8 @@ export class CapabilityEligibilityService {
             {
               applicationId: candidate.applicationId,
               config: candidate.config,
+              panelIds: candidate.panelIds,
+              roleBindings: candidate.roleBindings,
             },
             db,
           )

@@ -1,5 +1,76 @@
 # Smart Back iş jurnalı
 
+## 2026-08-05 — Təqdimat MVP buraxılış qapısının yekunlaşdırılması
+
+- Backend MVP matrisi landing lifecycle və appointment capability mərhələləri ilə
+  `26` sistem suite-inə çatdırıldı. Audit runner bütün child script-lərə eyni
+  izolə database, Redis, file storage və runtime URL kontekstini ötürür.
+- Builder component və landing template registry yoxlamaları gələcək kataloq
+  əlavələrinə açıq saxlanaraq tələb olunan əsas tipləri və şablonları ayrıca
+  təsdiqləyir; OpenAPI və presentation baseline-ları `243 operation / 119 schema`
+  səviyyəsinə yeniləndi.
+- Landing service test fixture-ləri məcburi `structureMode` kontraktına uyğunlaşdırıldı.
+- Prisma CLI, client və PostgreSQL adapter `7.9.1` versiyasına eyniləşdirildi;
+  backend dependency auditində zəiflik sayı `0` oldu.
+- Frontend React Router `7.18.2` versiyasına dəqiq pinləndi. Landing FORM
+  komponentində köhnə “public endpoint əlçatan deyil” xəbərdarlığı real davranışla
+  əvəzləndi: müraciətlər təhlükəsiz saxlanılır və Studio-nun “Mesajlar” bölməsindən
+  idarə olunur.
+
+Yekun yoxlama:
+
+- İzolə PostgreSQL bazası — `38/38` migration, schema aktualdır.
+- Backend sistem auditi — `26/26` suite, 91 saniyə; auth `28/28`, platform API
+  `105/105`, builder `53/53`, components `40/40`, landing `93/93`, appointment
+  `28` HTTP yoxlaması və production foundation `36/36` uğurludur.
+- OpenAPI — `243 operation / 119 schema`.
+- Backend — Jest `49/49 suite`, `173/173 test`, ESLint, TypeScript no-emit,
+  production build və dependency audit uğurludur.
+- Frontend — ESLint və production build uğurludur. Vite yalnız iki böyük bundle
+  üçün qeyri-bloklayıcı code-splitting xəbərdarlığı verir.
+- Frontend dependency auditində qalan iki yüksək xəbərdarlıq yalnız React Server
+  Components rejiminə aiddir; layihə Vite `BrowserRouter` SPA olduğuna və RSC/server
+  router istifadə etmədiyinə görə bu buraxılış üçün tətbiq olunmayan risk kimi
+  sənədləşdirildi.
+- Production deploy, TLS və server compose işi əvvəlki qərara əsasən bu lokal
+  təqdimat buraxılışının xaricində saxlanıldı.
+
+## 2026-08-02 — Landing UX, brend mövzusu və landing-first giriş
+
+- Landing şablon seçimi ad siyahısından vizual qalereyaya çevrildi; boş səhifə,
+  məhsul təqdimatı və korporativ biznes şablonları Azərbaycan dilində istifadə
+  məqsədi, bölmə sayı və real mini önizləmə ilə göstərilir.
+- Landing mövzusuna əsas, vurğu, fon və səth rəngləri ilə şrift xarakteri əlavə
+  edildi. Frontend üç hazır palitra və ayrıca rəng seçiciləri təqdim edir, backend
+  isə yalnız düzgün HEX rəng və icazəli şrift dəyərlərini qəbul edir.
+- TexnoLand statistikası, xidmətləri, komanda və tərəfdaş hissələri mobil-first
+  responsive kartlara ayrıldı; şəkil seçilməyən media hissələri artıq boş yox,
+  aydın media placeholder-i göstərir.
+- Platform application giriş URL-i landing-first edildi: `/app/{id}` əvvəlcə
+  `/app/{id}/site` tanıtım saytını açır; auth keçidləri `?auth=login|register`
+  ilə mövcud application auth gate-ə, girişdən sonra isə uyğun panelə davam edir.
+  Custom domain ana yolu da landing, `/portal` isə qorunan dashboard olaraq qalır.
+- Studio preview və canlı sayt düymələri landing-i açır; sistem kartında canlı
+  tanıtım saytı və Studio redaktəsi ayrı, aydın əməliyyatlar kimi göstərilir.
+
+Yoxlama:
+
+- Backend lint/build və landing/binding unit testləri — `23/23` uğurlu.
+- Frontend lint və production build — uğurlu.
+- Chrome smoke testi — vizual şablon qalereyası, 390px mobil modal, rəng/şrift
+  ayarları və `/app/{id}` → `/site` landing-first keçidi uğurlu; console xətası yoxdur.
+
+## 2026-08-02 — TexnoLand hazır landing şablonu
+
+- ASP.NET MVC TexnoLand layihəsinin 13 məzmun hissəsi SmartWeb landing
+  komponentlərinə bölündü; köhnə layihəyə runtime asılılığı yaradılmadı.
+- `texnoland` şablonu navbar, hero, haqqımızda, media, statistika, xidmətlər,
+  imkanlar, portfolio, rəylər, komanda, tərəfdaşlar, əlaqə və footer yaradır.
+- Versiya yoxlamalı template-apply endpoint-i `REPLACE` və `APPEND` rejimləri,
+  transaction, audit, outbox və draft revision yenilənməsi ilə əlavə edildi.
+- Landing Studio-ya hazır şablon modalı və TexnoLand vizual preset-i qoşuldu;
+  hər yaranmış bölmə ayrıca redaktə, sıralama və silinmə üçün açıqdır.
+
 Bu fayl layihənin daimi texniki yaddaşıdır. Kodda edilən hər material dəyişiklik,
 qəbul edilən qərar və yoxlama nəticəsi burada qeyd edilir. Yeni qeydlər yuxarıda
 saxlanılır; əvvəlki qeydlər silinmir.
@@ -90,6 +161,25 @@ Endpoint-lər:
 - `GET/DELETE /applications/{id}/assets/{assetId}`
 - `POST /applications/{id}/assets/{assetId}/access-url`
 - `GET /applications/{id}/assets/content?token=...`
+
+### 2026-08-02 — Landing media kitabxanası və tətbiq auth keçidləri
+
+- Landing loqo, hero, image və testimonial avatarı URL mətni kimi deyil,
+  application fayl kitabxanasındakı `FileAsset` ID-si kimi saxlanılır.
+- Studio yalnız həmin application-a aid public şəkilləri seçir və yeni şəkli
+  `APPLICATION_PUBLIC` girişi ilə birbaşa media kitabxanasına yükləyir.
+- Backend media faylının UUID, application ownership, `READY`, public və
+  `image/*` şərtlərini komponent yazılarkən yoxlayır.
+- Public landing mediası üçün
+  `GET /api/{lang}/applications/{applicationId}/assets/{assetId}/public-content`
+  əlavə edildi; private və başqa application faylları açılmır.
+- Landing/SEO tərəfindən istifadə edilən asset silinməyə qarşı qorunur.
+- `AUTH_LOGIN` və `AUTH_REGISTER` CTA-ları platform hostunda
+  `/app/{applicationId}`, custom domaində `/portal` application auth gate-inə
+  keçir, login/register rejimini qoruyur və girişdən sonra həmin application
+  runtime-nı açır.
+- ComponentBinding testi `11/11`, backend/frontend ESLint və production build
+  uğurludur. Production/Azure deployment edilmədi.
 
 Yoxlama:
 
@@ -1949,6 +2039,7 @@ Yoxlama:
 - OpenAPI contract audit — `198` əməliyyat və `93` schema.
 - Chrome real istifadəçi axını — 5 cədvəl/4 əlaqəli canlı sxemdə tam DDL və
   seçilmiş `Mtk → Complex` JOIN/FK ixracı uğurla yoxlanıldı.
+
 ## 2026-08-02 — Təqdimat üçün capability və root idarəetməsi
 
 - Capability Center-in şərhə alınmış application installation controller/service axını aktivləşdirildi və Nest moduluna real provider-lər kimi qoşuldu.
@@ -1983,7 +2074,7 @@ Yoxlama:
   edildi.
 - Backend build və ESLint uğurlu; tam Jest `45/45 suite, 157/157 test` keçdi.
 - Landing canlı HTTP audit `89/89`; OpenAPI contract audit `232 operation /
-  111 schema`; frontend ESLint və production build uğurlu oldu.
+111 schema`; frontend ESLint və production build uğurlu oldu.
 
 ## 2026-08-02 — Permission-aware Application Search provider-i
 
@@ -2031,3 +2122,133 @@ Yoxlama:
 - App, PostgreSQL və Redis container-ləri healthy vəziyyətə gəldi; public
   `/api/health/live`, `/api/health/ready` və `/docs-json` endpoint-ləri HTTP 200
   qaytardı.
+
+## 2026-08-02 — Randevu və təqvim capability-si
+
+- `scheduling.appointments` saxta `PLANNED` kataloq maddəsindən real native
+  provider-backed `BETA` capability-yə keçirildi.
+- Application-scoped availability və appointment modelləri, status enum-u və
+  `20260802033000_capability_appointments` migration-u əlavə edildi.
+- Provider/customer/moderator rol scope-ları, panel binding, IANA timezone,
+  `15–240` dəqiqəlik slot və `0–10080` dəqiqəlik ləğv pəncərəsi eligibility
+  qaydaları ilə qorundu.
+- Availability yaratma/deaktiv etmə, provider siyahısı, rezervasiya, görünən
+  randevuların siyahısı və `CONFIRM/CANCEL/COMPLETE/NO_SHOW` lifecycle
+  endpoint-ləri Swagger-a əlavə edildi.
+- Eyni provayderin availability intervallarının üst-üstə düşməsi, slot
+  hizalanması, keçmiş/366 gündən uzaq tarix, özünə rezervasiya və iştirakçı
+  overlap halları stabil domen xətaları ilə bloklandı.
+- Provider və customer üçün sıralanmış PostgreSQL advisory transaction lock
+  tətbiq edildi. Canlı iki-pasiyent concurrency auditində eyni slot üçün dəqiq
+  bir `201` qalib və bir `409 APPOINTMENT_TIME_CONFLICT` alındı.
+- Runtime manifest audience scope-ları bütün quraşdırma rollarını göstərmək
+  əvəzinə yalnız cari istifadəçinin rollarına görə proyeksiya olunur.
+- Frontend Funksiya Mərkəzinə provider/customer/moderator rol seçimi,
+  timezone/slot/ləğv sazlamaları və real randevu idarəetmə modalı əlavə edildi.
+- Capability bağlandığı panelin ana səhifəsində avtomatik runtime widget kimi
+  görünür: customer rezervasiya edir, provider təsdiqləyir/tamamlayır,
+  iştirakçılar ləğv və siyahı əməliyyatlarını edir.
+- Backend capability/publishing Jest yoxlaması `11/11 suite, 29/29 test`, ESLint
+  və build uğurludur. OpenAPI auditi `239 operation / 116 schema`, Capability
+  Center auditi `27` HTTP addımı, ayrıca appointment auditi `28` HTTP addımı ilə
+  uğurla tamamlandı. Frontend ESLint və production build uğurludur.
+- Bu mərhələdə production/Azure deployment edilmədi; bütün iş və audit lokaldır.
+
+## 2026-08-02 — Legacy landing identifikatorunun bərpası
+
+- Köhnə dashboard səhifəsinin `landing_home` açarını tutduğu application-larda
+  landing yaradılmasının `LANDING_INTERNAL_IDENTIFIER_CONFLICT` ilə dayanması
+  aradan qaldırıldı.
+- Mövcud istifadəçi səhifəsinin açarı dəyişdirilmir. Landing xidməti qorunan
+  namespace daxilində `landing_home_site`, lazım olduqda isə nömrəli alternativ
+  açar ayırır.
+- Legacy collision üçün regression testi əlavə edildi; LandingService `11/11`
+  testi, backend ESLint/build və tam landing API auditi `89` HTTP addımı ilə
+  uğurla keçdi.
+- Yoxlamalar ayrıca local `3100` audit prosesində aparıldı; production/Azure
+  deployment edilmədi və istifadəçinin `3000` portundakı prosesi dayandırılmadı.
+
+## 2026-08-02 — Landing analytics və conversion hesabatı
+
+- Landing üçün privacy-aware gündəlik aggregate modeli və migration əlavə edildi;
+  raw IP, user-agent və ziyarətçi identifikatoru saxlanılmır.
+- Public runtime yalnız immutable published snapshot-da mövcud səhifə,
+  component və action kombinasiyalarını qəbul edir; saxta CTA hadisəsi stabil
+  `LANDING_EVENT_INVALID` xətası ilə bloklanır.
+- Form müraciəti və `FORM_SUBMISSION` metriyi eyni database transaction-da yazılır;
+  brauzer bu metriyi birbaşa artıra bilmir.
+- Studio üçün son 30 gün default olmaqla maksimum 366 günlük baxış, CTA,
+  müraciət, səhifə və top-action hesabatı endpoint-i əlavə edildi.
+- Frontend canlı və hosted landing baxışlarını və CTA kliklərini səssiz şəkildə
+  ötürür, preview trafiki hesaba daxil edilmir; Studio-da real analitika modalı
+  əlavə edildi və demo məlumat istifadə olunmadı.
+- Local migration uğurla tətbiq edildi. Tam backend Jest yoxlaması `49/49 suite,
+172/172 test`, backend/frontend ESLint və production build-ləri uğurla keçdi.
+- Genişləndirilmiş landing API auditi publish, page-view, saxta və etibarlı CTA,
+  form transaction-u və Studio aggregate hesabatı daxil olmaqla `93/93` HTTP
+  addımı ilə keçdi; production/Azure deployment edilmədi.
+
+## 2026-08-05 — Commercial Core: Workspace billing və custom domain
+
+- Biznes sərhədi Account → Workspace → canonical Application → landing/panellər →
+  publish → domain kimi dəqiqləşdirildi; SaaS abunəsi Workspace-ə bağlandı.
+- Platform provider credential-ları Root panelindən idarə olunan, AES-256-GCM ilə
+  şifrələnən DB registry-yə keçirildi. Secret API response-da qaytarılmır; adapteri
+  olmayan provider aktivləşdirilmir.
+- `FREE` və `PRO` sistem planları, entitlement JSON-u, Workspace subscription,
+  invoice, idempotent transaction və webhook inbox modelləri/migration-u əlavə
+  edildi. Ödənilməmiş upgrade cari aktiv planı vaxtından əvvəl dəyişmir.
+- Tam işlək `MANUAL` provider axını quruldu: owner checkout yaradır, Root ödənişi
+  təsdiqləyir, invoice `PAID`, subscription `ACTIVE` olur.
+- Custom domain üçün claim, birdəfəlik TXT challenge, hash persistence, DNS
+  verification cooldown-u, CNAME təlimatı, primary/redirect, suspend/remove və
+  platform-domain fallback lifecycle-i quruldu.
+- Custom domain entitlement-i Workspace planının `custom_domain.enabled/max`
+  dəyərləri ilə bağlandı; Root support bypass-ı saxlanıldı.
+- Root frontendə ödəniş inteqrasiyaları, plan redaktəsi, transaction təsdiqi və
+  domen nəzarəti mərkəzi; Studio-ya Workspace plan səhifəsi və application domain
+  idarəetmə ekranı əlavə edildi.
+- Schema boş `smart_back_commercial_test` DB-də bütün `39` migration ilə sıfırdan
+  tətbiq olundu və seed uğurla tamamlandı. Commercial Core canlı API auditi `14/14`
+  HTTP addımı ilə keçdi; tam backend Jest `51/51 suite, 182/182 test`, TypeScript,
+  ESLint və backend/frontend production build uğurludur.
+- Studio artıq kodda sabit `MANUAL` provider istifadə etmir: yalnız aktiv və execution
+  adapteri quraşdırılmış provider-lər public, secretsiz checkout kataloqundan seçilir.
+  Silinmiş custom domain isə partial unique active-hostname qaydası ilə yenidən claim
+  edilə bilir. OpenAPI baseline `264 operation / 129 schema` oldu və Commercial Core
+  auditi əsas backend MVP runner-inə ayrıca mərhələ kimi daxil edildi.
+- Production/Azure deployment edilmədi. İstifadəçinin lokal `.env`, UX audit
+  sənədləri və `file-assets.service.ts` iş sahəsi dəyişikliyi commit-ə daxil edilmir.
+
+## 2026-08-05 — Lokal Commercial Core database sinxronizasiyası
+
+- Lokal `smart_back` PostgreSQL bazasında tətbiq olunmamış
+  `20260804231226_billing_custom_domains_foundation` migration-u data silinmədən
+  `prisma migrate deploy` ilə tətbiq edildi.
+- Migration statusu `39/39` və schema aktual olaraq təsdiqləndi; idempotent seed
+  Commercial Core plan/provider başlanğıc məlumatlarını lokal bazaya yazdı.
+- `DomainMapping.verificationMethod` sütununun bazada mövcudluğu ayrıca yoxlanıldı;
+  domain siyahısındakı Prisma `P2022` uyğunsuzluğu aradan qalxdı.
+
+## 2026-08-05 — Vahid cədvəl pagination standartı
+
+- Frontend-də olan bütün altı real HTML cədvəli pagination ilə tamamlandı:
+  platform audit jurnalı, hesab təhlükəsizlik audit-i, istifadəçilər,
+  commercial transaction-lar, Workspace invoice-ları və generated application
+  məlumatları.
+- Client-də olan cədvəllər üçün ortaq `TablePagination` komponenti və
+  `useTablePagination` hook-u yaradıldı. Nəticə aralığı, səhifə nömrəsi,
+  əvvəlki/növbəti keçid və `10/20/50/100` sətir seçimi vahid oldu.
+- Pagination mətnləri və accessibility label-ları AZ/EN/RU locale fayllarına
+  çıxarıldı; dil dəyişəndə cədvəl naviqasiyası da lokallaşır.
+- Platform istifadəçiləri cədvəli server cursor pagination-u ilə saxlanıldı;
+  filter, axtarış, silinmişlər rejimi və səhifə ölçüsü dəyişəndə cursor
+  tarixçəsi təmizlənir.
+- Runtime məlumat cədvəlinin mövcud server pagination-u preview və live
+  rejimlərinin ikisində də görünən edildi; total qeyd və cari səhifə
+  göstəricisi əlavə olundu.
+- Canlı brauzer yoxlamasında audit cədvəlinin `20` sətirlik ilk səhifədən
+  `2/5` səhifəsinə keçidi və istifadəçilər cədvəlinin cursor vəziyyəti
+  təsdiqləndi. Frontend ESLint və production build uğurla keçdi.
+- Production/Azure deployment edilmədi. İstifadəçinin lokal `.env`, UX audit
+  sənədləri və backend `file-assets.service.ts` dəyişikliyi toxunulmaz saxlanıldı.

@@ -20,6 +20,13 @@ import { GoogleOAuthService } from '@/modules/auth/services/oauth/google-oauth.s
 @Controller(':lang/auth/google')
 export class OAuthController {
   constructor(private readonly service: GoogleOAuthService) {}
+  @Get('status') @Public() async status() {
+    return {
+      success: true,
+      data: { enabled: await this.service.isAvailable() },
+    };
+  }
+
   @Get() @Public() @Redirect() async redirect(
     @Param('lang', SupportedLanguagePipe) lang: string,
   ) {

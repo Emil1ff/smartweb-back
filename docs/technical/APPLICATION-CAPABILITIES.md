@@ -53,7 +53,7 @@ Aşağıdakılar backend-də real işləyir və Swagger kontraktında mövcuddur
 
 ### 2.2. Hazırda işlək və planlaşdırılan provider-lər
 
-Kataloqda iki real əlavə provider mövcuddur:
+Kataloqda üç real əlavə provider mövcuddur:
 
 - `analytics.reports-export` `BETA`, `providerRegistered: true` və `installable: true` qaytarır;
 - installation `DRAFT → ACTIVE → SUSPENDED → UNINSTALLED` lifecycle-ını keçir;
@@ -65,12 +65,17 @@ Kataloqda iki real əlavə provider mövcuddur:
 - yalnız installation config-də icazə verilmiş və `searchable` sahəsi olan modellərdə axtarır;
 - model `View`, ownership və record-scope qaydaları hər model üçün Record Engine tərəfindən yenidən tətbiq olunur;
 - bir modelə giriş yoxdursa onun mövcudluğu və qeydləri runtime istifadəçisinə sızdırılmır.
+- `scheduling.appointments` `BETA`, `providerRegistered: true` və `installable: true` qaytarır;
+- provider və customer rolları ayrıdır, moderator scope-u istəyə bağlıdır;
+- availability, slot hizalanması, rezervasiya, təsdiq, ləğv, tamamlanma və no-show lifecycle-ı işləkdir;
+- provider və customer üçün PostgreSQL advisory transaction lock paralel rezervasiyada yalnız bir qalibi təmin edir;
+- hər istifadəçi yalnız öz iştirak etdiyi randevuları, moderator və owner isə application üzrə bütün randevuları görür.
 
 Məhdudiyyətlər:
 
 - hazırkı 10 `CORE` maddə ayrıca quraşdırılmır, çünki onlar tətbiqin daxili nüvəsidir;
-- qalan 10 `PLANNED` maddə görünür, amma real provider tamamlanana qədər quraşdırılmır;
-- video görüş, chat, randevu, ödəniş və digər planlaşdırılmış funksiyaların biznes runtime-ı hələ mövcud deyil;
+- qalan 9 `PLANNED` maddə görünür, amma real provider tamamlanana qədər quraşdırılmır;
+- video görüş, chat, ödəniş və digər planlaşdırılmış funksiyaların biznes runtime-ı hələ mövcud deyil;
 - managed credential vault/reference storage hələ qurulmayıb;
 - doctor–patient kimi record-level relationship authorization hələ capability runtime-a inteqrasiya edilməyib.
 
@@ -127,21 +132,27 @@ Bu maddələr hazırda real platform imkanlarıdır, amma installation kimi qura
 | `core.audit`              | `SECURITY`      | `CORE` | Audit jurnalı işləkdir                                            |
 | `core.domains-publishing` | `CONTENT`       | `CORE` | Preview, versioned publish və domen infrastrukturu işləkdir       |
 
-### 4.2. BETA — 2 işlək əlavə provider
+### 4.2. BETA — 3 işlək əlavə provider
 
 | Açar                       | Kateqoriya  | Status | Hazırkı vəziyyət |
 | -------------------------- | ----------- | ------ | --------------- |
 | `analytics.reports-export` | `ANALYTICS` | `BETA` | Panel/rol və record icazələrini qoruyan real CSV/JSON ixrac provider-i işləkdir |
 | `search.application-search` | `SEARCH` | `BETA` | Konfiqurasiya olunmuş modellərdə permission-aware real axtarış provider-i işləkdir |
+| `scheduling.appointments` | `SCHEDULING` | `BETA` | Rol/panel sərhədli availability, rezervasiya və lifecycle provider-i işləkdir |
 
 Runtime endpoint:
 
 ```http
 POST /api/{lang}/applications/{applicationId}/runtime/capabilities/analytics.reports-export/export
 POST /api/{lang}/applications/{applicationId}/runtime/capabilities/search.application-search/search
+GET  /api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/providers
+POST /api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/availability
+POST /api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/appointments
+GET  /api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/appointments
+PATCH /api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/appointments/{appointmentId}/status
 ```
 
-### 4.3. PLANNED — 10 gələcək provider
+### 4.3. PLANNED — 9 gələcək provider
 
 Bu maddələr kataloqda dürüst şəkildə görünür, lakin hamısı `installable: false` və `providerRegistered: false` qaytarır.
 
@@ -149,7 +160,6 @@ Bu maddələr kataloqda dürüst şəkildə görünür, lakin hamısı `installa
 | ----------------------------- | --------------- | --------- | --------------------------------------------------------- |
 | `communication.video-calls`   | `COMMUNICATION` | `PLANNED` | WebRTC, signaling və STUN/TURN provider yoxdur            |
 | `communication.realtime-chat` | `COMMUNICATION` | `PLANNED` | Mesaj və real vaxt provider-i yoxdur                      |
-| `scheduling.appointments`     | `SCHEDULING`    | `PLANNED` | Randevu və təqvim mühərriki yoxdur                        |
 | `communication.reminders`     | `COMMUNICATION` | `PLANNED` | E-poçt, SMS və push delivery provider-i yoxdur            |
 | `automation.webhooks`         | `AUTOMATION`    | `PLANNED` | İmzalı webhook çatdırılma worker-i yoxdur                 |
 | `automation.forms-approvals`  | `AUTOMATION`    | `PLANNED` | Workflow və approval mühərriki yoxdur                     |

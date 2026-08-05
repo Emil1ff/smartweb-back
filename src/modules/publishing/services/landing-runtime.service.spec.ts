@@ -3,6 +3,10 @@ import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { LandingRuntimePresenter } from '@/modules/publishing/services/landing-runtime.presenter';
 import { LandingRuntimeService } from '@/modules/publishing/services/landing-runtime.service';
+import {
+  PublicLandingActionType,
+  PublicLandingEventType,
+} from '@/modules/publishing/dto/landing-analytics.dto';
 
 describe('LandingRuntimeService access', () => {
   const landingSubmissionCreate: jest.MockedFunction<
@@ -15,6 +19,13 @@ describe('LandingRuntimeService access', () => {
       version: number;
       createdAt: Date;
     }>
+  > = jest.fn();
+  const landingMetricUpsert: jest.MockedFunction<
+    (input: {
+      where: Record<string, unknown>;
+      create: Record<string, unknown>;
+      update: Record<string, unknown>;
+    }) => Promise<Record<string, unknown>>
   > = jest.fn();
   const actor = {
     id: 'actor-id',
@@ -30,6 +41,10 @@ describe('LandingRuntimeService access', () => {
     landingSubmission: {
       create: landingSubmissionCreate,
     },
+    landingMetricDaily: {
+      upsert: landingMetricUpsert,
+    },
+    $transaction: jest.fn(),
   };
   const presenter = {
     bootstrap: jest.fn().mockReturnValue({ landing: {}, pages: [] }),
@@ -42,6 +57,10 @@ describe('LandingRuntimeService access', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    prisma.$transaction.mockImplementation(
+      (callback: (client: typeof prisma) => unknown) => callback(prisma),
+    );
+    landingMetricUpsert.mockResolvedValue({});
     prisma.publishedVersion.findUnique.mockResolvedValue({
       snapshot: {
         id: 'application-id',
@@ -118,11 +137,54 @@ describe('LandingRuntimeService access', () => {
       }),
     ).resolves.toMatchObject({ success: true, data: { accepted: true } });
     expect(landingSubmissionCreate).toHaveBeenCalledTimes(1);
+    expect(landingMetricUpsert.mock.calls[0]?.[0].create).toMatchObject({
+      type: 'FORM_SUBMISSION',
+      pageKey: 'landing-home',
+      componentKey: 'contact',
+    });
     expect(landingSubmissionCreate.mock.calls[0]?.[0].data).toMatchObject({
       applicationId: 'application-id',
       landingSiteId: 'landing-id',
       values: { email: 'visitor@example.com', message: 'Hello' },
     });
+  });
+
+  it('records page views without visitor-identifying data', async () => {
+    prisma.application.findFirst.mockResolvedValue(application([]));
+    prisma.publishedVersion.findUnique.mockResolvedValue({
+      snapshot: publishedLanding(),
+      version: 3,
+    });
+
+    await service.track('az', undefined, 'application-id', 'home', {
+      eventType: PublicLandingEventType.PAGE_VIEW,
+    });
+
+    expect(landingMetricUpsert.mock.calls[0]?.[0].create).toMatchObject({
+      applicationId: 'application-id',
+      pageKey: 'landing-home',
+      componentKey: '',
+      actionType: '',
+      type: 'PAGE_VIEW',
+      count: 1,
+    });
+  });
+
+  it('rejects CTA events not present in the published component', async () => {
+    prisma.application.findFirst.mockResolvedValue(application([]));
+    prisma.publishedVersion.findUnique.mockResolvedValue({
+      snapshot: publishedLanding(),
+      version: 3,
+    });
+
+    await expect(
+      service.track('az', undefined, 'application-id', 'home', {
+        eventType: PublicLandingEventType.CTA_CLICK,
+        componentKey: 'hero',
+        actionType: PublicLandingActionType.AUTH_REGISTER,
+      }),
+    ).rejects.toMatchObject({ response: { code: 'LANDING_EVENT_INVALID' } });
+    expect(landingMetricUpsert).not.toHaveBeenCalled();
   });
 
   it('hides a PRIVATE landing from anonymous visitors', async () => {
@@ -227,6 +289,39 @@ describe('LandingRuntimeService access', () => {
       status: ApplicationStatus.ACTIVE,
       publishedVersion: 3,
       memberships,
+    };
+  }
+
+  function publishedLanding() {
+    return {
+      id: 'application-id',
+      landingSite: {
+        id: 'landing-id',
+        panelId: 'landing-panel',
+        enabled: true,
+        visibility: ApplicationVisibility.PUBLIC,
+      },
+      pages: [
+        {
+          key: 'landing-home',
+          slug: 'home',
+          panelId: 'landing-panel',
+          deletedAt: null,
+          components: [
+            {
+              key: 'hero',
+              type: 'HERO',
+              deletedAt: null,
+              config: {
+                primaryAction: {
+                  type: PublicLandingActionType.AUTH_LOGIN,
+                  label: 'Login',
+                },
+              },
+            },
+          ],
+        },
+      ],
     };
   }
 });
