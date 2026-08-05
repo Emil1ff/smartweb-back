@@ -2187,3 +2187,35 @@ Yoxlama:
 - Genişləndirilmiş landing API auditi publish, page-view, saxta və etibarlı CTA,
   form transaction-u və Studio aggregate hesabatı daxil olmaqla `93/93` HTTP
   addımı ilə keçdi; production/Azure deployment edilmədi.
+
+## 2026-08-05 — Commercial Core: Workspace billing və custom domain
+
+- Biznes sərhədi Account → Workspace → canonical Application → landing/panellər →
+  publish → domain kimi dəqiqləşdirildi; SaaS abunəsi Workspace-ə bağlandı.
+- Platform provider credential-ları Root panelindən idarə olunan, AES-256-GCM ilə
+  şifrələnən DB registry-yə keçirildi. Secret API response-da qaytarılmır; adapteri
+  olmayan provider aktivləşdirilmir.
+- `FREE` və `PRO` sistem planları, entitlement JSON-u, Workspace subscription,
+  invoice, idempotent transaction və webhook inbox modelləri/migration-u əlavə
+  edildi. Ödənilməmiş upgrade cari aktiv planı vaxtından əvvəl dəyişmir.
+- Tam işlək `MANUAL` provider axını quruldu: owner checkout yaradır, Root ödənişi
+  təsdiqləyir, invoice `PAID`, subscription `ACTIVE` olur.
+- Custom domain üçün claim, birdəfəlik TXT challenge, hash persistence, DNS
+  verification cooldown-u, CNAME təlimatı, primary/redirect, suspend/remove və
+  platform-domain fallback lifecycle-i quruldu.
+- Custom domain entitlement-i Workspace planının `custom_domain.enabled/max`
+  dəyərləri ilə bağlandı; Root support bypass-ı saxlanıldı.
+- Root frontendə ödəniş inteqrasiyaları, plan redaktəsi, transaction təsdiqi və
+  domen nəzarəti mərkəzi; Studio-ya Workspace plan səhifəsi və application domain
+  idarəetmə ekranı əlavə edildi.
+- Schema boş `smart_back_commercial_test` DB-də bütün `39` migration ilə sıfırdan
+  tətbiq olundu və seed uğurla tamamlandı. Commercial Core canlı API auditi `14/14`
+  HTTP addımı ilə keçdi; tam backend Jest `51/51 suite, 182/182 test`, TypeScript,
+  ESLint və backend/frontend production build uğurludur.
+- Studio artıq kodda sabit `MANUAL` provider istifadə etmir: yalnız aktiv və execution
+  adapteri quraşdırılmış provider-lər public, secretsiz checkout kataloqundan seçilir.
+  Silinmiş custom domain isə partial unique active-hostname qaydası ilə yenidən claim
+  edilə bilir. OpenAPI baseline `264 operation / 129 schema` oldu və Commercial Core
+  auditi əsas backend MVP runner-inə ayrıca mərhələ kimi daxil edildi.
+- Production/Azure deployment edilmədi. İstifadəçinin lokal `.env`, UX audit
+  sənədləri və `file-assets.service.ts` iş sahəsi dəyişikliyi commit-ə daxil edilmir.

@@ -115,6 +115,22 @@ export function validateEnvironment(input: Environment): Environment {
   boundedInteger('RETENTION_AUDIT_DAYS', 365, 30, 3650);
   boundedInteger('RETENTION_LOGIN_HISTORY_DAYS', 180, 7, 3650);
   boundedInteger('RETENTION_DELETED_FILE_DAYS', 7, 1, 3650);
+  boundedInteger('DOMAIN_VERIFICATION_COOLDOWN_SECONDS', 30, 5, 3600);
+  env.PLATFORM_BASE_DOMAIN ??= 'localhost';
+  env.DOMAIN_CNAME_TARGET ??= `domains.${env.PLATFORM_BASE_DOMAIN}`;
+  if (
+    !/^(?=.{1,253}$)(?!-)(?:[a-z0-9-]+\.)*[a-z0-9-]+$/i.test(
+      env.DOMAIN_CNAME_TARGET,
+    )
+  )
+    throw new Error('DOMAIN_CNAME_TARGET must be a valid hostname.');
+  if (
+    env.PLATFORM_SECRETS_MASTER_KEY !== undefined &&
+    !/^[a-f0-9]{64}$/i.test(env.PLATFORM_SECRETS_MASTER_KEY)
+  )
+    throw new Error(
+      'PLATFORM_SECRETS_MASTER_KEY must contain exactly 64 hexadecimal characters.',
+    );
   const fileMaxSize = Number(env.FILE_MAX_SIZE_BYTES ?? 10 * 1024 * 1024);
   const fileUrlTtl = Number(env.FILE_SIGNED_URL_TTL_SECONDS ?? 300);
   const fileApplicationQuota = Number(

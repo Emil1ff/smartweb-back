@@ -44,8 +44,8 @@ async function main() {
   const schemas = Object.keys(document.components?.schemas ?? {});
 
   assert(document.openapi === '3.0.0', 'Unexpected OpenAPI version.');
-  assert(operations.length === 243, 'OpenAPI operation count drifted.');
-  assert(schemas.length === 119, 'OpenAPI schema count drifted.');
+  assert(operations.length === 264, 'OpenAPI operation count drifted.');
+  assert(schemas.length === 129, 'OpenAPI schema count drifted.');
   assert(
     operations.every((value) => value.operationId && value.tags?.length),
     'Every operation must have operationId and at least one tag.',
@@ -100,6 +100,33 @@ async function main() {
 
   const register = operation(document, 'post', '/api/{lang}/auth/register');
   assert(register.security?.length === 0, 'Register must be public.');
+  const checkoutProviders = operation(
+    document,
+    'get',
+    '/api/{lang}/billing/providers',
+  );
+  assert(
+    checkoutProviders.security?.length === 0,
+    'Checkout-provider catalog must be public.',
+  );
+  const platformProviders = operation(
+    document,
+    'get',
+    '/api/{lang}/platform/billing/providers',
+  );
+  assert(
+    isBearerRequirement(resolvedSecurity(document, platformProviders)),
+    'Platform payment-provider configuration must require bearer auth.',
+  );
+  const customDomainClaim = operation(
+    document,
+    'post',
+    '/api/{lang}/applications/{applicationId}/domains',
+  );
+  assert(
+    isBearerRequirement(resolvedSecurity(document, customDomainClaim)),
+    'Custom-domain claim must require bearer auth.',
+  );
   const currentUser = operation(document, 'get', '/api/{lang}/auth/me');
   assert(
     isBearerRequirement(resolvedSecurity(document, currentUser)),

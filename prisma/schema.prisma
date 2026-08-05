@@ -30,8 +30,77 @@ enum DomainMappingType {
 
 enum DomainMappingStatus {
   PENDING_VERIFICATION
+  VERIFIED
   ACTIVE
+  VERIFICATION_FAILED
   SUSPENDED
+}
+
+enum DomainVerificationMethod {
+  DNS_TXT
+}
+
+enum DomainTlsStatus {
+  NOT_REQUESTED
+  PENDING
+  ACTIVE
+  FAILED
+}
+
+enum PaymentProviderMode {
+  TEST
+  LIVE
+}
+
+enum PaymentProviderStatus {
+  DRAFT
+  ACTIVE
+  DISABLED
+  ERROR
+}
+
+enum BillingPlanStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+enum BillingInterval {
+  MONTHLY
+  YEARLY
+}
+
+enum WorkspaceSubscriptionStatus {
+  INCOMPLETE
+  TRIALING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+  EXPIRED
+}
+
+enum BillingInvoiceStatus {
+  DRAFT
+  OPEN
+  PAID
+  VOID
+  UNCOLLECTIBLE
+}
+
+enum PaymentTransactionStatus {
+  PENDING
+  REQUIRES_ACTION
+  SUCCEEDED
+  FAILED
+  CANCELED
+  REFUNDED
+}
+
+enum PaymentWebhookStatus {
+  RECEIVED
+  PROCESSED
+  IGNORED
+  FAILED
 }
 
 enum NotificationType {
@@ -443,13 +512,16 @@ model Workspace {
   deletedBy       String?              @db.Uuid
   personalOwnerId String?              @unique @db.Uuid
 
-  creator       User                  @relation("WorkspaceCreator", fields: [createdBy], references: [id], onDelete: Restrict)
-  personalOwner User?                 @relation("PersonalWorkspaceOwner", fields: [personalOwnerId], references: [id], onDelete: Restrict)
-  memberships   WorkspaceMembership[]
-  invitations   WorkspaceInvitation[]
-  auditLogs     AuditLog[]
-  applications  Application[]
-  fileAssets    FileAsset[]
+  creator             User                   @relation("WorkspaceCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  personalOwner       User?                  @relation("PersonalWorkspaceOwner", fields: [personalOwnerId], references: [id], onDelete: Restrict)
+  memberships         WorkspaceMembership[]
+  invitations         WorkspaceInvitation[]
+  auditLogs           AuditLog[]
+  applications        Application[]
+  fileAssets          FileAsset[]
+  subscription        WorkspaceSubscription?
+  billingInvoices     BillingInvoice[]
+  paymentTransactions PaymentTransaction[]
 
   @@index([createdBy])
   @@index([deletedAt])
@@ -520,22 +592,194 @@ model Application {
 }
 
 model DomainMapping {
-  id                String              @id @default(uuid()) @db.Uuid
-  applicationId     String              @db.Uuid
-  hostname          String              @unique
-  type              DomainMappingType
-  status            DomainMappingStatus @default(PENDING_VERIFICATION)
-  isPrimary         Boolean             @default(false)
-  redirectToPrimary Boolean             @default(false)
-  verifiedAt        DateTime?
-  createdAt         DateTime            @default(now())
-  updatedAt         DateTime            @updatedAt
-  deletedAt         DateTime?
+  id                     String                    @id @default(uuid()) @db.Uuid
+  applicationId          String                    @db.Uuid
+  hostname               String
+  type                   DomainMappingType
+  status                 DomainMappingStatus       @default(PENDING_VERIFICATION)
+  verificationMethod     DomainVerificationMethod?
+  verificationTokenHash  String?
+  verificationRecordName String?
+  verificationAttempts   Int                       @default(0)
+  tlsStatus              DomainTlsStatus           @default(NOT_REQUESTED)
+  isPrimary              Boolean                   @default(false)
+  redirectToPrimary      Boolean                   @default(false)
+  verifiedAt             DateTime?
+  activatedAt            DateTime?
+  suspendedAt            DateTime?
+  lastCheckedAt          DateTime?
+  nextCheckAt            DateTime?
+  failureReasonCode      String?
+  version                Int                       @default(1)
+  createdBy              String?                   @db.Uuid
+  createdAt              DateTime                  @default(now())
+  updatedAt              DateTime                  @updatedAt
+  deletedAt              DateTime?
 
   application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 
   @@index([applicationId, status, deletedAt])
+  @@index([hostname])
   @@index([hostname, status, deletedAt])
+}
+
+model PlatformPaymentProvider {
+  id                    String                @id @default(uuid()) @db.Uuid
+  key                   String                @unique
+  displayName           String
+  mode                  PaymentProviderMode   @default(TEST)
+  status                PaymentProviderStatus @default(DRAFT)
+  publicConfig          Json?
+  credentialsCiphertext String?
+  credentialsIv         String?
+  credentialsAuthTag    String?
+  credentialFingerprint String?
+  credentialMask        String?
+  credentialVersion     Int                   @default(1)
+  version               Int                   @default(1)
+  lastValidatedAt       DateTime?
+  lastErrorCode         String?
+  createdBy             String?               @db.Uuid
+  updatedBy             String?               @db.Uuid
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+
+  subscriptions WorkspaceSubscription[]
+  invoices      BillingInvoice[]
+  transactions  PaymentTransaction[]
+  webhookEvents PaymentWebhookEvent[]
+
+  @@index([status, mode])
+}
+
+model BillingPlan {
+  id           String            @id @default(uuid()) @db.Uuid
+  code         String            @unique
+  name         String
+  description  String?
+  amountMinor  Int
+  currency     String            @default("AZN")
+  interval     BillingInterval   @default(MONTHLY)
+  trialDays    Int               @default(0)
+  status       BillingPlanStatus @default(DRAFT)
+  isPublic     Boolean           @default(false)
+  isSystem     Boolean           @default(false)
+  entitlements Json
+  version      Int               @default(1)
+  createdBy    String?           @db.Uuid
+  updatedBy    String?           @db.Uuid
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  subscriptions WorkspaceSubscription[]
+  invoices      BillingInvoice[]
+
+  @@index([status, isPublic])
+}
+
+model WorkspaceSubscription {
+  id                     String                      @id @default(uuid()) @db.Uuid
+  workspaceId            String                      @unique @db.Uuid
+  planId                 String                      @db.Uuid
+  providerId             String?                     @db.Uuid
+  status                 WorkspaceSubscriptionStatus @default(INCOMPLETE)
+  externalCustomerId     String?
+  externalSubscriptionId String?
+  currentPeriodStart     DateTime?
+  currentPeriodEnd       DateTime?
+  trialEndsAt            DateTime?
+  cancelAtPeriodEnd      Boolean                     @default(false)
+  version                Int                         @default(1)
+  createdAt              DateTime                    @default(now())
+  updatedAt              DateTime                    @updatedAt
+
+  workspace Workspace                @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  plan      BillingPlan              @relation(fields: [planId], references: [id], onDelete: Restrict)
+  provider  PlatformPaymentProvider? @relation(fields: [providerId], references: [id], onDelete: SetNull)
+  invoices  BillingInvoice[]
+
+  @@unique([providerId, externalSubscriptionId])
+  @@index([planId, status])
+  @@index([currentPeriodEnd])
+}
+
+model BillingInvoice {
+  id                String               @id @default(uuid()) @db.Uuid
+  workspaceId       String               @db.Uuid
+  subscriptionId    String?              @db.Uuid
+  planId            String               @db.Uuid
+  providerId        String?              @db.Uuid
+  number            String               @unique
+  status            BillingInvoiceStatus @default(DRAFT)
+  currency          String               @default("AZN")
+  subtotalMinor     Int
+  discountMinor     Int                  @default(0)
+  taxMinor          Int                  @default(0)
+  totalMinor        Int
+  description       String?
+  externalInvoiceId String?
+  hostedUrl         String?
+  dueAt             DateTime?
+  paidAt            DateTime?
+  voidedAt          DateTime?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  workspace    Workspace                @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  subscription WorkspaceSubscription?   @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  plan         BillingPlan              @relation(fields: [planId], references: [id], onDelete: Restrict)
+  provider     PlatformPaymentProvider? @relation(fields: [providerId], references: [id], onDelete: SetNull)
+  transactions PaymentTransaction[]
+
+  @@unique([providerId, externalInvoiceId])
+  @@index([workspaceId, status, createdAt])
+  @@index([subscriptionId])
+  @@index([planId])
+}
+
+model PaymentTransaction {
+  id                  String                   @id @default(uuid()) @db.Uuid
+  workspaceId         String                   @db.Uuid
+  invoiceId           String?                  @db.Uuid
+  providerId          String                   @db.Uuid
+  idempotencyKey      String                   @unique
+  externalPaymentId   String?
+  status              PaymentTransactionStatus @default(PENDING)
+  amountMinor         Int
+  refundedAmountMinor Int                      @default(0)
+  currency            String                   @default("AZN")
+  checkoutUrl         String?
+  lastErrorCode       String?
+  version             Int                      @default(1)
+  succeededAt         DateTime?
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
+
+  workspace Workspace               @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  invoice   BillingInvoice?         @relation(fields: [invoiceId], references: [id], onDelete: SetNull)
+  provider  PlatformPaymentProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+
+  @@unique([providerId, externalPaymentId])
+  @@index([workspaceId, status, createdAt])
+  @@index([invoiceId])
+}
+
+model PaymentWebhookEvent {
+  id              String               @id @default(uuid()) @db.Uuid
+  providerId      String               @db.Uuid
+  externalEventId String
+  eventType       String
+  payloadHash     String
+  status          PaymentWebhookStatus @default(RECEIVED)
+  attempts        Int                  @default(0)
+  lastError       String?
+  receivedAt      DateTime             @default(now())
+  processedAt     DateTime?
+
+  provider PlatformPaymentProvider @relation(fields: [providerId], references: [id], onDelete: Restrict)
+
+  @@unique([providerId, externalEventId])
+  @@index([status, receivedAt])
 }
 
 model ApplicationTemplate {
@@ -625,8 +869,8 @@ model LandingSite {
   createdAt     DateTime              @default(now())
   updatedAt     DateTime              @updatedAt
 
-  application Application         @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  panel       ApplicationPanel    @relation(fields: [applicationId, panelId], references: [applicationId, id], onDelete: Cascade)
+  application Application          @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  panel       ApplicationPanel     @relation(fields: [applicationId, panelId], references: [applicationId, id], onDelete: Cascade)
   submissions LandingSubmission[]
   metrics     LandingMetricDaily[]
 
@@ -660,13 +904,13 @@ model LandingMetricDaily {
   day             DateTime          @db.Date
   pageKey         String
   componentKey    String            @default("")
-  actionType       String            @default("")
-  type             LandingMetricType
-  count            Int               @default(0)
+  actionType      String            @default("")
+  type            LandingMetricType
+  count           Int               @default(0)
   firstOccurredAt DateTime
   lastOccurredAt  DateTime
-  createdAt       DateTime           @default(now())
-  updatedAt       DateTime           @updatedAt
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
 
   application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   landingSite LandingSite @relation(fields: [landingSiteId], references: [id], onDelete: Cascade)

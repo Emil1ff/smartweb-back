@@ -24,7 +24,7 @@ application_users.max
 audit.retention_days
 versions.retention.max
 custom_domain.enabled
-custom_domains.max
+custom_domain.max
 custom_sender_domain.enabled
 domain_purchase.enabled
 rbac.enabled

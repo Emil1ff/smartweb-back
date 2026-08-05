@@ -59,6 +59,7 @@ const sharedEnvironment = {
   LANDING_AUDIT_BASE_URL: baseUrl,
   APPOINTMENT_AUDIT_BASE_URL: baseUrl,
   PRODUCTION_FOUNDATION_AUDIT_BASE_URL: baseUrl,
+  COMMERCIAL_AUDIT_BASE_URL: baseUrl,
   OPENAPI_AUDIT_BASE_URL: socketUrl,
 };
 
@@ -88,6 +89,7 @@ const phases = [
   'audit:landing',
   'audit:appointments',
   'audit:production-foundation',
+  'audit:commercial-core',
   'audit:openapi',
 ];
 

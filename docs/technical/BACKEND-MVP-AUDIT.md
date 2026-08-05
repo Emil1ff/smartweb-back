@@ -149,7 +149,7 @@ Tamamilə yeni əsas və retention database-lərində:
 - appointment auditində eyni slot üçün paralel rezervasiya serializasiya olundu,
   production foundation `36/36` yoxlama ilə readiness, outbox recovery və
   retention invariant-lərini təsdiqlədi;
-- OpenAPI kontraktı `243 operation / 119 schema` olaraq donduruldu;
+- OpenAPI kontraktı `264 operation / 129 schema` olaraq donduruldu;
 - Jest `49/49 suite` və `173/173 test`, ESLint, TypeScript no-emit və production
   build yoxlamaları uğurlu oldu;
 - Prisma CLI, client və PostgreSQL adapter versiyaları `7.9.1` səviyyəsində

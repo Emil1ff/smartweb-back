@@ -39,6 +39,8 @@ import { SystemModule } from '@/modules/system/system.module';
 import { LandingModule } from '@/modules/landing/landing.module';
 import { CapabilitiesModule } from '@/modules/capabilities/capabilities.module';
 import { PlatformDashboardModule } from '@/modules/platform-dashboard/platform-dashboard.module';
+import { DomainsModule } from '@/modules/domains/domains.module';
+import { BillingModule } from '@/modules/billing/billing.module';
 
 @Module({
   imports: [
@@ -84,6 +86,8 @@ import { PlatformDashboardModule } from '@/modules/platform-dashboard/platform-d
     LandingModule,
     CapabilitiesModule,
     PlatformDashboardModule,
+    BillingModule,
+    DomainsModule,
   ],
   controllers: [AppController],
   providers: [

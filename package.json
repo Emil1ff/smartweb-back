@@ -45,6 +45,7 @@
     "audit:capabilities": "node scripts/capability-center-api-audit.mjs",
     "audit:appointments": "node scripts/appointment-capability-api-audit.mjs",
     "audit:platform-dashboard": "node scripts/platform-dashboard-api-audit.mjs",
+    "audit:commercial-core": "node scripts/commercial-core-api-audit.mjs",
     "audit:panel-audience": "node scripts/panel-audience-api-audit.mjs",
     "audit:production-foundation": "node scripts/production-foundation-audit.mjs",
     "audit:mvp": "node scripts/backend-mvp-audit.mjs",

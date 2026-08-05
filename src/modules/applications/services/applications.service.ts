@@ -16,6 +16,7 @@ import {
   BuilderPageType,
   DomainMappingStatus,
   DomainMappingType,
+  DomainTlsStatus,
   Prisma,
   WorkspaceMemberRole,
 } from '@prisma/client';
@@ -129,29 +130,6 @@ export class ApplicationsService {
     });
   }
 
-  async domains(lang: string, actor: AuthenticatedUser, applicationId: string) {
-    await this.policy.require(actor, applicationId, [
-      WorkspaceMemberRole.OWNER,
-      WorkspaceMemberRole.ADMIN,
-    ]);
-    const domains = await this.prisma.domainMapping.findMany({
-      where: { applicationId, deletedAt: null },
-      select: {
-        id: true,
-        hostname: true,
-        type: true,
-        status: true,
-        isPrimary: true,
-        redirectToPrimary: true,
-        verifiedAt: true,
-        createdAt: true,
-        updatedAt: true,
-      },
-      orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
-    });
-    return this.response(lang, 'applications.domains.retrieved', { domains });
-  }
-
   async create(
     lang: string,
     actor: AuthenticatedUser,
@@ -249,8 +227,11 @@ export class ApplicationsService {
                 hostname: `${slug}.${this.config.get<string>('domain.platformBaseDomain', 'localhost')}`,
                 type: DomainMappingType.PLATFORM,
                 status: DomainMappingStatus.ACTIVE,
+                tlsStatus: DomainTlsStatus.ACTIVE,
                 isPrimary: true,
                 verifiedAt: new Date(),
+                activatedAt: new Date(),
+                createdBy: actor.id,
               },
             },
           },
