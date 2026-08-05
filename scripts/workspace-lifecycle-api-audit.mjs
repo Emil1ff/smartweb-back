@@ -109,10 +109,47 @@ async function main() {
     body: { name: 'Personal duplicate', type: 'PERSONAL' },
   });
   const personalId = personalOne.payload.data.workspace.id;
-  state.workspaces.push(personalId);
+  const secondPersonalId = personalTwo.payload.data.workspace.id;
+  state.workspaces.push(personalId, secondPersonalId);
   assert(
-    personalTwo.payload.data.workspace.id === personalId,
-    'Personal workspace is not idempotent',
+    secondPersonalId !== personalId,
+    'Multiple personal workspaces were not created independently',
+  );
+  await request('DELETE', `/az/workspaces/${personalId}`, {
+    token: owner.token,
+  });
+  const deletedNameConflict = await request('POST', '/az/workspaces', {
+    token: owner.token,
+    expected: [409],
+    body: { name: 'Personal one', type: 'PERSONAL' },
+  });
+  assert(
+    deletedNameConflict.payload.code === 'WORKSPACE_DELETED_NAME_CONFLICT',
+    'Deleted workspace name conflict was not reported',
+    deletedNameConflict.payload,
+  );
+  const replacement = await request('POST', '/az/workspaces', {
+    token: owner.token,
+    expected: [201],
+    body: {
+      name: 'Personal one',
+      type: 'PERSONAL',
+      conflictResolution: 'CREATE_NEW',
+    },
+  });
+  state.workspaces.push(replacement.payload.data.workspace.id);
+  const restored = await request('POST', '/az/workspaces', {
+    token: owner.token,
+    expected: [201],
+    body: {
+      name: 'Personal one',
+      type: 'PERSONAL',
+      conflictResolution: 'RESTORE',
+    },
+  });
+  assert(
+    restored.payload.data.workspace.id === personalId,
+    'Deleted workspace was not restored after confirmation',
   );
 
   const companyResult = await request('POST', '/az/workspaces', {

@@ -130,7 +130,7 @@
   "workspaces.error.version_conflict": "Рабочее пространство было изменено другим запросом.",
   "workspaces.error.not_deleted": "Рабочее пространство не удалено.",
   "workspaces.error.recent_auth": "Войдите снова перед удалением рабочего пространства.",
-  "workspaces.error.personal_deleted": "Восстановите существующее личное рабочее пространство.",
+  "workspaces.error.personal_deleted": "Удалённое рабочее пространство с таким именем уже существует. Хотите восстановить его?",
   "workspaces.error.panel_mode_immutable": "Структуру панелей рабочего пространства нельзя изменить после создания.",
   "workspaces.error.member_exists": "Этот пользователь уже является участником рабочего пространства.",
   "workspaces.error.invitation_not_found": "Приглашение в рабочее пространство не найдено.",

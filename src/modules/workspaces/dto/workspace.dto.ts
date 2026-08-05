@@ -20,6 +20,11 @@ import {
   WorkspaceType,
 } from '@prisma/client';
 
+export enum WorkspaceCreateConflictResolution {
+  RESTORE = 'RESTORE',
+  CREATE_NEW = 'CREATE_NEW',
+}
+
 export class ListWorkspacesDto {
   @ApiPropertyOptional({ default: false })
   @IsOptional()
@@ -55,6 +60,15 @@ export class CreateWorkspaceDto {
   @IsOptional()
   @IsEnum(ApplicationPanelMode)
   panelMode: ApplicationPanelMode = ApplicationPanelMode.SINGLE;
+
+  @ApiPropertyOptional({
+    enum: WorkspaceCreateConflictResolution,
+    description:
+      'Required only after an owned deleted workspace with the same name is reported.',
+  })
+  @IsOptional()
+  @IsEnum(WorkspaceCreateConflictResolution)
+  conflictResolution?: WorkspaceCreateConflictResolution;
 }
 
 export class UpdateWorkspaceDto {

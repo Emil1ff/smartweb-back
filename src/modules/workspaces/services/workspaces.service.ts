@@ -3,12 +3,7 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
-import {
-  ApplicationPanelMode,
-  Prisma,
-  WorkspaceMemberRole,
-  WorkspaceType,
-} from '@prisma/client';
+import { Prisma, WorkspaceMemberRole, WorkspaceType } from '@prisma/client';
 import { randomBytes } from 'crypto';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
@@ -23,6 +18,7 @@ import {
   CreateWorkspaceDto,
   ListWorkspacesDto,
   UpdateWorkspaceDto,
+  WorkspaceCreateConflictResolution,
 } from '@/modules/workspaces/dto/workspace.dto';
 import { mapWorkspace } from '@/modules/workspaces/mappers/workspace.mapper';
 import { WorkspaceRepository } from '@/modules/workspaces/repositories/workspace.repository';
@@ -75,30 +71,50 @@ export class WorkspacesService {
     actor: AuthenticatedUser,
     dto: CreateWorkspaceDto,
   ) {
-    if (dto.type === WorkspaceType.PERSONAL) {
-      const existing = await this.prisma.workspace.findUnique({
-        where: { personalOwnerId: actor.id },
-        select: { id: true, deletedAt: true, panelMode: true },
+    const deletedWithSameName = await this.prisma.workspace.findFirst({
+      where: {
+        deletedAt: { not: null },
+        name: { equals: dto.name.trim(), mode: 'insensitive' },
+        memberships: {
+          some: {
+            userId: actor.id,
+            role: WorkspaceMemberRole.OWNER,
+            isActive: true,
+          },
+        },
+      },
+      orderBy: { deletedAt: 'desc' },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        deletedAt: true,
+        panelMode: true,
+      },
+    });
+    if (
+      deletedWithSameName &&
+      dto.conflictResolution === WorkspaceCreateConflictResolution.RESTORE
+    )
+      return this.restore(lang, actor, deletedWithSameName.id);
+    if (
+      deletedWithSameName &&
+      dto.conflictResolution !== WorkspaceCreateConflictResolution.CREATE_NEW
+    )
+      throw new ConflictException({
+        code: 'WORKSPACE_DELETED_NAME_CONFLICT',
+        message: translateMessage(
+          'workspaces.error.personal_deleted',
+          resolveLanguage(lang),
+        ),
+        checks: {
+          workspaceId: deletedWithSameName.id,
+          name: deletedWithSameName.name,
+          slug: deletedWithSameName.slug,
+          deletedAt: deletedWithSameName.deletedAt,
+          panelMode: deletedWithSameName.panelMode,
+        },
       });
-      if (existing?.deletedAt)
-        throw new ConflictException({
-          code: 'PERSONAL_WORKSPACE_DELETED',
-          message: translateMessage(
-            'workspaces.error.personal_deleted',
-            resolveLanguage(lang),
-          ),
-        });
-      if (existing) {
-        if (existing.panelMode !== dto.panelMode)
-          this.panelModeConflict(lang, existing.panelMode);
-        return this.detailWithMessage(
-          lang,
-          actor,
-          existing.id,
-          'workspaces.detail.retrieved',
-        );
-      }
-    }
     const slug = dto.slug ?? this.generateSlug(dto.name);
     try {
       const id = await this.prisma.$transaction(async (tx) => {
@@ -144,26 +160,6 @@ export class WorkspacesService {
       });
       return this.detailWithMessage(lang, actor, id, 'workspaces.created');
     } catch (error) {
-      if (
-        dto.type === WorkspaceType.PERSONAL &&
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        const existing = await this.prisma.workspace.findUnique({
-          where: { personalOwnerId: actor.id },
-          select: { id: true, panelMode: true },
-        });
-        if (existing) {
-          if (existing.panelMode !== dto.panelMode)
-            this.panelModeConflict(lang, existing.panelMode);
-          return this.detailWithMessage(
-            lang,
-            actor,
-            existing.id,
-            'workspaces.detail.retrieved',
-          );
-        }
-      }
       this.rethrowUnique(lang, error);
     }
   }
@@ -352,20 +348,6 @@ export class WorkspacesService {
         'workspaces.error.version_conflict',
         resolveLanguage(lang),
       ),
-    });
-  }
-
-  private panelModeConflict(
-    lang: string,
-    existingPanelMode: ApplicationPanelMode,
-  ): never {
-    throw new ConflictException({
-      code: 'WORKSPACE_PANEL_MODE_IMMUTABLE',
-      message: translateMessage(
-        'workspaces.error.panel_mode_immutable',
-        resolveLanguage(lang),
-      ),
-      panelMode: existingPanelMode,
     });
   }
 }

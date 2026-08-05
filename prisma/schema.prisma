@@ -390,7 +390,7 @@ model User {
   previewTokens                PreviewToken[]
   applicationMemberships       ApplicationMembership[]
   acceptedAppInvitations       ApplicationInvitation[]  @relation("ApplicationInvitationAcceptor")
-  personalWorkspace            Workspace?               @relation("PersonalWorkspaceOwner")
+  personalWorkspaces           Workspace[]              @relation("PersonalWorkspaceOwner")
   acceptedWorkspaceInvitations WorkspaceInvitation[]    @relation("WorkspaceInvitationAcceptor")
   createdFileAssets            FileAsset[]              @relation("FileAssetCreator")
 
@@ -541,7 +541,7 @@ model Workspace {
   updatedAt       DateTime             @updatedAt
   deletedAt       DateTime?
   deletedBy       String?              @db.Uuid
-  personalOwnerId String?              @unique @db.Uuid
+  personalOwnerId String?              @db.Uuid
 
   creator             User                   @relation("WorkspaceCreator", fields: [createdBy], references: [id], onDelete: Restrict)
   personalOwner       User?                  @relation("PersonalWorkspaceOwner", fields: [personalOwnerId], references: [id], onDelete: Restrict)
@@ -556,6 +556,7 @@ model Workspace {
 
   @@index([createdBy])
   @@index([deletedAt])
+  @@index([personalOwnerId, deletedAt])
 }
 
 model Application {
