@@ -131,11 +131,7 @@ describe('AiBuilderOpenAiService', () => {
       model: 'llama-test',
       max_completion_tokens: 3500,
       response_format: {
-        type: 'json_schema',
-        json_schema: {
-          name: 'smartweb_ai_builder_response',
-          strict: true,
-        },
+        type: 'json_object',
       },
     });
   });

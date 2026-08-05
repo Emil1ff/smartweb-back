@@ -137,14 +137,7 @@ export class AiBuilderOpenAiService {
         model: config.model,
         messages,
         max_completion_tokens: config.maxOutputTokens,
-        response_format: {
-          type: 'json_schema',
-          json_schema: {
-            name: 'smartweb_ai_builder_response',
-            strict: true,
-            schema: this.schema(),
-          },
-        },
+        response_format: { type: 'json_object' },
       };
     return {
       model: config.model,
@@ -204,6 +197,7 @@ export class AiBuilderOpenAiService {
       'Use only the enum and template values permitted by the JSON schema.',
       'Use blank pages only when no data model is needed; otherwise set modelKey to the matching model key.',
       'Optionally include up to five realistic demoRecords per model. dataJson must be valid JSON and use only fields declared on that model.',
+      'Return exactly one valid JSON object and no markdown. Required shape: {"assistantMessage":string,"readyToPlan":boolean,"requirementsSummary":string,"plan":null|{"schemaVersion":1,"models":[{"key":string,"name":string,"pluralName":string,"ownershipMode":"SHARED"|"OWNER"|"ASSIGNED","fields":[{"key":string,"label":string,"type":string,"required":boolean,"unique":boolean,"indexed":boolean,"searchable":boolean,"sortable":boolean}]}],"pages":[{"key":string,"name":string,"slug":string,"type":"CUSTOM"|"DATA_TABLE"|"FORM"|"DETAIL"|"DASHBOARD","template":"blank"|"data-table"|"crud-management"|"analytics-overview","modelKey":string|null}],"demoRecords":[{"modelKey":string,"dataJson":string}]}}.',
       `Reply to the user in API language "${input.language}".`,
       `Application name: ${input.applicationName}. Existing models: ${input.existingModelCount}. Existing pages: ${input.existingPageCount}.`,
       input.existingModelCount || input.existingPageCount
