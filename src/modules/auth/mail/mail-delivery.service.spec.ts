@@ -34,7 +34,7 @@ describe('MailDeliveryService', () => {
       command: 'AUTH PLAIN',
     });
     verify.mockRejectedValue(error);
-    const service = new MailDeliveryService(config());
+    const service = new MailDeliveryService(config(), integrations());
 
     await expect(service.onApplicationBootstrap()).resolves.toBeUndefined();
     expect(loggerError).toHaveBeenCalledWith(
@@ -48,7 +48,7 @@ describe('MailDeliveryService', () => {
       responseCode: 535,
     });
     sendMail.mockRejectedValue(error);
-    const service = new MailDeliveryService(config());
+    const service = new MailDeliveryService(config(), integrations());
 
     await expect(
       service.send({
@@ -82,5 +82,19 @@ describe('MailDeliveryService', () => {
         return value;
       }),
     } as unknown as ConfigService;
+  }
+
+  function integrations() {
+    return {
+      smtp: jest.fn().mockResolvedValue({
+        host: 'smtp.example.com',
+        port: 587,
+        secure: false,
+        requireTls: true,
+        from: 'SmartWeb <sender@example.com>',
+        username: 'user',
+        password: 'password',
+      }),
+    };
   }
 });

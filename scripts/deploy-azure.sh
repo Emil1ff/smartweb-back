@@ -13,6 +13,8 @@ if [[ ! -f .env.production ]]; then
   jwt_access="$(openssl rand -hex 32)"
   jwt_refresh="$(openssl rand -hex 32)"
   two_factor="$(openssl rand -hex 32)"
+  file_signing="$(openssl rand -hex 32)"
+  platform_secrets="$(openssl rand -hex 32)"
 
   sed \
     -e "s|SERVER_PUBLIC_IP|${PUBLIC_IP}|g" \
@@ -20,6 +22,8 @@ if [[ ! -f .env.production ]]; then
     -e "s|REPLACE_WITH_AT_LEAST_32_RANDOM_CHARACTERS|${jwt_access}|g" \
     -e "s|REPLACE_WITH_ANOTHER_32_RANDOM_CHARACTERS|${jwt_refresh}|g" \
     -e "s|REPLACE_WITH_EXACTLY_64_HEXADECIMAL_CHARACTERS|${two_factor}|g" \
+    -e "s|REPLACE_WITH_FILE_SIGNING_SECRET|${file_signing}|g" \
+    -e "s|REPLACE_WITH_PLATFORM_SECRETS_64_HEX|${platform_secrets}|g" \
     .env.production.example > .env.production
   chmod 600 .env.production
 fi

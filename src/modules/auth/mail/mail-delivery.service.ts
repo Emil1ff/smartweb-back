@@ -5,45 +5,34 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createTransport, type Transporter } from 'nodemailer';
+import {
+  PlatformIntegrationsService,
+  type SmtpRuntimeConfig,
+} from '@/modules/integrations/services/platform-integrations.service';
 
 @Injectable()
 export class MailDeliveryService implements OnApplicationBootstrap {
   private readonly logger = new Logger(MailDeliveryService.name);
-  private readonly transporter: Transporter | null;
+  private transport: {
+    key: string;
+    from: string;
+    transporter: Transporter;
+  } | null = null;
 
-  constructor(private readonly configService: ConfigService) {
-    const enabled =
-      this.configService.get<string>('SMTP_ENABLED', 'false') === 'true';
-    const host = this.configService.get<string>('SMTP_HOST');
-    this.transporter =
-      enabled && host
-        ? createTransport({
-            host,
-            port: Number(this.configService.get<string>('SMTP_PORT', '587')),
-            secure:
-              this.configService.get<string>('SMTP_SECURE', 'false') === 'true',
-            requireTLS:
-              this.configService.get<string>('SMTP_REQUIRE_TLS', 'false') ===
-              'true',
-            auth: {
-              user: this.configService.getOrThrow<string>('SMTP_USER'),
-              pass: this.configService.getOrThrow<string>('SMTP_PASSWORD'),
-            },
-            connectionTimeout: 10_000,
-            greetingTimeout: 10_000,
-            socketTimeout: 20_000,
-          })
-        : null;
-  }
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly integrations: PlatformIntegrationsService,
+  ) {}
 
   async onApplicationBootstrap(): Promise<void> {
     if (
-      !this.transporter ||
       this.configService.get<string>('SMTP_VERIFY_ON_START', 'false') !== 'true'
     )
       return;
     try {
-      await this.transporter.verify();
+      const transport = await this.resolveTransport();
+      if (!transport) return;
+      await transport.transporter.verify();
       this.logger.log('SMTP transport connection verified.');
     } catch (error) {
       this.logger.error(
@@ -61,7 +50,8 @@ export class MailDeliveryService implements OnApplicationBootstrap {
     text: string;
     html?: string;
   }): Promise<void> {
-    if (!this.transporter) {
+    const transport = await this.resolveTransport();
+    if (!transport) {
       this.logger.warn(
         JSON.stringify({
           event: 'MAIL_PREVIEW_SKIPPED',
@@ -74,11 +64,8 @@ export class MailDeliveryService implements OnApplicationBootstrap {
     }
 
     try {
-      await this.transporter.sendMail({
-        from: this.configService.get<string>(
-          'SMTP_FROM',
-          'no-reply@smartweb.local',
-        ),
+      await transport.transporter.sendMail({
+        from: transport.from,
         to: input.to,
         subject: input.subject,
         text: input.text,
@@ -94,6 +81,45 @@ export class MailDeliveryService implements OnApplicationBootstrap {
       );
       throw error;
     }
+  }
+
+  private async resolveTransport(): Promise<{
+    from: string;
+    transporter: Transporter;
+  } | null> {
+    const config = await this.integrations.smtp();
+    if (!config) return null;
+
+    const key = this.transportKey(config);
+    if (this.transport?.key === key) return this.transport;
+    this.transport?.transporter.close();
+    this.transport = {
+      key,
+      from: config.from,
+      transporter: createTransport({
+        host: config.host,
+        port: config.port,
+        secure: config.secure,
+        requireTLS: config.requireTls,
+        auth: { user: config.username, pass: config.password },
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 20_000,
+      }),
+    };
+    return this.transport;
+  }
+
+  private transportKey(config: SmtpRuntimeConfig): string {
+    return [
+      config.host,
+      config.port,
+      config.secure,
+      config.requireTls,
+      config.from,
+      config.username,
+      config.password,
+    ].join('|');
   }
 
   private errorDetails(error: unknown): Record<string, unknown> {

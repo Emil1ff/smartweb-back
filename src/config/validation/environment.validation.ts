@@ -287,6 +287,10 @@ export function validateEnvironment(input: Environment): Environment {
     );
     if (!input.TWO_FACTOR_ENCRYPTION_KEY)
       throw new Error('TWO_FACTOR_ENCRYPTION_KEY is required in production.');
+    env.PLATFORM_SECRETS_MASTER_KEY = requireValue(
+      env.PLATFORM_SECRETS_MASTER_KEY,
+      'PLATFORM_SECRETS_MASTER_KEY',
+    );
     env.FILE_SIGNING_SECRET = requireValue(
       env.FILE_SIGNING_SECRET,
       'FILE_SIGNING_SECRET',

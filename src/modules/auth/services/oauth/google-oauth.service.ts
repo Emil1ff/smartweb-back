@@ -23,6 +23,10 @@ import {
   buildGoogleUsernameBase,
   isLegacyGoogleUsername,
 } from '@/modules/auth/utils/google-username.util';
+import {
+  PlatformIntegrationsService,
+  type GoogleOAuthRuntimeConfig,
+} from '@/modules/integrations/services/platform-integrations.service';
 
 type OAuthChallenge = {
   language: LanguageCode;
@@ -34,7 +38,6 @@ type OAuthChallenge = {
 @Injectable()
 export class GoogleOAuthService implements OnModuleDestroy {
   private readonly redis: Redis;
-  private readonly googleClient: OAuth2Client;
 
   constructor(
     private readonly config: ConfigService,
@@ -42,23 +45,29 @@ export class GoogleOAuthService implements OnModuleDestroy {
     private readonly requestContext: RequestContextService,
     private readonly authService: AuthService,
     private readonly outbox: AuthOutboxService,
+    private readonly integrations: PlatformIntegrationsService,
   ) {
     this.redis = new Redis({
       host: this.config.get<string>('REDIS_HOST', '127.0.0.1'),
       port: Number(this.config.get<string>('REDIS_PORT', '6379')),
       maxRetriesPerRequest: 2,
     });
-    this.googleClient = new OAuth2Client(
-      this.config.get<string>('GOOGLE_CLIENT_ID'),
-    );
   }
 
   async onModuleDestroy(): Promise<void> {
     await this.redis.quit();
   }
 
+  async isAvailable(): Promise<boolean> {
+    try {
+      return Boolean(await this.integrations.googleOAuth());
+    } catch {
+      return false;
+    }
+  }
+
   async authorizationUrl(lang: string): Promise<string> {
-    this.ensureConfigured();
+    const google = await this.ensureConfigured();
     const language = resolveLanguage(lang);
     const state = this.randomBase64Url(32);
     const nonce = this.randomBase64Url(32);
@@ -72,9 +81,7 @@ export class GoogleOAuthService implements OnModuleDestroy {
       codeVerifier,
       createdAt: new Date().toISOString(),
     };
-    const ttl = Number(
-      this.config.get<string>('GOOGLE_OAUTH_STATE_TTL_SECONDS', '600'),
-    );
+    const ttl = google.stateTtlSeconds;
     await this.redis.set(
       this.stateKey(state),
       JSON.stringify(challenge),
@@ -84,8 +91,8 @@ export class GoogleOAuthService implements OnModuleDestroy {
     );
 
     const params = new URLSearchParams({
-      client_id: this.config.getOrThrow<string>('GOOGLE_CLIENT_ID'),
-      redirect_uri: this.config.getOrThrow<string>('GOOGLE_CALLBACK_URL'),
+      client_id: google.clientId,
+      redirect_uri: google.callbackUrl,
       response_type: 'code',
       scope: 'openid email profile',
       state,
@@ -99,7 +106,7 @@ export class GoogleOAuthService implements OnModuleDestroy {
   }
 
   async callback(input: { code?: string; state?: string; error?: string }) {
-    this.ensureConfigured();
+    const google = await this.ensureConfigured();
     if (!input.state)
       throw this.oauthError(
         'AUTH_OAUTH_STATE_INVALID',
@@ -132,9 +139,9 @@ export class GoogleOAuthService implements OnModuleDestroy {
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
         code: input.code,
-        client_id: this.config.getOrThrow<string>('GOOGLE_CLIENT_ID'),
-        client_secret: this.config.getOrThrow<string>('GOOGLE_CLIENT_SECRET'),
-        redirect_uri: this.config.getOrThrow<string>('GOOGLE_CALLBACK_URL'),
+        client_id: google.clientId,
+        client_secret: google.clientSecret,
+        redirect_uri: google.callbackUrl,
         grant_type: 'authorization_code',
         code_verifier: challenge.codeVerifier,
       }),
@@ -155,9 +162,9 @@ export class GoogleOAuthService implements OnModuleDestroy {
         challenge.language,
       );
 
-    const ticket = await this.googleClient.verifyIdToken({
+    const ticket = await new OAuth2Client(google.clientId).verifyIdToken({
       idToken: tokens.id_token,
-      audience: this.config.getOrThrow<string>('GOOGLE_CLIENT_ID'),
+      audience: google.clientId,
     });
     const payload = ticket.getPayload();
     if (
@@ -386,17 +393,15 @@ export class GoogleOAuthService implements OnModuleDestroy {
     });
   }
 
-  private ensureConfigured(): void {
-    if (
-      this.config.get<string>('GOOGLE_OAUTH_ENABLED', 'false') !== 'true' ||
-      !this.config.get<string>('GOOGLE_CLIENT_ID') ||
-      !this.config.get<string>('GOOGLE_CLIENT_SECRET')
-    ) {
+  private async ensureConfigured(): Promise<GoogleOAuthRuntimeConfig> {
+    const google = await this.integrations.googleOAuth();
+    if (!google) {
       throw new ServiceUnavailableException({
         code: 'AUTH_GOOGLE_NOT_CONFIGURED',
         message: 'Google authentication is not configured.',
       });
     }
+    return google;
   }
 
   private async availableUsername(
