@@ -203,7 +203,7 @@ describe('LandingRuntimeService access', () => {
     await expect(
       service.bootstrap('az', undefined, 'application-id'),
     ).rejects.toMatchObject({
-      response: { code: 'LANDING_RUNTIME_NOT_FOUND' },
+      response: { code: 'LANDING_ACCESS_REQUIRED' },
     });
     expect(presenter.bootstrap).not.toHaveBeenCalled();
   });
@@ -269,7 +269,7 @@ describe('LandingRuntimeService access', () => {
     await expect(
       service.bootstrap('az', undefined, 'application-id'),
     ).rejects.toMatchObject({
-      response: { code: 'LANDING_RUNTIME_NOT_FOUND' },
+      response: { code: 'LANDING_ACCESS_REQUIRED' },
     });
 
     prisma.application.findFirst.mockResolvedValue(

@@ -299,12 +299,16 @@ export class LandingRuntimeService {
         },
       },
     });
+    if (!application)
+      this.missing('LANDING_RUNTIME_NOT_FOUND', 'Landing runtime content was not found.');
     if (
-      !application ||
       application.status !== ApplicationStatus.ACTIVE ||
       application.publishedVersion < 1
     )
-      this.missing();
+      this.missing(
+        'LANDING_NOT_PUBLISHED',
+        'Landing is not published for this application.',
+      );
     const version = await this.prisma.publishedVersion.findUnique({
       where: {
         applicationId_version: {
@@ -314,10 +318,18 @@ export class LandingRuntimeService {
       },
       select: { snapshot: true, version: true },
     });
-    if (!version) this.missing();
+    if (!version)
+      this.missing(
+        'LANDING_NOT_PUBLISHED',
+        'Landing is not published for this application.',
+      );
     const snapshot = version.snapshot as unknown as PublishingSnapshot;
     const landing = snapshot.landingSite;
-    if (!landing?.enabled) this.missing();
+    if (!landing?.enabled)
+      this.missing(
+        'LANDING_NOT_ENABLED',
+        'Landing is disabled for this application.',
+      );
     const visibility = Object.values(ApplicationVisibility).includes(
       landing.visibility,
     )
@@ -328,7 +340,10 @@ export class LandingRuntimeService {
       actor?.isRoot !== true &&
       !application.memberships.length
     )
-      this.missing();
+      this.missing(
+        'LANDING_ACCESS_REQUIRED',
+        'Sign in with application access to view this landing.',
+      );
     return {
       snapshot,
       version: version.version,
@@ -349,10 +364,15 @@ export class LandingRuntimeService {
     });
   }
 
-  private missing(): never {
-    throw new NotFoundException({
-      code: 'LANDING_RUNTIME_NOT_FOUND',
-      message: 'Landing runtime content was not found.',
-    });
+  private missing(
+    code =
+      'LANDING_RUNTIME_NOT_FOUND' as
+        | 'LANDING_RUNTIME_NOT_FOUND'
+        | 'LANDING_NOT_PUBLISHED'
+        | 'LANDING_NOT_ENABLED'
+        | 'LANDING_ACCESS_REQUIRED',
+    message = 'Landing runtime content was not found.',
+  ): never {
+    throw new NotFoundException({ code, message });
   }
 }

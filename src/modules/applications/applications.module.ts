@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { BillingModule } from '@/modules/billing/billing.module';
 import { WorkspacesModule } from '@/modules/workspaces/workspaces.module';
 import { ApplicationsController } from '@/modules/applications/controllers/applications.controller';
 import { PanelsController } from '@/modules/applications/controllers/panels.controller';
@@ -13,7 +14,7 @@ import { ApplicationTemplateMaterializerService } from '@/modules/applications/s
 import { ApplicationUrlService } from '@/modules/applications/services/application-url.service';
 
 @Module({
-  imports: [WorkspacesModule],
+  imports: [WorkspacesModule, BillingModule],
   controllers: [
     ApplicationsController,
     PanelsController,

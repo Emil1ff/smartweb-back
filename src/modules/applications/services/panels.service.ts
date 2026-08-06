@@ -28,6 +28,7 @@ import {
 } from '@/common/i18n/translations';
 import { applicationSystemPages } from '@/modules/application-system/constants/application-system.constants';
 import { isReservedLandingPanelIdentifier } from '@/modules/builder/constants/reserved-identifiers.constants';
+import { WorkspaceEntitlementService } from '@/modules/billing/services/workspace-entitlement.service';
 
 @Injectable()
 export class PanelsService {
@@ -35,6 +36,7 @@ export class PanelsService {
     private readonly prisma: PrismaService,
     private readonly policy: ApplicationPolicyService,
     private readonly mutation: ApplicationMutationService,
+    private readonly entitlements: WorkspaceEntitlementService,
   ) {}
 
   async list(lang: string, actor: AuthenticatedUser, applicationId: string) {
@@ -89,6 +91,22 @@ export class PanelsService {
         code: 'PANEL_IDENTIFIER_RESERVED',
         message: 'This panel key or slug is reserved for an internal surface.',
       });
+    if (!actor.isRoot) {
+      const dashboardPanels = await this.prisma.applicationPanel.count({
+        where: {
+          applicationId,
+          surfaceType: ApplicationPanelSurfaceType.DASHBOARD,
+          isActive: true,
+        },
+      });
+      await this.entitlements.assertWithinLimit(
+        application.workspaceId,
+        'application_panels.max',
+        dashboardPanels,
+        'PANEL_PLAN_LIMIT_REACHED',
+        'Cari planda panel limiti bitib. Əlavə panel üçün planı yüksəldin.',
+      );
+    }
     try {
       const panel = await this.prisma.$transaction(async (tx) => {
         if (dto.isDefault)

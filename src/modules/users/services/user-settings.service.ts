@@ -1,4 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import type { UserProfile } from '@prisma/client';
 import type { AuthenticatedUser } from '@/common/guards/jwt-auth.guard';
 import {
   buildLocalizedResponse,
@@ -24,7 +25,7 @@ export class UserSettingsService {
     return buildLocalizedResponse(resolveLanguage(lang), {
       success: true,
       messageKey: 'users.profile.retrieved',
-      data: { profile },
+      data: { profile: this.profileView(profile) },
     });
   }
 
@@ -58,7 +59,7 @@ export class UserSettingsService {
     return buildLocalizedResponse(resolveLanguage(lang), {
       success: true,
       messageKey: 'users.profile.updated',
-      data: { profile },
+      data: { profile: this.profileView(profile) },
     });
   }
 
@@ -165,5 +166,12 @@ export class UserSettingsService {
       messageKey: 'users.preferences.updated',
       data: { preferences },
     });
+  }
+
+  private profileView(profile: UserProfile | null) {
+    if (!profile) return null;
+    const { avatarStorageKey, ...view } = profile;
+    void avatarStorageKey;
+    return view;
   }
 }
