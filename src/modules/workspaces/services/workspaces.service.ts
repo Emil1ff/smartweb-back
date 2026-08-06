@@ -22,6 +22,7 @@ import {
 } from '@/modules/workspaces/dto/workspace.dto';
 import { mapWorkspace } from '@/modules/workspaces/mappers/workspace.mapper';
 import { WorkspaceRepository } from '@/modules/workspaces/repositories/workspace.repository';
+import { WorkspaceEntitlementService } from '@/modules/billing/services/workspace-entitlement.service';
 import { WorkspacePolicyService } from '@/modules/workspaces/services/workspace-policy.service';
 
 @Injectable()
@@ -31,6 +32,7 @@ export class WorkspacesService {
     private readonly repository: WorkspaceRepository,
     private readonly policy: WorkspacePolicyService,
     private readonly context: RequestContextService,
+    private readonly entitlements: WorkspaceEntitlementService,
   ) {}
 
   async list(lang: string, actor: AuthenticatedUser, query: ListWorkspacesDto) {
@@ -47,7 +49,8 @@ export class WorkspacesService {
           workspace,
           actor.isRoot
             ? 'ROOT'
-            : actor.roles.includes('ADMIN')
+            : actor.roles.includes('ADMIN') &&
+                workspace.memberships.length === 0
               ? 'PLATFORM_ADMIN'
               : WorkspaceRepository.effectiveRole(false, workspace.memberships),
         ),
@@ -115,6 +118,8 @@ export class WorkspacesService {
           panelMode: deletedWithSameName.panelMode,
         },
       });
+    if (!actor.isRoot)
+      await this.entitlements.assertAccountWorkspaceQuota(actor.id);
     const slug = dto.slug ?? this.generateSlug(dto.name);
     try {
       const id = await this.prisma.$transaction(async (tx) => {

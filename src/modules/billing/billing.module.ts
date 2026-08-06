@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { WorkspacesModule } from '@/modules/workspaces/workspaces.module';
 import { PlatformBillingController } from '@/modules/billing/controllers/platform-billing.controller';
 import { WorkspaceBillingController } from '@/modules/billing/controllers/workspace-billing.controller';
@@ -10,7 +10,7 @@ import { WorkspaceBillingService } from '@/modules/billing/services/workspace-bi
 import { WorkspaceEntitlementService } from '@/modules/billing/services/workspace-entitlement.service';
 
 @Module({
-  imports: [WorkspacesModule],
+  imports: [forwardRef(() => WorkspacesModule)],
   controllers: [PlatformBillingController, WorkspaceBillingController],
   providers: [
     ManualPaymentProvider,

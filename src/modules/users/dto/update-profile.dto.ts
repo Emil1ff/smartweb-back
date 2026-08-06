@@ -4,7 +4,6 @@ import {
   IsIn,
   IsOptional,
   IsString,
-  IsUrl,
   MaxLength,
 } from 'class-validator';
 
@@ -19,11 +18,6 @@ export class UpdateProfileDto {
   @IsString()
   @MaxLength(100)
   lastName?: string;
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsUrl({ require_protocol: true })
-  @MaxLength(500)
-  avatar?: string;
   @ApiPropertyOptional() @IsOptional() @IsDateString() birthDate?: string;
   @ApiPropertyOptional({ enum: ['male', 'female', 'other', 'unspecified'] })
   @IsOptional()
