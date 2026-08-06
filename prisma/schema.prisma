@@ -233,6 +233,11 @@ enum ApplicationCapabilityStatus {
   UNINSTALLED
 }
 
+enum PlatformCapabilityPolicyStatus {
+  ENABLED
+  DISABLED
+}
+
 enum CapabilityAudienceScope {
   ACCESS
   INITIATOR
@@ -687,6 +692,21 @@ model PlatformPaymentProvider {
   webhookEvents PaymentWebhookEvent[]
 
   @@index([status, mode])
+}
+
+/// Root global kill-switch for installable catalog capabilities.
+/// Missing row means ENABLED (default-open). CORE capabilities are never governed here.
+model PlatformCapabilityPolicy {
+  id            String                         @id @default(uuid()) @db.Uuid
+  capabilityKey String                         @unique
+  status        PlatformCapabilityPolicyStatus @default(ENABLED)
+  reason        String?
+  version       Int                            @default(1)
+  updatedBy     String?                        @db.Uuid
+  createdAt     DateTime                       @default(now())
+  updatedAt     DateTime                       @updatedAt
+
+  @@index([status])
 }
 
 /// Root-managed infrastructure credentials. The DB contains only encrypted

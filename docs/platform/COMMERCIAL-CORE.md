@@ -103,6 +103,11 @@ claim hostname
 - Custom domain sayı Workspace planının `custom_domain.max` limiti ilə hesablanır.
 - DNS verification routing-i aktiv edir, real public HTTPS üçün edge/proxy qatının
   sertifikat provisioner-i `tlsStatus=PENDING` qeydlərini işləməlidir.
+- Production edge: visitor `Host`-u (və ya trusted `X-Forwarded-Host`) upstream-ə
+  ötürülməlidir; TLS edge-də terminate olunur. Primary ACTIVE custom domain
+  seçildikdə PLATFORM subdomain canonical primary-yə yönləndirilir (`308` /
+  hosted SPA `redirect`); eyni qayda `redirectToPrimary` olan secondary
+  mapping-lər üçün də keçərlidir.
 
 ## API sərhədləri
 

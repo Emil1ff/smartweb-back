@@ -58,7 +58,16 @@ export class CapabilityEligibilityService {
         ),
       );
     } else {
-      if (!definition.installable || !definition.providerRegistered) {
+      if (!definition.platformEnabled) {
+        provider = false;
+        checks.push(
+          this.issue(
+            'CAPABILITY_PLATFORM_DISABLED',
+            'capabilityKey',
+            'This capability is disabled by the platform and cannot be activated.',
+          ),
+        );
+      } else if (!definition.installable || !definition.providerRegistered) {
         provider = false;
         checks.push(
           this.issue(

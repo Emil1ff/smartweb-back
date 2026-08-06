@@ -54,6 +54,8 @@ export interface CapabilityDefinition {
   availability: CapabilityAvailability;
   installable: boolean;
   providerRegistered: boolean;
+  /** False when Root disabled the catalog key via PlatformCapabilityPolicy. */
+  platformEnabled: boolean;
   requiresRbac: boolean;
   panelBinding: CapabilityBindingRequirement;
   roleBinding: CapabilityBindingRequirement;

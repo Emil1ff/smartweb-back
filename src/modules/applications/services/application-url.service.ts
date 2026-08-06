@@ -10,16 +10,27 @@ export class ApplicationUrlService {
     private readonly config: ConfigService,
   ) {}
 
+  /** Public origin prefers the ACTIVE primary mapping (custom when set). */
   async origin(applicationId: string) {
-    const mapping = await this.prisma.domainMapping.findFirst({
-      where: {
-        applicationId,
-        status: DomainMappingStatus.ACTIVE,
-        deletedAt: null,
-      },
-      orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
-      select: { hostname: true },
-    });
+    const mapping =
+      (await this.prisma.domainMapping.findFirst({
+        where: {
+          applicationId,
+          status: DomainMappingStatus.ACTIVE,
+          deletedAt: null,
+          isPrimary: true,
+        },
+        select: { hostname: true },
+      })) ??
+      (await this.prisma.domainMapping.findFirst({
+        where: {
+          applicationId,
+          status: DomainMappingStatus.ACTIVE,
+          deletedAt: null,
+        },
+        orderBy: [{ createdAt: 'asc' }],
+        select: { hostname: true },
+      }));
     const base = new URL(
       this.config.get<string>('APP_FRONTEND_URL', 'http://localhost:3001'),
     );

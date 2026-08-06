@@ -741,6 +741,18 @@ export class ApplicationCapabilitiesService {
   }
 
   private assertInstallable(definition: CapabilityDefinition) {
+    if (!definition.platformEnabled)
+      throw new ConflictException({
+        code: 'CAPABILITY_PLATFORM_DISABLED',
+        message:
+          'This capability is disabled by the platform and cannot be installed or activated.',
+        errors: [
+          {
+            capabilityKey: definition.key,
+            platformEnabled: false,
+          },
+        ],
+      });
     if (!definition.installable || !definition.providerRegistered)
       throw new ConflictException({
         code: 'CAPABILITY_NOT_INSTALLABLE',

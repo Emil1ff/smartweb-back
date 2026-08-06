@@ -4,7 +4,11 @@ describe('CapabilityRegistryService', () => {
   let registry: CapabilityRegistryService;
 
   beforeEach(() => {
-    registry = new CapabilityRegistryService();
+    registry = new CapabilityRegistryService({
+      platformCapabilityPolicy: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+    } as never);
   });
 
   it('keeps CORE and PLANNED catalog entries honest and non-installable', () => {
@@ -33,7 +37,27 @@ describe('CapabilityRegistryService', () => {
       coreFeaturesAreAlwaysEnabled: true,
       plannedFeaturesAreNotInstallable: true,
       providerRequiredForInstallation: true,
+      platformPolicyCanDisableInstallable: true,
       rawSecretsAcceptedInConfig: false,
+    });
+  });
+
+  it('treats Root-disabled AVAILABLE/BETA providers as non-installable', () => {
+    registry.registerProvider({
+      key: 'scheduling.appointments',
+      version: 1,
+      validateConfig: () => [],
+    });
+    expect(registry.definition('scheduling.appointments')).toMatchObject({
+      installable: true,
+      platformEnabled: true,
+    });
+
+    registry.setPlatformDisabled('scheduling.appointments', true);
+    expect(registry.definition('scheduling.appointments')).toMatchObject({
+      installable: false,
+      platformEnabled: false,
+      providerRegistered: true,
     });
   });
 

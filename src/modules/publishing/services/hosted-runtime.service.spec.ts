@@ -8,6 +8,7 @@ describe('HostedRuntimeService context landing metadata', () => {
     type: 'CUSTOM',
     isPrimary: true,
     redirectToPrimary: false,
+    redirect: null,
     applicationId: 'application-id',
     application: {
       name: 'Example',
