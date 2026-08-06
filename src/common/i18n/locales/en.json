@@ -147,12 +147,15 @@
   "notifications.read_all.success": "All notifications marked as read.",
   "notifications.sent.success": "Notification sent successfully.",
   "notifications.sent_list.success": "Sent notifications retrieved successfully.",
+  "notifications.templates.success": "Notification templates retrieved successfully.",
   "applications.list.retrieved": "Applications retrieved successfully.",
   "applications.detail.retrieved": "Application retrieved successfully.",
   "applications.domains.retrieved": "Application domains retrieved successfully.",
   "applications.created": "Dashboard application created successfully.",
   "applications.updated": "Application updated successfully.",
   "applications.deleted": "Application deleted successfully.",
+  "applications.restored": "Application restored successfully.",
+  "applications.error.not_deleted": "Application is not deleted.",
   "applicationAccess.members.retrieved": "Application members retrieved successfully.",
   "applicationAccess.member.updated": "Application member updated successfully.",
   "applicationAccess.member.removed": "Application member removed successfully.",
@@ -300,5 +303,7 @@
   "billing.checkout.created": "Workspace subscription checkout created successfully.",
   "billing.subscription.cancelled": "Workspace subscription cancellation saved successfully.",
   "billing.commerce.workspaces.retrieved": "Workspace commerce list retrieved successfully.",
-  "billing.commerce.workspace.updated": "Workspace commerce setting updated successfully."
+  "billing.commerce.workspace.updated": "Workspace commerce setting updated successfully.",
+  "billing.dunning.ran": "Billing dunning run completed successfully.",
+  "billing.dunning.processed": "Billing dunning run completed successfully."
 }

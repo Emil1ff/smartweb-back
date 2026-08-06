@@ -43,6 +43,16 @@ export class ListUsersDto {
   @IsBoolean()
   includeDeleted = false;
 
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'When true, return only soft-deleted users (overrides includeDeleted).',
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  deletedOnly = false;
+
   @ApiPropertyOptional({ enum: ['id', 'createdAt', 'username'], default: 'id' })
   @IsOptional()
   @IsIn(['id', 'createdAt', 'username'])

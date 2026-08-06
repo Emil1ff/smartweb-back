@@ -42,6 +42,7 @@ export class WorkspacesService {
       actor.id,
       canViewPlatformRegistry,
       query.includeDeleted,
+      query.deletedOnly,
     );
     return this.response(lang, 'workspaces.list.retrieved', {
       workspaces: rows.map((workspace) =>

@@ -147,12 +147,15 @@
   "notifications.read_all.success": "Bütün bildirişlər oxunmuş kimi qeyd edildi.",
   "notifications.sent.success": "Bildiriş uğurla göndərildi.",
   "notifications.sent_list.success": "Göndərilmiş bildirişlər uğurla alındı.",
+  "notifications.templates.success": "Bildiriş şablonları uğurla alındı.",
   "applications.list.retrieved": "Tətbiqlər uğurla əldə edildi.",
   "applications.detail.retrieved": "Tətbiq uğurla əldə edildi.",
   "applications.domains.retrieved": "Tətbiqin domain-ləri uğurla əldə edildi.",
   "applications.created": "Dashboard tətbiqi uğurla yaradıldı.",
   "applications.updated": "Tətbiq uğurla yeniləndi.",
   "applications.deleted": "Tətbiq uğurla silindi.",
+  "applications.restored": "Tətbiq uğurla bərpa edildi.",
+  "applications.error.not_deleted": "Tətbiq silinməyib.",
   "applicationAccess.members.retrieved": "Tətbiq üzvləri uğurla əldə edildi.",
   "applicationAccess.member.updated": "Tətbiq üzvü uğurla yeniləndi.",
   "applicationAccess.member.removed": "Tətbiq üzvü uğurla silindi.",
@@ -300,5 +303,7 @@
   "billing.checkout.created": "İş sahəsi abunəsi üçün ödəniş sorğusu uğurla yaradıldı.",
   "billing.subscription.cancelled": "İş sahəsi abunəsinin ləğv ayarı uğurla saxlanıldı.",
   "billing.commerce.workspaces.retrieved": "Workspace commerce siyahısı uğurla alındı.",
-  "billing.commerce.workspace.updated": "Workspace commerce ayarı uğurla yeniləndi."
+  "billing.commerce.workspace.updated": "Workspace commerce ayarı uğurla yeniləndi.",
+  "billing.dunning.ran": "Ödəniş gecikmə (dunning) işi uğurla tamamlandı.",
+  "billing.dunning.processed": "Ödəniş gecikmə (dunning) işi uğurla tamamlandı."
 }

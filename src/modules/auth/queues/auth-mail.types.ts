@@ -35,8 +35,18 @@ export type ApplicationInvitationJob = {
   expiresAt: string;
 };
 
+export type PlatformNotificationJob = {
+  type: 'PLATFORM_NOTIFICATION';
+  to: string;
+  language: LanguageCode;
+  title: string;
+  message: string;
+  actionUrl?: string;
+};
+
 export type AuthMailJob =
   | VerifyEmailJob
   | ResetPasswordJob
   | PasswordChangedJob
-  | ApplicationInvitationJob;
+  | ApplicationInvitationJob
+  | PlatformNotificationJob;
