@@ -538,6 +538,7 @@ model Workspace {
   slug            String               @unique
   type            WorkspaceType        @default(PERSONAL)
   panelMode       ApplicationPanelMode @default(SINGLE)
+  commerceEnabled Boolean              @default(false)
   version         Int                  @default(1)
   createdBy       String               @db.Uuid
   createdAt       DateTime             @default(now())

@@ -27,6 +27,7 @@ import {
   TransferWorkspaceOwnershipDto,
   UpdateWorkspaceMemberDto,
 } from '@/modules/workspaces/dto/workspace.dto';
+import { WorkspaceEntitlementService } from '@/modules/billing/services/workspace-entitlement.service';
 import { WorkspacePolicyService } from '@/modules/workspaces/services/workspace-policy.service';
 
 @Injectable()
@@ -35,6 +36,7 @@ export class WorkspaceMembersService {
     private readonly prisma: PrismaService,
     private readonly policy: WorkspacePolicyService,
     private readonly context: RequestContextService,
+    private readonly entitlements: WorkspaceEntitlementService,
   ) {}
 
   async list(lang: string, actor: AuthenticatedUser, workspaceId: string) {
@@ -121,6 +123,27 @@ export class WorkspaceMembersService {
       dto.role !== WorkspaceMemberRole.MEMBER
     )
       this.forbidden(lang);
+    if (!actor.isRoot) {
+      const [memberCount, pendingInvites] = await Promise.all([
+        this.prisma.workspaceMembership.count({
+          where: { workspaceId, isActive: true },
+        }),
+        this.prisma.workspaceInvitation.count({
+          where: {
+            workspaceId,
+            status: WorkspaceInvitationStatus.PENDING,
+            expiresAt: { gt: new Date() },
+          },
+        }),
+      ]);
+      await this.entitlements.assertWithinLimit(
+        workspaceId,
+        'team_members.max',
+        memberCount + pendingInvites,
+        'TEAM_MEMBER_PLAN_LIMIT_REACHED',
+        'Plan limitinə çatdınız. Əlavə üzv dəvət etmək üçün planı yüksəldin.',
+      );
+    }
     const email = dto.email.trim().toLocaleLowerCase('en-US');
     const rawToken = randomBytes(32).toString('base64url');
     const expiresAt = new Date(

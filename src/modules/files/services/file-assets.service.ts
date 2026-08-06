@@ -28,6 +28,7 @@ import type {
 import { FileAccessTokenService } from '@/modules/files/services/file-access-token.service';
 import { FileSecurityService } from '@/modules/files/services/file-security.service';
 import { LocalObjectStorageService } from '@/modules/files/services/local-object-storage.service';
+import { WorkspaceEntitlementService } from '@/modules/billing/services/workspace-entitlement.service';
 
 @Injectable()
 export class FileAssetsService {
@@ -42,6 +43,7 @@ export class FileAssetsService {
     private readonly storage: LocalObjectStorageService,
     private readonly security: FileSecurityService,
     private readonly tokens: FileAccessTokenService,
+    private readonly entitlements: WorkspaceEntitlementService,
   ) {
     this.maxSize = config.get<number>('storage.maxSizeBytes', 10 * 1024 * 1024);
     this.applicationQuota = BigInt(
@@ -69,6 +71,16 @@ export class FileAssetsService {
     const storageKey = `${applicationId}/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/${id}`;
     const checksum = createHash('sha256').update(file.buffer).digest('hex');
     await this.storage.put(storageKey, file.buffer);
+    const storageMb = await this.entitlements.limit(
+      scope.application.workspaceId,
+      'storage_mb.max',
+      Number(this.applicationQuota / (1024n * 1024n)),
+    );
+    const planQuota = BigInt(Math.max(0, storageMb)) * 1024n * 1024n;
+    const quota =
+      planQuota > 0n && planQuota < this.applicationQuota
+        ? planQuota
+        : this.applicationQuota;
     try {
       const asset = await this.prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Application" WHERE id = ${applicationId}::uuid FOR UPDATE`;
@@ -76,13 +88,14 @@ export class FileAssetsService {
           where: { applicationId, deletedAt: null },
           _sum: { sizeBytes: true },
         });
-        if (
-          (usage._sum.sizeBytes ?? 0n) + BigInt(file.size) >
-          this.applicationQuota
-        )
+        if ((usage._sum.sizeBytes ?? 0n) + BigInt(file.size) > quota)
           throw new ConflictException({
             code: 'FILE_APPLICATION_QUOTA_EXCEEDED',
             message: 'Application file storage quota would be exceeded.',
+            checks: {
+              key: 'storage_mb.max',
+              maximumMb: storageMb,
+            },
           });
         const created = await tx.fileAsset.create({
           data: {

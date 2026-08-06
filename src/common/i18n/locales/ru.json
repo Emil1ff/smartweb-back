@@ -298,5 +298,7 @@
   "billing.workspace.overview.retrieved": "Платёжный обзор рабочего пространства успешно получен.",
   "billing.checkout.existing": "Возвращён существующий безопасный повторный платёжный запрос.",
   "billing.checkout.created": "Платёжный запрос для подписки рабочего пространства успешно создан.",
-  "billing.subscription.cancelled": "Настройка отмены подписки рабочего пространства успешно сохранена."
+  "billing.subscription.cancelled": "Настройка отмены подписки рабочего пространства успешно сохранена.",
+  "billing.commerce.workspaces.retrieved": "Список commerce рабочих пространств успешно получен.",
+  "billing.commerce.workspace.updated": "Настройка commerce рабочего пространства успешно обновлена."
 }

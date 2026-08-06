@@ -184,3 +184,17 @@ export class ListBillingTransactionsDto {
   @Max(200)
   limit = 100;
 }
+
+export class SetWorkspaceCommerceDto {
+  @ApiProperty({
+    description:
+      'When true, the workspace may operate its own application commerce (separate from SmartWeb SaaS billing).',
+  })
+  @IsBoolean()
+  enabled!: boolean;
+
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  version!: number;
+}

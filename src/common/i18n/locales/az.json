@@ -298,5 +298,7 @@
   "billing.workspace.overview.retrieved": "İş sahəsinin ödəniş icmalı uğurla alındı.",
   "billing.checkout.existing": "Əvvəlki təkrar-təhlükəsiz ödəniş sorğusu qaytarıldı.",
   "billing.checkout.created": "İş sahəsi abunəsi üçün ödəniş sorğusu uğurla yaradıldı.",
-  "billing.subscription.cancelled": "İş sahəsi abunəsinin ləğv ayarı uğurla saxlanıldı."
+  "billing.subscription.cancelled": "İş sahəsi abunəsinin ləğv ayarı uğurla saxlanıldı.",
+  "billing.commerce.workspaces.retrieved": "Workspace commerce siyahısı uğurla alındı.",
+  "billing.commerce.workspace.updated": "Workspace commerce ayarı uğurla yeniləndi."
 }
