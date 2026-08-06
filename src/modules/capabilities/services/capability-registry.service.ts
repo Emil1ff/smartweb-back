@@ -1,5 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { resolveLanguage } from '@/common/i18n/translations';
+import { PrismaService } from '@/database/prisma.service';
 import type { ListCapabilityCatalogDto } from '@/modules/capabilities/dto/capability-catalog.dto';
 import {
   type CapabilityBindingRequirement,
@@ -47,6 +48,7 @@ const core = (seed: DefinitionSeed): CapabilityDefinition => ({
   availability: 'CORE',
   installable: false,
   providerRegistered: false,
+  platformEnabled: true,
   requiresRbac: ['SECURITY', 'DATA', 'DOCUMENTS'].includes(seed.category),
   panelBinding: 'NONE',
   roleBinding: 'NONE',
@@ -62,6 +64,7 @@ const planned = (seed: PlannedDefinitionSeed): CapabilityDefinition => ({
   availability: 'PLANNED',
   installable: false,
   providerRegistered: false,
+  platformEnabled: true,
   requiresRbac: seed.requiresRbac ?? true,
   panelBinding: seed.panelBinding ?? 'REQUIRED',
   roleBinding: seed.roleBinding ?? 'REQUIRED',
@@ -79,6 +82,7 @@ const available = (
   availability,
   installable: false,
   providerRegistered: false,
+  platformEnabled: true,
   requiresRbac: seed.requiresRbac ?? true,
   panelBinding: seed.panelBinding ?? 'REQUIRED',
   roleBinding: seed.roleBinding ?? 'REQUIRED',
@@ -561,8 +565,39 @@ const DEFINITIONS: readonly CapabilityDefinition[] = [
 ] as const;
 
 @Injectable()
-export class CapabilityRegistryService {
+export class CapabilityRegistryService implements OnModuleInit {
   private readonly providers = new Map<string, CapabilityProvider>();
+  /** Capability keys Root has marked DISABLED. Missing ⇒ enabled. */
+  private readonly platformDisabled = new Set<string>();
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  async onModuleInit(): Promise<void> {
+    await this.refreshPlatformPolicies();
+  }
+
+  async refreshPlatformPolicies(): Promise<void> {
+    const rows = await this.prisma.platformCapabilityPolicy.findMany({
+      where: { status: 'DISABLED' },
+      select: { capabilityKey: true },
+    });
+    this.platformDisabled.clear();
+    for (const row of rows) this.platformDisabled.add(row.capabilityKey);
+  }
+
+  setPlatformDisabled(capabilityKey: string, disabled: boolean): void {
+    if (disabled) this.platformDisabled.add(capabilityKey);
+    else this.platformDisabled.delete(capabilityKey);
+  }
+
+  isPlatformEnabled(capabilityKey: string): boolean {
+    return !this.platformDisabled.has(capabilityKey);
+  }
+
+  /** Raw catalog seeds (without provider/platform effective flags). */
+  seeds(): readonly CapabilityDefinition[] {
+    return DEFINITIONS;
+  }
 
   catalog(lang: string, query: ListCapabilityCatalogDto = {}) {
     const language = resolveLanguage(lang);
@@ -608,6 +643,7 @@ export class CapabilityRegistryService {
           coreFeaturesAreAlwaysEnabled: true,
           plannedFeaturesAreNotInstallable: true,
           providerRequiredForInstallation: true,
+          platformPolicyCanDisableInstallable: true,
           rawSecretsAcceptedInConfig: false,
         },
       },
@@ -738,10 +774,19 @@ export class CapabilityRegistryService {
 
   private effective(definition: CapabilityDefinition): CapabilityDefinition {
     const providerRegistered = this.providers.has(definition.key);
+    const platformEnabled =
+      definition.availability === 'CORE' ||
+      !this.platformDisabled.has(definition.key);
     const installable =
       providerRegistered &&
+      platformEnabled &&
       ['AVAILABLE', 'BETA'].includes(definition.availability);
-    return { ...definition, providerRegistered, installable };
+    return {
+      ...definition,
+      providerRegistered,
+      platformEnabled,
+      installable,
+    };
   }
 
   private findForbiddenSecrets(

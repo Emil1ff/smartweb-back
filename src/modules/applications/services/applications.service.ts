@@ -439,6 +439,8 @@ export class ApplicationsService {
       WorkspaceMemberRole.OWNER,
       WorkspaceMemberRole.ADMIN,
     ]);
+    // accessMode / registrationMode / slug are intentionally not on UpdateApplicationDto
+    // (dedicated endpoints or immutable after create; ValidationPipe forbidNonWhitelisted).
     const { version, theme, themeKey, ...changes } = dto;
     const result = await this.prisma.$transaction(async (tx) => {
       const themeSelection =

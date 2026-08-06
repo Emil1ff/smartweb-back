@@ -281,6 +281,8 @@
   "capabilities.runtime.export.completed": "Qeydlər uğurla ixrac edildi.",
   "capabilities.runtime.search.completed": "İcazəli qeydlər üzrə axtarış uğurla tamamlandı.",
   "capabilities.runtime.appointments.completed": "Randevu əməliyyatı uğurla tamamlandı.",
+  "platform.capabilities.retrieved": "Platforma funksiya siyasətləri uğurla əldə edildi.",
+  "platform.capabilities.updated": "Platforma funksiya siyasəti uğurla yeniləndi.",
   "domains.list.retrieved": "Tətbiqin domenləri uğurla əldə edildi.",
   "domains.created": "Xüsusi domen uğurla rezerv edildi. Təsdiqdən əvvəl DNS qeydlərini əlavə edin.",
   "domains.challenge.rotated": "Domen təsdiq sorğusu uğurla yeniləndi.",

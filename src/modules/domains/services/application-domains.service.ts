@@ -393,9 +393,15 @@ export class ApplicationDomainsService {
           message: 'Only an active domain can become primary.',
         });
       if (dto.isPrimary) {
+        // Demoted hosts (usually the PLATFORM subdomain) should redirect to the
+        // new primary so invitation/email links and hosted SPA hosts stay canonical.
         await tx.domainMapping.updateMany({
           where: { applicationId, isPrimary: true, deletedAt: null },
-          data: { isPrimary: false, version: { increment: 1 } },
+          data: {
+            isPrimary: false,
+            redirectToPrimary: true,
+            version: { increment: 1 },
+          },
         });
       }
       const result = await tx.domainMapping.update({

@@ -106,7 +106,7 @@ qalmış hardening işləridir; buna görə yuxarıdakı ümumi bəndlər hələ
 - [ ] external custom domain əlavə etmək
 - [ ] TXT/CNAME ownership verification və retry
 - [ ] automatic TLS lifecycle
-- [ ] primary/canonical domain və redirect
+- [x] primary/canonical domain və redirect
 - [ ] periodic DNS revalidation və takeover cooldown
 - [ ] Google OAuth mərkəzi callback + verified return origin
 - [ ] custom-domain verification/reset/invitation linkləri

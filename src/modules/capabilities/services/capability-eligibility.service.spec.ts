@@ -39,7 +39,13 @@ describe('CapabilityEligibilityService', () => {
     applicationPanelCount.mockResolvedValue(1);
     applicationRoleCount.mockResolvedValue(1);
     applicationCapabilityCount.mockResolvedValue(0);
-    service = new CapabilityEligibilityService(new CapabilityRegistryService());
+    service = new CapabilityEligibilityService(
+      new CapabilityRegistryService({
+        platformCapabilityPolicy: {
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+      } as never),
+    );
   });
 
   it('reports missing panel, ACCESS role and required RBAC mode independently', async () => {

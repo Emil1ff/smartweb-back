@@ -126,6 +126,14 @@ export class UpdateApplicationDto {
   visibility?: ApplicationVisibility;
 
   @ApiPropertyOptional({
+    enum: ['az', 'en', 'ru'],
+    description: 'Default UI language for the application runtime.',
+  })
+  @IsOptional()
+  @IsIn(['az', 'en', 'ru'])
+  defaultLanguage?: string;
+
+  @ApiPropertyOptional({
     enum: [
       ApplicationStatus.DRAFT_ONLY,
       ApplicationStatus.MAINTENANCE,
@@ -160,3 +168,11 @@ export class UpdateApplicationDto {
   @Min(1)
   version!: number;
 }
+
+/**
+ * Intentionally omitted from UpdateApplicationDto (forbidNonWhitelisted):
+ * - accessMode → POST /applications/:id/access-mode (preview + confirmation)
+ * - registrationMode / registrationRoleId → PATCH /applications/:id/registration
+ * - slug / platform subdomain → immutable after create; custom domains use Domains API
+ * - panelMode → inherited from workspace topology
+ */

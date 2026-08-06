@@ -3,9 +3,21 @@ import { ApplicationVisibility } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { ApplicationRuntimeService } from '@/modules/publishing/services/application-runtime.service';
-import { DomainRoutingService } from '@/modules/publishing/services/domain-routing.service';
+import {
+  DomainRoutingService,
+  type DomainRedirect,
+} from '@/modules/publishing/services/domain-routing.service';
 import { LandingRuntimeService } from '@/modules/publishing/services/landing-runtime.service';
 import type { PublishingSnapshot } from '@/modules/publishing/services/publishing-compiler.service';
+
+type ResolvedDomain = {
+  id: string;
+  hostname: string;
+  type: string;
+  isPrimary: boolean;
+  redirectToPrimary: boolean;
+  redirect: DomainRedirect | null;
+};
 
 @Injectable()
 export class HostedRuntimeService {
@@ -109,13 +121,7 @@ export class HostedRuntimeService {
 
   private withDomain<T extends { data?: Record<string, unknown> }>(
     response: T,
-    domain: {
-      id: string;
-      hostname: string;
-      type: string;
-      isPrimary: boolean;
-      redirectToPrimary: boolean;
-    },
+    domain: ResolvedDomain,
   ) {
     return {
       ...response,
@@ -145,19 +151,15 @@ export class HostedRuntimeService {
     };
   }
 
-  private domain(domain: {
-    id: string;
-    hostname: string;
-    type: string;
-    isPrimary: boolean;
-    redirectToPrimary: boolean;
-  }) {
+  private domain(domain: ResolvedDomain) {
     return {
       id: domain.id,
       hostname: domain.hostname,
       type: domain.type,
       isPrimary: domain.isPrimary,
       redirectToPrimary: domain.redirectToPrimary,
+      redirect: domain.redirect,
+      canonicalHostname: domain.redirect?.hostname ?? domain.hostname,
     };
   }
 }

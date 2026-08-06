@@ -162,7 +162,7 @@ crm.company.az       ← primary
 dashboard.company.az
 ```
 
-Yalnız biri primary olur. Digərləri configuration-a görə primary domain-ə `308 Permanent Redirect` edə bilər. Primary dəyişməsi:
+Yalnız biri primary olur. Digərləri configuration-a görə primary domain-ə `308 Permanent Redirect` edə bilər. PLATFORM subdomain isə primary ACTIVE CUSTOM domain olduqda default olaraq canonical primary-yə yönləndirilir (`DomainRoutingService` + hosted SPA). Primary dəyişməsi:
 
 - yeni domain-in `ACTIVE` olmasını tələb edir;
 - link-generation cache-ni invalidasiya edir;

@@ -46,6 +46,7 @@ describe('CapabilityRuntimeService manifest authorization', () => {
     availability: 'AVAILABLE',
     installable: true,
     providerRegistered: true,
+    platformEnabled: true,
     requiresRbac: true,
     panelBinding: 'REQUIRED',
     roleBinding: 'REQUIRED',

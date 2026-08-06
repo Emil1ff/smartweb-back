@@ -1,7 +1,28 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { ApplicationStatus, DomainMappingStatus } from '@prisma/client';
+import {
+  ApplicationStatus,
+  DomainMappingStatus,
+  DomainMappingType,
+} from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 
+export type DomainRedirect = {
+  hostname: string;
+  statusCode: 308;
+};
+
+/**
+ * Host → ACTIVE DomainMapping resolution for published hosted apps.
+ *
+ * Production edge requirements (not provisioned in this service):
+ * - Terminate TLS at the edge/proxy; after DNS verify, mappings stay
+ *   `tlsStatus=PENDING` until the edge certificate provisioner activates them.
+ * - Forward the visitor Host (or a trusted single-value X-Forwarded-Host) so
+ *   this lookup sees the public hostname, not an internal upstream name.
+ * - Optionally enforce HTTP 308 to the primary hostname at the edge using the
+ *   same rules as `primaryRedirect()`; the API also returns `redirect` so the
+ *   hosted SPA can `location.replace` when the edge does not rewrite yet.
+ */
 @Injectable()
 export class DomainRoutingService {
   constructor(private readonly prisma: PrismaService) {}
@@ -42,7 +63,42 @@ export class DomainRoutingService {
       },
     });
     if (!mapping) this.missing();
-    return mapping;
+    const redirect = await this.primaryRedirect(mapping);
+    return { ...mapping, redirect };
+  }
+
+  /**
+   * Canonical primary redirect:
+   * - honor `redirectToPrimary` on any secondary ACTIVE mapping
+   * - when a primary ACTIVE CUSTOM domain exists, PLATFORM subdomain/default
+   *   hosts redirect to that primary even if the flag was never flipped
+   */
+  private async primaryRedirect(mapping: {
+    applicationId: string;
+    hostname: string;
+    type: DomainMappingType;
+    isPrimary: boolean;
+    redirectToPrimary: boolean;
+  }): Promise<DomainRedirect | null> {
+    if (mapping.isPrimary) return null;
+
+    const primary = await this.prisma.domainMapping.findFirst({
+      where: {
+        applicationId: mapping.applicationId,
+        status: DomainMappingStatus.ACTIVE,
+        deletedAt: null,
+        isPrimary: true,
+      },
+      select: { hostname: true, type: true },
+    });
+    if (!primary || primary.hostname === mapping.hostname) return null;
+
+    const enforcePlatformToCustom =
+      mapping.type === DomainMappingType.PLATFORM &&
+      primary.type === DomainMappingType.CUSTOM;
+    if (!mapping.redirectToPrimary && !enforcePlatformToCustom) return null;
+
+    return { hostname: primary.hostname, statusCode: 308 };
   }
 
   private normalize(value: string | undefined) {

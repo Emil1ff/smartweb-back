@@ -281,6 +281,8 @@
   "capabilities.runtime.export.completed": "Записи успешно экспортированы.",
   "capabilities.runtime.search.completed": "Поиск записей с учетом разрешений успешно завершен.",
   "capabilities.runtime.appointments.completed": "Операция с записью на прием успешно завершена.",
+  "platform.capabilities.retrieved": "Политики возможностей платформы успешно получены.",
+  "platform.capabilities.updated": "Политика возможности платформы успешно обновлена.",
   "domains.list.retrieved": "Домены приложения успешно получены.",
   "domains.created": "Пользовательский домен успешно зарезервирован. Добавьте DNS-записи перед проверкой.",
   "domains.challenge.rotated": "Запрос проверки домена успешно обновлен.",

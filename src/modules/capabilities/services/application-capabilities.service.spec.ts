@@ -40,6 +40,7 @@ describe('ApplicationCapabilitiesService lifecycle', () => {
     availability: 'AVAILABLE',
     installable: true,
     providerRegistered: true,
+    platformEnabled: true,
     requiresRbac: true,
     panelBinding: 'REQUIRED',
     roleBinding: 'REQUIRED',
@@ -218,7 +219,11 @@ describe('ApplicationCapabilitiesService lifecycle', () => {
   });
 
   it('rejects a PLANNED capability before starting a write transaction', async () => {
-    const honestRegistry = new CapabilityRegistryService();
+    const honestRegistry = new CapabilityRegistryService({
+      platformCapabilityPolicy: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+    } as never);
     service = new ApplicationCapabilitiesService(
       prisma,
       policy,

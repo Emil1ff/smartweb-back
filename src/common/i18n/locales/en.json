@@ -281,6 +281,8 @@
   "capabilities.runtime.export.completed": "Records exported successfully.",
   "capabilities.runtime.search.completed": "Permission-scoped record search completed successfully.",
   "capabilities.runtime.appointments.completed": "Appointment operation completed successfully.",
+  "platform.capabilities.retrieved": "Platform capability policies retrieved successfully.",
+  "platform.capabilities.updated": "Platform capability policy updated successfully.",
   "domains.list.retrieved": "Application domains retrieved successfully.",
   "domains.created": "Custom domain claimed successfully. Add the DNS records before verification.",
   "domains.challenge.rotated": "Domain verification challenge rotated successfully.",
