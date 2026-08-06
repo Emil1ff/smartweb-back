@@ -72,6 +72,24 @@ export class WorkspaceEntitlementService {
       );
   }
 
+  async assertFeatureEnabled(
+    workspaceId: string,
+    key: string,
+    code: string,
+    message: string,
+    fallback = false,
+  ) {
+    if (await this.allows(workspaceId, key, fallback)) return;
+    throw new HttpException(
+      {
+        code,
+        message,
+        checks: { key, enabled: false },
+      },
+      HttpStatus.PAYMENT_REQUIRED,
+    );
+  }
+
   async assertAccountWorkspaceQuota(userId: string) {
     const owned = await this.prisma.workspace.count({
       where: {

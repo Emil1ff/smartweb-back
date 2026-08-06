@@ -23,6 +23,7 @@ import {
   ConfirmManualPaymentDto,
   ListBillingTransactionsDto,
   ProviderVersionDto,
+  SetWorkspaceCommerceDto,
   UpsertBillingPlanDto,
   UpsertPaymentProviderDto,
 } from '@/modules/billing/dto/billing.dto';
@@ -86,6 +87,21 @@ export class PlatformBillingController {
     @Body() dto: UpsertBillingPlanDto,
   ) {
     return this.billing.upsertPlan(lang, actor, code, dto);
+  }
+
+  @Get('commerce-workspaces')
+  listCommerceWorkspaces(@Param('lang', SupportedLanguagePipe) lang: string) {
+    return this.billing.listCommerceWorkspaces(lang);
+  }
+
+  @Put('workspaces/:workspaceId/commerce')
+  setWorkspaceCommerce(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
+    @Body() dto: SetWorkspaceCommerceDto,
+  ) {
+    return this.billing.setWorkspaceCommerce(lang, actor, workspaceId, dto);
   }
 
   @Get('transactions')

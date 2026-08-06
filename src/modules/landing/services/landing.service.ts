@@ -36,6 +36,7 @@ import {
   UpdateLandingSubmissionDto,
 } from '@/modules/landing/dto/landing.dto';
 import { LANDING_INTERNAL_IDENTIFIERS } from '@/modules/builder/constants/reserved-identifiers.constants';
+import { WorkspaceEntitlementService } from '@/modules/billing/services/workspace-entitlement.service';
 
 const SUPPORTED_TEMPLATES = new Set(['blank', 'saas', 'texnoland']);
 const RESERVED_HOSTED_PAGE_SLUGS = new Set([
@@ -50,6 +51,7 @@ export class LandingService {
     private readonly prisma: PrismaService,
     private readonly policy: ApplicationPolicyService,
     private readonly mutation: ApplicationMutationService,
+    private readonly entitlements: WorkspaceEntitlementService,
   ) {}
 
   async get(lang: string, actor: AuthenticatedUser, applicationId: string) {
@@ -123,6 +125,7 @@ export class LandingService {
     const { application } = await this.write(actor, applicationId);
     this.canonical(application);
     this.template(dto.templateKey);
+    if (!actor.isRoot) await this.assertLandingEntitlement(application.workspaceId);
     try {
       await this.prisma.$transaction(async (tx) => {
         await this.lockApplication(tx, applicationId);
@@ -357,6 +360,15 @@ export class LandingService {
     this.canonical(application);
     if (dto.templateKey !== undefined) this.template(dto.templateKey);
     const { version, seo, settings, ...changes } = dto;
+    if (!actor.isRoot && changes.enabled === true) {
+      await this.entitlements.assertFeatureEnabled(
+        application.workspaceId,
+        'landing.enabled',
+        'LANDING_PLAN_REQUIRED',
+        'Bu planda landing aktivləşdirilə bilməz. Planı yüksəldin.',
+        true,
+      );
+    }
     await this.prisma.$transaction(async (tx) => {
       const current = await this.lockLanding(tx, applicationId);
       await this.validateSeoImage(tx, applicationId, seo);
@@ -1027,6 +1039,28 @@ export class LandingService {
       WorkspaceMemberRole.OWNER,
       WorkspaceMemberRole.ADMIN,
     ]);
+  }
+
+  private async assertLandingEntitlement(workspaceId: string) {
+    await this.entitlements.assertFeatureEnabled(
+      workspaceId,
+      'landing.enabled',
+      'LANDING_PLAN_REQUIRED',
+      'Bu planda landing yaradıla bilməz. Planı yüksəldin.',
+      true,
+    );
+    const landingCount = await this.prisma.landingSite.count({
+      where: {
+        application: { workspaceId, deletedAt: null },
+      },
+    });
+    await this.entitlements.assertWithinLimit(
+      workspaceId,
+      'landing.max',
+      landingCount,
+      'LANDING_PLAN_LIMIT_REACHED',
+      'Plan limitinə çatdınız. Əlavə landing üçün planı yüksəldin.',
+    );
   }
 
   private canonical(application: {

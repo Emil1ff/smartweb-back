@@ -298,5 +298,7 @@
   "billing.workspace.overview.retrieved": "Workspace billing overview retrieved successfully.",
   "billing.checkout.existing": "Existing retry-safe checkout returned successfully.",
   "billing.checkout.created": "Workspace subscription checkout created successfully.",
-  "billing.subscription.cancelled": "Workspace subscription cancellation saved successfully."
+  "billing.subscription.cancelled": "Workspace subscription cancellation saved successfully.",
+  "billing.commerce.workspaces.retrieved": "Workspace commerce list retrieved successfully.",
+  "billing.commerce.workspace.updated": "Workspace commerce setting updated successfully."
 }

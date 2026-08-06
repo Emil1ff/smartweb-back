@@ -161,6 +161,18 @@ export class ApplicationCapabilitiesService {
     const { application } = await this.write(actor, applicationId);
     const definition = this.definition(dto.capabilityKey);
     this.assertInstallable(definition);
+    if (definition.key === 'commerce.payments-billing' && !actor.isRoot) {
+      const workspace = await this.prisma.workspace.findFirst({
+        where: { id: application.workspaceId, deletedAt: null },
+        select: { commerceEnabled: true },
+      });
+      if (!workspace?.commerceEnabled)
+        throw new ConflictException({
+          code: 'WORKSPACE_COMMERCE_DISABLED',
+          message:
+            'Workspace commerce is disabled by the platform. Ask Root to enable it.',
+        });
+    }
     const config = dto.config ?? {};
     this.assertConfig(definition, config);
 

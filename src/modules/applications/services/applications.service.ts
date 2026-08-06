@@ -41,6 +41,7 @@ import {
 } from '@/modules/application-system/constants/application-system.constants';
 import { ApplicationCatalogService } from '@/modules/applications/services/application-catalog.service';
 import { ApplicationTemplateMaterializerService } from '@/modules/applications/services/application-template-materializer.service';
+import { WorkspaceEntitlementService } from '@/modules/billing/services/workspace-entitlement.service';
 
 @Injectable()
 export class ApplicationsService {
@@ -52,6 +53,7 @@ export class ApplicationsService {
     private readonly catalog: ApplicationCatalogService,
     private readonly materializer: ApplicationTemplateMaterializerService,
     private readonly config: ConfigService,
+    private readonly entitlements: WorkspaceEntitlementService,
   ) {}
 
   async list(lang: string, actor: AuthenticatedUser, workspaceId: string) {
@@ -140,6 +142,18 @@ export class ApplicationsService {
       WorkspaceMemberRole.OWNER,
       WorkspaceMemberRole.ADMIN,
     ]);
+    if (!actor.isRoot) {
+      const applicationCount = await this.prisma.application.count({
+        where: { workspaceId, deletedAt: null },
+      });
+      await this.entitlements.assertWithinLimit(
+        workspaceId,
+        'applications.max',
+        applicationCount,
+        'APPLICATION_PLAN_LIMIT_REACHED',
+        'Plan limitinə çatdınız. Yeni tətbiq üçün planı yüksəldin.',
+      );
+    }
     const slug = dto.slug ?? this.slug(dto.name);
     try {
       const applicationId = await this.prisma.$transaction(async (tx) => {

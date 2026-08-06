@@ -18,6 +18,7 @@ import {
   ConfirmManualPaymentDto,
   ListBillingTransactionsDto,
   ProviderVersionDto,
+  SetWorkspaceCommerceDto,
   UpsertBillingPlanDto,
   UpsertPaymentProviderDto,
 } from '@/modules/billing/dto/billing.dto';
@@ -215,6 +216,97 @@ export class PlatformBillingService {
       return saved;
     });
     return this.success(lang, 'billing.plan.saved', { plan });
+  }
+
+  async listCommerceWorkspaces(lang: string) {
+    const workspaces = await this.prisma.workspace.findMany({
+      where: { deletedAt: null },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        type: true,
+        commerceEnabled: true,
+        version: true,
+        updatedAt: true,
+        _count: {
+          select: {
+            applications: { where: { deletedAt: null } },
+            memberships: { where: { isActive: true } },
+          },
+        },
+      },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+      take: 200,
+    });
+    return this.success(lang, 'billing.commerce.workspaces.retrieved', {
+      workspaces: workspaces.map((workspace) => ({
+        id: workspace.id,
+        name: workspace.name,
+        slug: workspace.slug,
+        type: workspace.type,
+        commerceEnabled: workspace.commerceEnabled,
+        version: workspace.version,
+        updatedAt: workspace.updatedAt,
+        applicationCount: workspace._count.applications,
+        memberCount: workspace._count.memberships,
+      })),
+    });
+  }
+
+  async setWorkspaceCommerce(
+    lang: string,
+    actor: AuthenticatedUser,
+    workspaceId: string,
+    dto: SetWorkspaceCommerceDto,
+  ) {
+    const current = await this.prisma.workspace.findFirst({
+      where: { id: workspaceId, deletedAt: null },
+      select: {
+        id: true,
+        name: true,
+        commerceEnabled: true,
+        version: true,
+      },
+    });
+    if (!current)
+      throw new NotFoundException({
+        code: 'WORKSPACE_NOT_FOUND',
+        message: 'Workspace was not found.',
+      });
+    if (current.version !== dto.version)
+      this.versionConflict('WORKSPACE_VERSION_CONFLICT');
+    const workspace = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.workspace.update({
+        where: { id: workspaceId },
+        data: {
+          commerceEnabled: dto.enabled,
+          version: { increment: 1 },
+        },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          commerceEnabled: true,
+          version: true,
+        },
+      });
+      await this.audit(
+        tx,
+        actor.id,
+        'WORKSPACE_COMMERCE_TOGGLED',
+        updated.id,
+        {
+          workspaceId: updated.id,
+          commerceEnabled: updated.commerceEnabled,
+        },
+        updated.id,
+      );
+      return updated;
+    });
+    return this.success(lang, 'billing.commerce.workspace.updated', {
+      workspace,
+    });
   }
 
   async listTransactions(lang: string, query: ListBillingTransactionsDto) {
