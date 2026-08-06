@@ -27,6 +27,7 @@ import {
   UpsertBillingPlanDto,
   UpsertPaymentProviderDto,
 } from '@/modules/billing/dto/billing.dto';
+import { BillingDunningService } from '@/modules/billing/services/billing-dunning.service';
 import { PlatformBillingService } from '@/modules/billing/services/platform-billing.service';
 
 @ApiTags('Platform billing')
@@ -35,7 +36,10 @@ import { PlatformBillingService } from '@/modules/billing/services/platform-bill
 @RootOnly()
 @Controller(':lang/platform/billing')
 export class PlatformBillingController {
-  constructor(private readonly billing: PlatformBillingService) {}
+  constructor(
+    private readonly billing: PlatformBillingService,
+    private readonly dunning: BillingDunningService,
+  ) {}
 
   @Get('providers')
   listProviders(@Param('lang', SupportedLanguagePipe) lang: string) {
@@ -124,5 +128,18 @@ export class PlatformBillingController {
     @Body() dto: ConfirmManualPaymentDto,
   ) {
     return this.billing.confirmManual(lang, actor, transactionId, dto);
+  }
+
+  @Post('dunning/run')
+  @HttpCode(200)
+  @ApiOperation({
+    summary:
+      'Mark overdue ACTIVE/TRIALING subscriptions as PAST_DUE and notify workspace owners',
+  })
+  runDunning(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.dunning.run(lang, actor);
   }
 }

@@ -7,10 +7,19 @@ import { workspaceSummaryInclude } from '@/modules/workspaces/mappers/workspace.
 export class WorkspaceRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  listForUser(userId: string, isRoot: boolean, includeDeleted: boolean) {
+  listForUser(
+    userId: string,
+    isRoot: boolean,
+    includeDeleted: boolean,
+    deletedOnly = false,
+  ) {
     return this.prisma.workspace.findMany({
       where: {
-        ...(includeDeleted ? {} : { deletedAt: null }),
+        ...(deletedOnly
+          ? { deletedAt: { not: null } }
+          : includeDeleted
+            ? {}
+            : { deletedAt: null }),
         ...(isRoot
           ? {}
           : { memberships: { some: { userId, isActive: true } } }),

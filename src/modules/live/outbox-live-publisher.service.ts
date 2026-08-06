@@ -104,6 +104,7 @@ export class OutboxLivePublisherService
           lastError: null,
         },
       });
+      await this.markNotificationDelivered(event);
     } catch (error) {
       const attempts = event.attempts + 1;
       const deadLettered = attempts >= this.maxAttempts;
@@ -121,6 +122,46 @@ export class OutboxLivePublisherService
       });
       this.logger.warn(
         `Live event ${event.id} ${deadLettered ? 'dead-lettered' : 'scheduled for retry'} after attempt ${attempts}.`,
+      );
+    }
+  }
+
+  /** Sets UserNotification.deliveredAt once the live push succeeds. */
+  private async markNotificationDelivered(event: OutboxEvent): Promise<void> {
+    if (
+      event.eventType !== 'platform.notification.created.v1' &&
+      event.eventType !== 'application.notification.created.v1'
+    ) {
+      return;
+    }
+    const payload =
+      event.payload &&
+      typeof event.payload === 'object' &&
+      !Array.isArray(event.payload)
+        ? (event.payload as Record<string, unknown>)
+        : {};
+    const recipientId =
+      typeof payload.recipientId === 'string' ? payload.recipientId : undefined;
+    const userId =
+      typeof payload.userId === 'string' ? payload.userId : undefined;
+    const notificationId =
+      typeof payload.notificationId === 'string'
+        ? payload.notificationId
+        : event.aggregateId;
+    const where = recipientId
+      ? { id: recipientId, deliveredAt: null }
+      : userId
+        ? { userId, notificationId, deliveredAt: null }
+        : null;
+    if (!where) return;
+    try {
+      await this.prisma.userNotification.updateMany({
+        where,
+        data: { deliveredAt: new Date() },
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Failed to mark notification delivered: ${this.errorMessage(error)}`,
       );
     }
   }

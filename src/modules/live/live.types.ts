@@ -18,4 +18,6 @@ export type LiveDomainEvent = {
     modelId?: string;
     modelKey?: string;
   };
+  /** Optional client-facing fields (e.g. notification toast title/body). */
+  data?: Record<string, unknown>;
 };

@@ -39,10 +39,38 @@ export class AuthMailProcessor extends WorkerHost {
       });
       return;
     }
+    if (job.data.type === 'PLATFORM_NOTIFICATION') {
+      const text = job.data.actionUrl
+        ? `${job.data.message}\n\n${job.data.actionUrl}`
+        : job.data.message;
+      const htmlBody = job.data.message
+        .split('\n')
+        .map((line) => `<p>${escapeHtml(line)}</p>`)
+        .join('');
+      const htmlAction = job.data.actionUrl
+        ? `<p><a href="${escapeHtml(job.data.actionUrl)}">${escapeHtml(job.data.actionUrl)}</a></p>`
+        : '';
+      await this.mailDelivery.send({
+        to,
+        subject: job.data.title,
+        text,
+        html: `<div>${htmlBody}${htmlAction}</div>`,
+      });
+      return;
+    }
     await this.mailDelivery.send({
       to,
       subject: translateMessage('email.password.changed.subject', language),
       text: `${translateMessage('email.password.changed.body', language)} ${job.data.changedAt}`,
     });
   }
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
 }

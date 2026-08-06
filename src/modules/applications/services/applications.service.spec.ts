@@ -11,6 +11,7 @@ import { ApplicationPolicyService } from '@/modules/applications/policies/applic
 import { ApplicationMutationService } from '@/modules/applications/services/application-mutation.service';
 import { ApplicationCatalogService } from '@/modules/applications/services/application-catalog.service';
 import { ApplicationTemplateMaterializerService } from '@/modules/applications/services/application-template-materializer.service';
+import { WorkspaceEntitlementService } from '@/modules/billing/services/workspace-entitlement.service';
 import { ApplicationsService } from '@/modules/applications/services/applications.service';
 
 describe('ApplicationsService deletion security', () => {
@@ -72,6 +73,7 @@ describe('ApplicationsService deletion security', () => {
       {} as ApplicationCatalogService,
       {} as ApplicationTemplateMaterializerService,
       {} as ConfigService,
+      {} as WorkspaceEntitlementService,
     );
     const actor = { id: 'actor-id' } as AuthenticatedUser;
 

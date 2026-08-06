@@ -12,6 +12,8 @@ export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
   async list(lang: string, query: ListAuditLogsDto) {
+    const createdAt = this.createdAtRange(query.from, query.to);
+    const sortDir = query.sortDir ?? 'desc';
     const where: Prisma.AuditLogWhereInput = {
       ...(query.userId ? { userId: query.userId } : {}),
       ...(query.workspaceId ? { workspaceId: query.workspaceId } : {}),
@@ -19,10 +21,11 @@ export class AuditService {
         ? { action: { contains: query.action, mode: 'insensitive' } }
         : {}),
       ...(query.status ? { status: query.status } : {}),
+      ...(createdAt ? { createdAt } : {}),
     };
     const events = await this.prisma.auditLog.findMany({
       where,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: [{ createdAt: sortDir }, { id: sortDir }],
       take: query.limit,
       select: {
         id: true,
@@ -48,5 +51,25 @@ export class AuditService {
       messageKey: 'auth.audit.success',
       data: { events, limit: query.limit },
     });
+  }
+
+  private createdAtRange(
+    from?: string,
+    to?: string,
+  ): Prisma.DateTimeFilter | undefined {
+    if (!from && !to) return undefined;
+    const range: Prisma.DateTimeFilter = {};
+    if (from) range.gte = this.parseBound(from, 'start');
+    if (to) range.lte = this.parseBound(to, 'end');
+    return range;
+  }
+
+  private parseBound(value: string, edge: 'start' | 'end') {
+    if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      return new Date(
+        `${value}T${edge === 'start' ? '00:00:00.000' : '23:59:59.999'}Z`,
+      );
+    }
+    return new Date(value);
   }
 }

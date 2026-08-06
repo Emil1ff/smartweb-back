@@ -1,5 +1,6 @@
 import { Transform } from 'class-transformer';
 import {
+  IsDateString,
   IsIn,
   IsInt,
   IsOptional,
@@ -38,4 +39,28 @@ export class ListAuditLogsDto {
   @IsOptional()
   @IsIn(['SUCCESS', 'FAILED'])
   status?: 'SUCCESS' | 'FAILED';
+
+  @ApiPropertyOptional({
+    description: 'Inclusive lower bound (ISO 8601 date or datetime)',
+  })
+  @IsOptional()
+  @IsDateString()
+  from?: string;
+
+  @ApiPropertyOptional({
+    description: 'Inclusive upper bound (ISO 8601 date or datetime)',
+  })
+  @IsOptional()
+  @IsDateString()
+  to?: string;
+
+  @ApiPropertyOptional({ enum: ['createdAt'], default: 'createdAt' })
+  @IsOptional()
+  @IsIn(['createdAt'])
+  sortBy: 'createdAt' = 'createdAt';
+
+  @ApiPropertyOptional({ enum: ['asc', 'desc'], default: 'desc' })
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  sortDir: 'asc' | 'desc' = 'desc';
 }

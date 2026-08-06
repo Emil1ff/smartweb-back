@@ -136,6 +136,7 @@ export class LiveGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const applicationId = this.stringValue(payload.applicationId);
     const modelId = this.stringValue(payload.modelId);
     const modelKey = this.stringValue(payload.modelKey);
+    const data = this.clientData(event.eventType, payload);
     const message: LiveDomainEvent = {
       id: event.id,
       type: event.eventType,
@@ -145,6 +146,7 @@ export class LiveGateway implements OnGatewayConnection, OnGatewayDisconnect {
       ...(workspaceId || applicationId || modelId || modelKey
         ? { scope: { workspaceId, applicationId, modelId, modelKey } }
         : {}),
+      ...(data ? { data } : {}),
     };
     const userIds = new Set(
       ['userId', 'actorId', 'ownerId', 'targetUserId']
@@ -262,5 +264,33 @@ export class LiveGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private stringValue(value: unknown): string | undefined {
     return typeof value === 'string' && value ? value : undefined;
+  }
+
+  /** Surface toast-friendly fields for notification create events only. */
+  private clientData(
+    eventType: string,
+    payload: Record<string, unknown>,
+  ): Record<string, unknown> | undefined {
+    if (
+      eventType !== 'platform.notification.created.v1' &&
+      eventType !== 'application.notification.created.v1'
+    ) {
+      return undefined;
+    }
+    const data: Record<string, unknown> = {};
+    for (const key of [
+      'title',
+      'message',
+      'type',
+      'actionUrl',
+      'notificationId',
+      'recipientId',
+      'userId',
+      'applicationId',
+    ] as const) {
+      const value = this.stringValue(payload[key]);
+      if (value) data[key] = value;
+    }
+    return Object.keys(data).length ? data : undefined;
   }
 }

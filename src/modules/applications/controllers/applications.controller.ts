@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -20,6 +21,7 @@ import { SupportedLanguagePipe } from '@/common/pipes/supported-language.pipe';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
   CreateApplicationDto,
+  ListApplicationsDto,
   UpdateApplicationDto,
 } from '@/modules/applications/dto/application.dto';
 import { ApplicationsService } from '@/modules/applications/services/applications.service';
@@ -37,8 +39,9 @@ export class ApplicationsController {
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,
     @Param('workspaceId', ParseUUIDPipe) workspaceId: string,
+    @Query() query: ListApplicationsDto,
   ) {
-    return this.applications.list(lang, actor, workspaceId);
+    return this.applications.list(lang, actor, workspaceId, query);
   }
 
   @Post('workspaces/:workspaceId/applications')
@@ -82,5 +85,16 @@ export class ApplicationsController {
     @Param('applicationId', ParseUUIDPipe) applicationId: string,
   ) {
     return this.applications.remove(lang, actor, applicationId);
+  }
+
+  @Post('applications/:applicationId/restore')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Restore a soft-deleted dashboard application' })
+  restore(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+  ) {
+    return this.applications.restore(lang, actor, applicationId);
   }
 }

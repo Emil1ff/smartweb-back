@@ -86,6 +86,7 @@ import { IntegrationsModule } from '@/modules/integrations/integrations.module';
     AuthOutboxService,
     UserRegistrationService,
     AuthMailProducer,
+    MailDeliveryService,
   ],
 })
 export class AuthModule {}

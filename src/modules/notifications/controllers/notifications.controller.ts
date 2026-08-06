@@ -61,6 +61,13 @@ export class NotificationsController {
     return this.notifications.markAllRead(lang, actor);
   }
 
+  @Get('admin/templates')
+  @Permissions('Notifications.Send')
+  @ApiOperation({ summary: 'List reusable Root notification templates' })
+  templates(@Param('lang', SupportedLanguagePipe) lang: string) {
+    return this.notifications.templates(lang);
+  }
+
   @Get('admin/sent')
   @Permissions('Notifications.ViewSent')
   @ApiOperation({ summary: 'List platform notifications sent by admins' })

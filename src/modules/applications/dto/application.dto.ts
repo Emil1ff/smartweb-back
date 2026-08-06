@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
 import {
   ApplicationAccessMode,
   ApplicationPanelMode,
@@ -8,6 +9,7 @@ import {
   PanelLayoutType,
 } from '@prisma/client';
 import {
+  IsBoolean,
   IsEnum,
   IsIn,
   IsInt,
@@ -18,6 +20,17 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+
+export class ListApplicationsDto {
+  @ApiPropertyOptional({
+    default: false,
+    description: 'When true, return only soft-deleted applications.',
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  deletedOnly = false;
+}
 
 export class CreateApplicationDto {
   @ApiProperty({ example: 'Sales dashboard' })

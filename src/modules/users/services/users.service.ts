@@ -33,7 +33,11 @@ export class UsersService {
 
   async list(lang: string, query: ListUsersDto) {
     const where: Prisma.UserWhereInput = {
-      ...(query.includeDeleted ? {} : { deletedAt: null }),
+      ...(query.deletedOnly
+        ? { deletedAt: { not: null } }
+        : query.includeDeleted
+          ? {}
+          : { deletedAt: null }),
       ...(query.search
         ? {
             OR: [

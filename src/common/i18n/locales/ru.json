@@ -147,12 +147,15 @@
   "notifications.read_all.success": "Все уведомления отмечены как прочитанные.",
   "notifications.sent.success": "Уведомление успешно отправлено.",
   "notifications.sent_list.success": "Отправленные уведомления успешно получены.",
+  "notifications.templates.success": "Шаблоны уведомлений успешно получены.",
   "applications.list.retrieved": "Приложения успешно получены.",
   "applications.detail.retrieved": "Приложение успешно получено.",
   "applications.domains.retrieved": "Домены приложения успешно получены.",
   "applications.created": "Dashboard-приложение успешно создано.",
   "applications.updated": "Приложение успешно обновлено.",
   "applications.deleted": "Приложение успешно удалено.",
+  "applications.restored": "Приложение успешно восстановлено.",
+  "applications.error.not_deleted": "Приложение не удалено.",
   "applicationAccess.members.retrieved": "Участники приложения успешно получены.",
   "applicationAccess.member.updated": "Участник приложения успешно обновлен.",
   "applicationAccess.member.removed": "Участник приложения успешно удален.",
@@ -300,5 +303,7 @@
   "billing.checkout.created": "Платёжный запрос для подписки рабочего пространства успешно создан.",
   "billing.subscription.cancelled": "Настройка отмены подписки рабочего пространства успешно сохранена.",
   "billing.commerce.workspaces.retrieved": "Список commerce рабочих пространств успешно получен.",
-  "billing.commerce.workspace.updated": "Настройка commerce рабочего пространства успешно обновлена."
+  "billing.commerce.workspace.updated": "Настройка commerce рабочего пространства успешно обновлена.",
+  "billing.dunning.ran": "Процедура dunning по биллингу успешно выполнена.",
+  "billing.dunning.processed": "Процедура dunning по биллингу успешно выполнена."
 }

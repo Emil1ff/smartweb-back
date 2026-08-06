@@ -31,6 +31,16 @@ export class ListWorkspacesDto {
   @Transform(({ value }) => value === true || value === 'true')
   @IsBoolean()
   includeDeleted = false;
+
+  @ApiPropertyOptional({
+    default: false,
+    description:
+      'When true, return only soft-deleted workspaces (overrides includeDeleted).',
+  })
+  @IsOptional()
+  @Transform(({ value }) => value === true || value === 'true')
+  @IsBoolean()
+  deletedOnly = false;
 }
 
 export class CreateWorkspaceDto {

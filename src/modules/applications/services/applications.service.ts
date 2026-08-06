@@ -26,6 +26,7 @@ import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-
 import { WorkspacePolicyService } from '@/modules/workspaces/services/workspace-policy.service';
 import {
   CreateApplicationDto,
+  ListApplicationsDto,
   UpdateApplicationDto,
 } from '@/modules/applications/dto/application.dto';
 import { ApplicationPolicyService } from '@/modules/applications/policies/application-policy.service';
@@ -33,6 +34,7 @@ import { ApplicationMutationService } from '@/modules/applications/services/appl
 import {
   buildLocalizedResponse,
   resolveLanguage,
+  translateMessage,
   type TranslationKey,
 } from '@/common/i18n/translations';
 import {
@@ -56,14 +58,25 @@ export class ApplicationsService {
     private readonly entitlements: WorkspaceEntitlementService,
   ) {}
 
-  async list(lang: string, actor: AuthenticatedUser, workspaceId: string) {
+  async list(
+    lang: string,
+    actor: AuthenticatedUser,
+    workspaceId: string,
+    query?: ListApplicationsDto,
+  ) {
     const { workspace } = await this.workspacePolicy.require(
       lang,
       actor,
       workspaceId,
     );
+    const deletedOnly = query?.deletedOnly === true;
     const applications = await this.prisma.application.findMany({
-      where: { workspaceId, deletedAt: null },
+      where: {
+        workspaceId,
+        ...(deletedOnly
+          ? { deletedAt: { not: null } }
+          : { deletedAt: null }),
+      },
       orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
       include: {
         panels: {
@@ -545,6 +558,70 @@ export class ApplicationsService {
       );
     });
     return this.response(lang, 'applications.deleted', { id: applicationId });
+  }
+
+  async restore(lang: string, actor: AuthenticatedUser, applicationId: string) {
+    const { application } = await this.policy.require(
+      actor,
+      applicationId,
+      [WorkspaceMemberRole.OWNER],
+      true,
+    );
+    if (!application.deletedAt)
+      throw new ConflictException({
+        code: 'APPLICATION_NOT_DELETED',
+        message: translateMessage(
+          'applications.error.not_deleted',
+          resolveLanguage(lang),
+        ),
+      });
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockWorkspaceTopology(tx, application.workspaceId);
+      await tx.application.update({
+        where: { id: applicationId },
+        data: {
+          deletedAt: null,
+          status: ApplicationStatus.DRAFT_ONLY,
+        },
+      });
+      // Reverse the blanket suspend performed on soft-delete (minimal restore).
+      const resumedDomains = await tx.domainMapping.updateMany({
+        where: {
+          applicationId,
+          deletedAt: null,
+          status: DomainMappingStatus.SUSPENDED,
+        },
+        data: { status: DomainMappingStatus.ACTIVE },
+      });
+      await this.mutation.audit(tx, {
+        actorId: actor.id,
+        workspaceId: application.workspaceId,
+        action: 'APPLICATION_RESTORED',
+        resource: 'Application',
+        resourceId: applicationId,
+        newValue: {
+          status: ApplicationStatus.DRAFT_ONLY,
+          resumedDomainCount: resumedDomains.count,
+        },
+      });
+      await this.mutation.event(
+        tx,
+        'builder.application.restored.v1',
+        'Application',
+        applicationId,
+        {
+          applicationId,
+          workspaceId: application.workspaceId,
+          actorId: actor.id,
+        },
+      );
+    });
+    return this.getWithMessage(
+      lang,
+      actor,
+      applicationId,
+      'applications.restored',
+    );
   }
 
   private async getWithMessage(

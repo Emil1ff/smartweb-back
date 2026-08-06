@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { NotificationAudience, NotificationType, Prisma } from '@prisma/client';
 import type { AuthenticatedUser } from '@/common/guards/jwt-auth.guard';
 import {
@@ -7,14 +7,39 @@ import {
 } from '@/common/i18n/translations';
 import { RequestContextService } from '@/common/interfaces/request-context.service';
 import { PrismaService } from '@/database/prisma.service';
+import { NotificationEmailChannel } from '@/modules/notifications/channels/notification-email.channel';
 import { ListNotificationsDto } from '@/modules/notifications/dto/list-notifications.dto';
 import { SendNotificationDto } from '@/modules/notifications/dto/send-notification.dto';
+import {
+  allowsInAppNotification,
+} from '@/modules/notifications/services/notification-preference.util';
+import {
+  isNotificationTemplateKey,
+  listNotificationTemplates,
+  renderNotificationTemplate,
+} from '@/modules/notifications/templates/notification-templates';
+
+export type CreatePlatformNotificationInput = {
+  createdBy: string;
+  title: string;
+  message: string;
+  type?: NotificationType;
+  actionUrl?: string | null;
+  userIds: string[];
+  /** When false, skip email channel (in-app + live still created). Default true. */
+  sendEmail?: boolean;
+  /** Marketing-flagged content is skipped when marketing preference is false. */
+  marketing?: boolean;
+};
 
 @Injectable()
 export class NotificationsService {
+  private readonly logger = new Logger(NotificationsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly requestContext: RequestContextService,
+    private readonly emailChannel: NotificationEmailChannel,
   ) {}
 
   async list(
@@ -103,7 +128,16 @@ export class NotificationsService {
     });
   }
 
+  async templates(lang: string) {
+    return buildLocalizedResponse(resolveLanguage(lang), {
+      success: true,
+      messageKey: 'notifications.templates.success',
+      data: { templates: listNotificationTemplates() },
+    });
+  }
+
   async send(lang: string, actor: AuthenticatedUser, dto: SendNotificationDto) {
+    const content = this.resolveSendContent(dto);
     const userWhere: Prisma.UserWhereInput =
       dto.audience === NotificationAudience.ALL
         ? { isActive: true, deletedAt: null }
@@ -122,47 +156,161 @@ export class NotificationsService {
         message: 'No active recipients were found.',
       });
 
-    const notification = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.notification.create({
-        data: {
-          title: dto.title.trim(),
-          message: dto.message.trim(),
-          type: dto.type ?? NotificationType.INFO,
-          audience: dto.audience,
-          actionUrl: dto.actionUrl,
-          expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
-          createdBy: actor.id,
-          recipients: {
-            createMany: { data: users.map(({ id }) => ({ userId: id })) },
-          },
-        },
-      });
-      await tx.outboxEvent.createMany({
-        data: users.map(({ id }) => ({
-          eventType: 'platform.notification.created.v1',
-          aggregateType: 'Notification',
-          aggregateId: created.id,
-          payload: { eventVersion: 1, userId: id, notificationId: created.id },
-        })),
-      });
-      await tx.auditLog.create({
-        data: {
-          userId: actor.id,
-          action: 'NOTIFICATION_SENT',
-          resource: 'Notification',
-          resourceId: created.id,
-          ipAddress: this.requestContext.get()?.ip,
-          status: 'SUCCESS',
-          description: `Recipients: ${users.length}; audience: ${dto.audience}`,
-        },
-      });
-      return created;
+    const result = await this.createForUsers({
+      createdBy: actor.id,
+      title: content.title,
+      message: content.message,
+      type: content.type,
+      actionUrl: content.actionUrl ?? dto.actionUrl,
+      userIds: users.map((user) => user.id),
+      sendEmail: true,
+      marketing: content.marketing,
+      audience: dto.audience,
+      expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
+      auditActorId: actor.id,
     });
+
     return buildLocalizedResponse(resolveLanguage(lang), {
       success: true,
       messageKey: 'notifications.sent.success',
-      data: { notification, recipientCount: users.length },
+      data: {
+        notification: result.notification,
+        recipientCount: result.recipientCount,
+        emailSent: result.emailSent,
+      },
     });
+  }
+
+  /**
+   * Internal create used by admin send and billing dunning.
+   * In-app respects marketing preference; email respects email/security/marketing prefs.
+   * SECURITY emails follow the security preference (default true).
+   */
+  async createForUsers(
+    input: CreatePlatformNotificationInput & {
+      audience?: NotificationAudience;
+      expiresAt?: Date | null;
+      auditActorId?: string;
+    },
+  ): Promise<{
+    notification: { id: string; title: string; type: NotificationType } | null;
+    recipientCount: number;
+    emailSent: number;
+  }> {
+    const type = input.type ?? NotificationType.INFO;
+    const title = input.title.trim();
+    const message = input.message.trim();
+    const marketing = input.marketing === true;
+    const userIds = [...new Set(input.userIds)];
+    if (!userIds.length) {
+      throw new NotFoundException({
+        code: 'NOTIFICATION_RECIPIENTS_NOT_FOUND',
+        message: 'No active recipients were found.',
+      });
+    }
+
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: userIds }, isActive: true, deletedAt: null },
+      select: {
+        id: true,
+        email: true,
+        notificationPreferences: true,
+      },
+    });
+    const inAppUsers = users.filter((user) =>
+      allowsInAppNotification(user.notificationPreferences, { marketing }),
+    );
+    if (!inAppUsers.length) {
+      throw new NotFoundException({
+        code: 'NOTIFICATION_RECIPIENTS_NOT_FOUND',
+        message: 'No eligible recipients after preference filtering.',
+      });
+    }
+
+    const { notification } = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.notification.create({
+        data: {
+          title,
+          message,
+          type,
+          audience: input.audience ?? NotificationAudience.SELECTED,
+          actionUrl: input.actionUrl ?? null,
+          expiresAt: input.expiresAt ?? null,
+          createdBy: input.createdBy,
+          recipients: {
+            createMany: {
+              data: inAppUsers.map(({ id }) => ({ userId: id })),
+            },
+          },
+        },
+        include: {
+          recipients: { select: { id: true, userId: true } },
+        },
+      });
+      await tx.outboxEvent.createMany({
+        data: created.recipients.map((recipient) => ({
+          eventType: 'platform.notification.created.v1',
+          aggregateType: 'Notification',
+          aggregateId: created.id,
+          payload: {
+            eventVersion: 1,
+            userId: recipient.userId,
+            notificationId: created.id,
+            recipientId: recipient.id,
+            title,
+            message,
+            type,
+            actionUrl: input.actionUrl ?? null,
+          },
+        })),
+      });
+      if (input.auditActorId) {
+        await tx.auditLog.create({
+          data: {
+            userId: input.auditActorId,
+            action: 'NOTIFICATION_SENT',
+            resource: 'Notification',
+            resourceId: created.id,
+            ipAddress: this.requestContext.get()?.ip,
+            status: 'SUCCESS',
+            description: `Recipients: ${inAppUsers.length}; audience: ${input.audience ?? NotificationAudience.SELECTED}`,
+          },
+        });
+      }
+      return { notification: created };
+    });
+
+    let emailSent = 0;
+    if (input.sendEmail !== false) {
+      try {
+        emailSent = await this.emailChannel.deliver({
+          title,
+          message,
+          type,
+          marketing,
+          actionUrl: input.actionUrl,
+          recipients: users.map((user) => ({
+            id: user.id,
+            email: user.email,
+            notificationPreferences: user.notificationPreferences,
+          })),
+        });
+      } catch (error) {
+        this.logger.warn(
+          `Notification email channel failed: ${error instanceof Error ? error.message : 'unknown'}`,
+        );
+      }
+    }
+
+    return {
+      notification: {
+        id: notification.id,
+        title: notification.title,
+        type: notification.type,
+      },
+      recipientCount: inAppUsers.length,
+      emailSent,
+    };
   }
 
   async sent(lang: string, query: ListNotificationsDto) {
@@ -180,6 +328,49 @@ export class NotificationsService {
       messageKey: 'notifications.sent_list.success',
       data: { notifications },
     });
+  }
+
+  private resolveSendContent(dto: SendNotificationDto): {
+    title: string;
+    message: string;
+    type: NotificationType;
+    actionUrl?: string;
+    marketing: boolean;
+  } {
+    if (dto.templateKey) {
+      if (!isNotificationTemplateKey(dto.templateKey)) {
+        throw new BadRequestException({
+          code: 'NOTIFICATION_TEMPLATE_UNKNOWN',
+          message: 'Unknown notification template key.',
+        });
+      }
+      const rendered = renderNotificationTemplate(
+        dto.templateKey,
+        dto.templateVars ?? {},
+      );
+      return {
+        title: (dto.title?.trim() || rendered.title).trim(),
+        message: (dto.message?.trim() || rendered.message).trim(),
+        type: dto.type ?? rendered.type,
+        actionUrl: dto.actionUrl ?? rendered.actionUrl,
+        marketing: rendered.marketing,
+      };
+    }
+    const title = dto.title?.trim();
+    const message = dto.message?.trim();
+    if (!title || !message) {
+      throw new BadRequestException({
+        code: 'NOTIFICATION_CONTENT_REQUIRED',
+        message: 'Title and message are required when no template is selected.',
+      });
+    }
+    return {
+      title,
+      message,
+      type: dto.type ?? NotificationType.INFO,
+      actionUrl: dto.actionUrl,
+      marketing: false,
+    };
   }
 
   private mapRecipient(

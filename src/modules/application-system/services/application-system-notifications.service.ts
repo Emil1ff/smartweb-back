@@ -182,6 +182,10 @@ export class ApplicationSystemNotificationsService {
             applicationId,
             userId,
             notificationId: created.id,
+            title: created.title,
+            message: created.message,
+            type: created.type,
+            actionUrl: created.actionUrl,
           },
         })),
       });

@@ -6,6 +6,7 @@ import {
   IsArray,
   IsDateString,
   IsEnum,
+  IsObject,
   IsOptional,
   IsString,
   IsUUID,
@@ -13,17 +14,37 @@ import {
   MaxLength,
   ValidateIf,
 } from 'class-validator';
+import { NOTIFICATION_TEMPLATE_KEYS } from '@/modules/notifications/templates/notification-templates';
 
 export class SendNotificationDto {
-  @ApiProperty({ maxLength: 160 })
+  @ApiPropertyOptional({
+    enum: NOTIFICATION_TEMPLATE_KEYS,
+    description: 'Optional template key that prefills title/body/type',
+  })
+  @IsOptional()
+  @IsEnum(NOTIFICATION_TEMPLATE_KEYS)
+  templateKey?: (typeof NOTIFICATION_TEMPLATE_KEYS)[number];
+
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: { type: 'string' },
+    description: 'Template variables such as workspaceName, title, body',
+  })
+  @IsOptional()
+  @IsObject()
+  templateVars?: Record<string, string>;
+
+  @ApiPropertyOptional({ maxLength: 160 })
+  @ValidateIf((dto: SendNotificationDto) => !dto.templateKey || !!dto.title)
   @IsString()
   @MaxLength(160)
-  title!: string;
+  title?: string;
 
-  @ApiProperty({ maxLength: 2000 })
+  @ApiPropertyOptional({ maxLength: 2000 })
+  @ValidateIf((dto: SendNotificationDto) => !dto.templateKey || !!dto.message)
   @IsString()
   @MaxLength(2000)
-  message!: string;
+  message?: string;
 
   @ApiPropertyOptional({
     enum: NotificationType,
