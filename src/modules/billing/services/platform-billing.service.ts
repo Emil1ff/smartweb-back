@@ -213,6 +213,18 @@ export class PlatformBillingService {
         status: saved.status,
         amountMinor: saved.amountMinor,
       });
+      await tx.outboxEvent.create({
+        data: {
+          eventType: 'platform.billing.plan.updated.v1',
+          aggregateType: 'BillingPlan',
+          aggregateId: saved.id,
+          payload: {
+            code: saved.code,
+            status: saved.status,
+            actorId: actor.id,
+          },
+        },
+      });
       return saved;
     });
     return this.success(lang, 'billing.plan.saved', { plan });
@@ -302,6 +314,18 @@ export class PlatformBillingService {
         },
         updated.id,
       );
+      await tx.outboxEvent.create({
+        data: {
+          eventType: 'platform.billing.commerce.updated.v1',
+          aggregateType: 'Workspace',
+          aggregateId: updated.id,
+          payload: {
+            workspaceId: updated.id,
+            commerceEnabled: updated.commerceEnabled,
+            actorId: actor.id,
+          },
+        },
+      });
       return updated;
     });
     return this.success(lang, 'billing.commerce.workspace.updated', {

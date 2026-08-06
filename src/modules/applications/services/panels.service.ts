@@ -316,6 +316,17 @@ export class PanelsService {
         resource: 'ApplicationPanel',
         resourceId: panelId,
       });
+      await this.mutation.event(
+        tx,
+        'builder.panel.updated.v1',
+        'ApplicationPanel',
+        panelId,
+        {
+          applicationId,
+          workspaceId: application.workspaceId,
+          actorId: actor.id,
+        },
+      );
       return tx.applicationPanel.findUniqueOrThrow({ where: { id: panelId } });
     });
     return this.response(lang, 'builder.panel.updated', { panel });
