@@ -81,23 +81,38 @@ export class PlatformCapabilitiesService {
     if (current && dto.version !== undefined && dto.version !== current.version)
       this.versionConflict();
 
-    const row = await this.prisma.platformCapabilityPolicy.upsert({
-      where: { capabilityKey: definition.key },
-      create: {
-        capabilityKey: definition.key,
-        status: dto.status,
-        reason: dto.reason?.trim() || null,
-        updatedBy: actor.id,
-      },
-      update: {
-        status: dto.status,
-        reason:
-          dto.reason === undefined
-            ? current?.reason ?? null
-            : dto.reason.trim() || null,
-        version: { increment: 1 },
-        updatedBy: actor.id,
-      },
+    const row = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.platformCapabilityPolicy.upsert({
+        where: { capabilityKey: definition.key },
+        create: {
+          capabilityKey: definition.key,
+          status: dto.status,
+          reason: dto.reason?.trim() || null,
+          updatedBy: actor.id,
+        },
+        update: {
+          status: dto.status,
+          reason:
+            dto.reason === undefined
+              ? current?.reason ?? null
+              : dto.reason.trim() || null,
+          version: { increment: 1 },
+          updatedBy: actor.id,
+        },
+      });
+      await tx.outboxEvent.create({
+        data: {
+          eventType: 'platform.capability.policy.updated.v1',
+          aggregateType: 'PlatformCapabilityPolicy',
+          aggregateId: saved.id,
+          payload: {
+            capabilityKey: saved.capabilityKey,
+            status: saved.status,
+            actorId: actor.id,
+          },
+        },
+      });
+      return saved;
     });
 
     this.registry.setPlatformDisabled(

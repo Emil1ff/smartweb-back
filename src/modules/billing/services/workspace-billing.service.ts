@@ -229,6 +229,19 @@ export class WorkspaceBillingService {
             version: { increment: 1 },
           },
     });
+    await this.prisma.outboxEvent.create({
+      data: {
+        eventType: 'platform.billing.subscription_cancelled.v1',
+        aggregateType: 'WorkspaceSubscription',
+        aggregateId: subscription.id,
+        payload: {
+          workspaceId,
+          actorId: actor.id,
+          atPeriodEnd: dto.atPeriodEnd,
+          status: subscription.status,
+        },
+      },
+    });
     return this.success(lang, 'billing.subscription.cancelled', {
       subscription,
     });
