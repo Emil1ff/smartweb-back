@@ -86,45 +86,85 @@ export class NotificationsService {
 
   async markRead(lang: string, actor: AuthenticatedUser, id: string) {
     const readAt = new Date();
-    const result = await this.prisma.userNotification.updateMany({
-      where: {
-        id,
-        userId: actor.id,
-        readAt: null,
-        notification: { applicationId: null },
-      },
-      data: { readAt },
-    });
-    if (!result.count) {
-      const exists = await this.prisma.userNotification.findFirst({
-        where: { id, userId: actor.id, notification: { applicationId: null } },
+    const result = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.userNotification.updateMany({
+        where: {
+          id,
+          userId: actor.id,
+          readAt: null,
+          notification: { applicationId: null },
+        },
+        data: { readAt },
       });
-      if (!exists)
-        throw new NotFoundException({
-          code: 'NOTIFICATION_NOT_FOUND',
-          message: 'Notification was not found.',
+      if (!updated.count) {
+        const exists = await tx.userNotification.findFirst({
+          where: {
+            id,
+            userId: actor.id,
+            notification: { applicationId: null },
+          },
         });
-    }
+        if (!exists)
+          throw new NotFoundException({
+            code: 'NOTIFICATION_NOT_FOUND',
+            message: 'Notification was not found.',
+          });
+        return { id, readAt: exists.readAt ?? readAt, changed: false };
+      }
+      await tx.outboxEvent.create({
+        data: {
+          eventType: 'platform.notification.read.v1',
+          aggregateType: 'UserNotification',
+          aggregateId: id,
+          payload: {
+            userId: actor.id,
+            actorId: actor.id,
+            recipientId: id,
+            readAt: readAt.toISOString(),
+          },
+        },
+      });
+      return { id, readAt, changed: true };
+    });
     return buildLocalizedResponse(resolveLanguage(lang), {
       success: true,
       messageKey: 'notifications.read.success',
-      data: { notification: { id, readAt } },
+      data: { notification: { id: result.id, readAt: result.readAt } },
     });
   }
 
   async markAllRead(lang: string, actor: AuthenticatedUser) {
-    const result = await this.prisma.userNotification.updateMany({
-      where: {
-        userId: actor.id,
-        readAt: null,
-        notification: { applicationId: null },
-      },
-      data: { readAt: new Date() },
+    const readAt = new Date();
+    const result = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.userNotification.updateMany({
+        where: {
+          userId: actor.id,
+          readAt: null,
+          notification: { applicationId: null },
+        },
+        data: { readAt },
+      });
+      if (updated.count > 0) {
+        await tx.outboxEvent.create({
+          data: {
+            eventType: 'platform.notification.read_all.v1',
+            aggregateType: 'User',
+            aggregateId: actor.id,
+            payload: {
+              userId: actor.id,
+              actorId: actor.id,
+              updated: updated.count,
+              readAt: readAt.toISOString(),
+            },
+          },
+        });
+      }
+      return updated.count;
     });
     return buildLocalizedResponse(resolveLanguage(lang), {
       success: true,
       messageKey: 'notifications.read_all.success',
-      data: { updated: result.count },
+      data: { updated: result },
     });
   }
 

@@ -132,6 +132,18 @@ export class PlatformIntegrationsService {
           credentialsChanged: Boolean(dto.credentials),
         },
       );
+      await tx.outboxEvent.create({
+        data: {
+          eventType: 'platform.integration.updated.v1',
+          aggregateType: 'PlatformIntegration',
+          aggregateId: saved.id,
+          payload: {
+            kind,
+            status: saved.status,
+            actorId: actor.id,
+          },
+        },
+      });
       return saved;
     });
     return this.response(lang, 'billing.provider.saved', {
@@ -386,6 +398,20 @@ export class PlatformIntegrationsService {
         updated.id,
         { kind },
       );
+      await tx.outboxEvent.create({
+        data: {
+          eventType: active
+            ? 'platform.integration.activated.v1'
+            : 'platform.integration.disabled.v1',
+          aggregateType: 'PlatformIntegration',
+          aggregateId: updated.id,
+          payload: {
+            kind,
+            status: updated.status,
+            actorId: actor.id,
+          },
+        },
+      });
       return updated;
     });
     return this.response(lang, 'billing.provider.saved', {
