@@ -54,6 +54,7 @@ interface AppointmentAccess {
   membershipId?: string;
   owner: boolean;
   scopes: Set<CapabilityAudienceScope>;
+  workspaceId: string;
 }
 
 @Injectable()
@@ -156,6 +157,14 @@ export class AppointmentsService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
     );
+    await this.emit(
+      'application.capability.appointment.availability.created.v1',
+      'CapabilityAppointmentAvailability',
+      availability.id,
+      applicationId,
+      access.workspaceId,
+      actor.id,
+    );
     return this.response(lang, 'availability.created', { availability });
   }
 
@@ -219,6 +228,14 @@ export class AppointmentsService {
         });
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
+    await this.emit(
+      'application.capability.appointment.availability.updated.v1',
+      'CapabilityAppointmentAvailability',
+      availability.id,
+      applicationId,
+      access.workspaceId,
+      actor.id,
     );
     return this.response(lang, 'availability.updated', { availability });
   }
@@ -315,6 +332,15 @@ export class AppointmentsService {
         });
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
+    );
+    await this.emit(
+      'application.capability.appointment.booked.v1',
+      'CapabilityAppointment',
+      appointment.id,
+      applicationId,
+      access.workspaceId,
+      actor.id,
+      { status: appointment.status },
     );
     return this.response(lang, 'appointment.booked', { appointment });
   }
@@ -461,7 +487,40 @@ export class AppointmentsService {
       where: { id: appointment.id },
       include: appointmentInclude,
     });
+    await this.emit(
+      'application.capability.appointment.updated.v1',
+      'CapabilityAppointment',
+      result.id,
+      applicationId,
+      access.workspaceId,
+      actor.id,
+      { status: result.status, action: dto.action },
+    );
     return this.response(lang, 'appointment.updated', { appointment: result });
+  }
+
+  private async emit(
+    eventType: string,
+    aggregateType: string,
+    aggregateId: string,
+    applicationId: string,
+    workspaceId: string,
+    actorId: string,
+    extra: Record<string, unknown> = {},
+  ) {
+    await this.prisma.outboxEvent.create({
+      data: {
+        eventType,
+        aggregateType,
+        aggregateId,
+        payload: {
+          applicationId,
+          workspaceId,
+          actorId,
+          ...extra,
+        },
+      },
+    });
   }
 
   private async access(
@@ -475,19 +534,26 @@ export class AppointmentsService {
       this.capabilityKey,
       { panelId },
     );
-    const membership = await this.prisma.applicationMembership.findFirst({
-      where: {
-        applicationId,
-        userId: actor.id,
-        status: ApplicationMembershipStatus.ACTIVE,
-        deletedAt: null,
-      },
-      select: {
-        id: true,
-        role: true,
-        roles: { select: { roleId: true } },
-      },
-    });
+    const [membership, application] = await Promise.all([
+      this.prisma.applicationMembership.findFirst({
+        where: {
+          applicationId,
+          userId: actor.id,
+          status: ApplicationMembershipStatus.ACTIVE,
+          deletedAt: null,
+        },
+        select: {
+          id: true,
+          role: true,
+          roles: { select: { roleId: true } },
+        },
+      }),
+      this.prisma.application.findFirst({
+        where: { id: applicationId, deletedAt: null },
+        select: { workspaceId: true },
+      }),
+    ]);
+    if (!application) this.notFound();
     const roleIds = new Set(
       membership?.roles.map(({ roleId }) => roleId) ?? [],
     );
@@ -500,6 +566,7 @@ export class AppointmentsService {
           .filter(({ roleId }) => roleIds.has(roleId))
           .map(({ scope }) => scope),
       ),
+      workspaceId: application.workspaceId,
     };
   }
 

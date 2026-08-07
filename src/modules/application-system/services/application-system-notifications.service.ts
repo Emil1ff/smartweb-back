@@ -79,20 +79,38 @@ export class ApplicationSystemNotificationsService {
     applicationId: string,
     recipientId: string,
   ) {
-    await this.runtime.resolve(actor, applicationId);
+    const scope = await this.runtime.resolve(actor, applicationId);
     const readAt = new Date();
-    const result = await this.prisma.userNotification.updateMany({
-      where: {
-        id: recipientId,
-        userId: actor.id,
-        notification: { applicationId },
-      },
-      data: { readAt },
+    const result = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.userNotification.updateMany({
+        where: {
+          id: recipientId,
+          userId: actor.id,
+          notification: { applicationId },
+        },
+        data: { readAt },
+      });
+      if (!updated.count) this.missing();
+      await this.mutation.event(
+        tx,
+        'application.notification.read.v1',
+        'UserNotification',
+        recipientId,
+        {
+          applicationId,
+          workspaceId: scope.application.workspaceId,
+          userId: actor.id,
+          actorId: actor.id,
+          recipientId,
+          readAt: readAt.toISOString(),
+        },
+      );
+      return updated.count;
     });
-    if (!result.count) this.missing();
     return this.response(lang, 'applicationSystem.notification.read', {
       recipientId,
       readAt,
+      updated: result,
     });
   }
 
@@ -101,17 +119,37 @@ export class ApplicationSystemNotificationsService {
     actor: AuthenticatedUser,
     applicationId: string,
   ) {
-    await this.runtime.resolve(actor, applicationId);
-    const result = await this.prisma.userNotification.updateMany({
-      where: {
-        userId: actor.id,
-        readAt: null,
-        notification: { applicationId },
-      },
-      data: { readAt: new Date() },
+    const scope = await this.runtime.resolve(actor, applicationId);
+    const readAt = new Date();
+    const result = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.userNotification.updateMany({
+        where: {
+          userId: actor.id,
+          readAt: null,
+          notification: { applicationId },
+        },
+        data: { readAt },
+      });
+      if (updated.count > 0) {
+        await this.mutation.event(
+          tx,
+          'application.notification.read_all.v1',
+          'Application',
+          applicationId,
+          {
+            applicationId,
+            workspaceId: scope.application.workspaceId,
+            userId: actor.id,
+            actorId: actor.id,
+            updated: updated.count,
+            readAt: readAt.toISOString(),
+          },
+        );
+      }
+      return updated.count;
     });
     return this.response(lang, 'applicationSystem.notifications.readAll', {
-      updated: result.count,
+      updated: result,
     });
   }
 
