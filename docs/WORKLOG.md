@@ -1,5 +1,19 @@
 # Smart Back iş jurnalı
 
+## 2026-08-08 — Platform landing backend production deployment
+
+- Root tərəfindən idarə olunan AZ/EN/RU SmartWeb marketing məzmunu və public
+  marketing endpoint-i backend `main` branch-inə birləşdirildi və Azure VM-ə
+  `047e9a2` release commit-i kimi yerləşdirildi.
+- Deploydan əvvəl production PostgreSQL bazasının sıxılmış ehtiyat nüsxəsi
+  yaradıldı; PostgreSQL, Redis və fayl volume-ları qorundu, volume silən əməliyyat
+  işlədilmədi.
+- Production image yenidən build edildi və Prisma `49/49` migration üçün schema-nın
+  aktual olduğunu təsdiqlədi.
+- App, PostgreSQL və Redis container-ləri healthy vəziyyətdədir. Public live/ready
+  health endpoint-ləri, Swagger JSON və `/api/az/platform/marketing` həm Azure,
+  həm də Netlify `/api` proxy-si üzərindən HTTP 200 qaytarır.
+
 ## 2026-08-05 — Təqdimat MVP buraxılış qapısının yekunlaşdırılması
 
 - Backend MVP matrisi landing lifecycle və appointment capability mərhələləri ilə
