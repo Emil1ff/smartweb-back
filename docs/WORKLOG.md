@@ -2272,3 +2272,24 @@ Yoxlama:
   VM, so production deployment must use the existing server connection or an
   SSH key supplied by the account owner; no production secret or VM state was
   guessed or changed.
+
+# 2026-08-06 — SmartWeb public landing and Root content management
+
+- `nexusai-1.0.0` local reference was converted into a dedicated SmartWeb public
+  landing experience. Its dark visual language, navigation, hero composition,
+  product mockup, trust metrics, feature/workflow/pricing/testimonial/FAQ/CTA
+  sections and responsive behavior were adapted to real SmartWeb routes.
+- Public marketing content is now stored in the database through the singleton
+  `PlatformMarketingPage` model. A Prisma migration, public read endpoint and
+  Root-protected read/update endpoints were added with optimistic revision
+  conflict protection and platform audit logging.
+- The Root panel gained a structured multilingual landing editor for AZ/EN/RU,
+  repeatable section item ordering, publish status, SEO fields and direct live
+  preview access. Landing content changes no longer require source-code edits.
+- Public and Root API flows were verified against the running backend, the
+  migration was applied locally, Prisma Client generation passed and the
+  frontend production build passed.
+- Chrome visual QA covered reference/implementation desktop comparison, mobile
+  layout, mobile menu and FAQ interaction. Horizontal overflow and hero/workflow
+  proportion issues were corrected; `smart-front/design-qa.md` records the
+  evidence and final result.

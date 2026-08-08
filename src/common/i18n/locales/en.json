@@ -316,5 +316,7 @@
   "billing.commerce.workspaces.retrieved": "Workspace commerce list retrieved successfully.",
   "billing.commerce.workspace.updated": "Workspace commerce setting updated successfully.",
   "billing.dunning.ran": "Billing dunning run completed successfully.",
-  "billing.dunning.processed": "Billing dunning run completed successfully."
+  "billing.dunning.processed": "Billing dunning run completed successfully.",
+  "platform.marketing.retrieved": "SmartWeb marketing page retrieved successfully.",
+  "platform.marketing.updated": "SmartWeb marketing page updated successfully."
 }

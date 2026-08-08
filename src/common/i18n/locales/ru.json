@@ -316,5 +316,7 @@
   "billing.commerce.workspaces.retrieved": "Список commerce рабочих пространств успешно получен.",
   "billing.commerce.workspace.updated": "Настройка commerce рабочего пространства успешно обновлена.",
   "billing.dunning.ran": "Процедура dunning по биллингу успешно выполнена.",
-  "billing.dunning.processed": "Процедура dunning по биллингу успешно выполнена."
+  "billing.dunning.processed": "Процедура dunning по биллингу успешно выполнена.",
+  "platform.marketing.retrieved": "Страница SmartWeb успешно получена.",
+  "platform.marketing.updated": "Страница SmartWeb успешно обновлена."
 }

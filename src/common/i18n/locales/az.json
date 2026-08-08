@@ -316,5 +316,7 @@
   "billing.commerce.workspaces.retrieved": "Workspace commerce siyahısı uğurla alındı.",
   "billing.commerce.workspace.updated": "Workspace commerce ayarı uğurla yeniləndi.",
   "billing.dunning.ran": "Ödəniş gecikmə (dunning) işi uğurla tamamlandı.",
-  "billing.dunning.processed": "Ödəniş gecikmə (dunning) işi uğurla tamamlandı."
+  "billing.dunning.processed": "Ödəniş gecikmə (dunning) işi uğurla tamamlandı.",
+  "platform.marketing.retrieved": "SmartWeb tanıtım səhifəsi uğurla əldə edildi.",
+  "platform.marketing.updated": "SmartWeb tanıtım səhifəsi uğurla yeniləndi."
 }
