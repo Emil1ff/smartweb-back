@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DomainMappingStatus } from '@prisma/client';
+import { buildPublicSiteUrl } from '@/common/utils/public-site-url.util';
 import { PrismaService } from '@/database/prisma.service';
 
 @Injectable()
@@ -31,14 +32,10 @@ export class ApplicationUrlService {
         orderBy: [{ createdAt: 'asc' }],
         select: { hostname: true },
       }));
-    const base = new URL(
+    return buildPublicSiteUrl(
       this.config.get<string>('APP_FRONTEND_URL', 'http://localhost:3001'),
+      mapping?.hostname,
     );
-    if (mapping) base.hostname = mapping.hostname;
-    base.pathname = '/';
-    base.search = '';
-    base.hash = '';
-    return base.toString().replace(/\/$/, '');
   }
 
   async path(applicationId: string, pathname: string) {

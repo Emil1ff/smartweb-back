@@ -402,31 +402,42 @@ const DEFINITIONS: readonly CapabilityDefinition[] = [
     ),
     configKeys: ['workflowDefinitions', 'defaultDueHours'],
   }),
-  planned({
-    key: 'commerce.payments-billing',
-    category: 'COMMERCE',
-    name: t(
-      'Ödəniş və fakturalar',
-      'Payments and invoicing',
-      'Платежи и счета',
-    ),
-    description: t(
-      'Ödəniş tələbi, faktura, geri ödəniş və provayder hadisələri.',
-      'Payment requests, invoices, refunds and provider events.',
-      'Платежные запросы, счета, возвраты и события провайдера.',
-    ),
-    feature: t(
-      'Faktura həyat dövrü',
-      'Invoice lifecycle',
-      'Жизненный цикл счета',
-    ),
-    requirement: t(
-      'PCI təhlükəsiz ödəniş provayderi hazırlanmalıdır.',
-      'A PCI-safe payment provider must be implemented.',
-      'Необходимо реализовать PCI-безопасного платежного провайдера.',
-    ),
-    configKeys: ['currency', 'paymentProvider', 'credentialReferenceId'],
-  }),
+  available(
+    {
+      key: 'commerce.payments-billing',
+      category: 'COMMERCE',
+      name: t(
+        'Ödəniş və fakturalar',
+        'Payments and invoicing',
+        'Платежи и счета',
+      ),
+      description: t(
+        'Ödəniş tələbi, faktura, geri ödəniş və provayder hadisələri.',
+        'Payment requests, invoices, refunds and provider events.',
+        'Платежные запросы, счета, возвраты и события провайдера.',
+      ),
+      feature: t(
+        'Faktura həyat dövrü',
+        'Invoice lifecycle',
+        'Жизненный цикл счета',
+      ),
+      requirement: t(
+        'Root qlobal funksiyanı və workspace commerce icazəsini aktiv etməlidir.',
+        'Root must enable both the global capability and workspace commerce.',
+        'Root должен включить глобальную возможность и commerce рабочего пространства.',
+      ),
+      configKeys: [
+        'currency',
+        'paymentProvider',
+        'paymentMode',
+        'collectBillingAddress',
+      ],
+      panelBinding: 'OPTIONAL',
+      roleBinding: 'OPTIONAL',
+      requiresRbac: false,
+    },
+    'BETA',
+  ),
   available(
     {
       key: 'analytics.reports-export',

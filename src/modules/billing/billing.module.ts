@@ -10,6 +10,7 @@ import { PaymentProviderRegistryService } from '@/modules/billing/services/payme
 import { PlatformBillingService } from '@/modules/billing/services/platform-billing.service';
 import { WorkspaceBillingService } from '@/modules/billing/services/workspace-billing.service';
 import { WorkspaceEntitlementService } from '@/modules/billing/services/workspace-entitlement.service';
+import { PlatformAccountBillingService } from '@/modules/billing/services/platform-account-billing.service';
 
 @Module({
   imports: [forwardRef(() => WorkspacesModule), NotificationsModule],
@@ -22,7 +23,8 @@ import { WorkspaceEntitlementService } from '@/modules/billing/services/workspac
     WorkspaceBillingService,
     WorkspaceEntitlementService,
     BillingDunningService,
+    PlatformAccountBillingService,
   ],
-  exports: [WorkspaceEntitlementService],
+  exports: [WorkspaceEntitlementService, BillingDunningService],
 })
 export class BillingModule {}

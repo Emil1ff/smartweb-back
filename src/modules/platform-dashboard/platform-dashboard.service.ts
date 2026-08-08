@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { buildPublicSiteUrl } from '@/common/utils/public-site-url.util';
 import {
   ApplicationCapabilityStatus,
   ApplicationStatus,
@@ -312,14 +313,9 @@ export class PlatformDashboardService {
 
   private siteUrl(hostname: string | undefined) {
     if (!hostname) return null;
-    const url = new URL(
+    return buildPublicSiteUrl(
       this.config.get<string>('APP_FRONTEND_URL', 'http://localhost:3001'),
+      hostname,
     );
-    url.hostname = hostname;
-    if (!['localhost', '127.0.0.1'].includes(hostname)) url.port = '';
-    url.pathname = '/';
-    url.search = '';
-    url.hash = '';
-    return url.toString().replace(/\/$/, '');
   }
 }

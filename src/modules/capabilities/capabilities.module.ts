@@ -17,6 +17,7 @@ import { ApplicationSearchProvider } from '@/modules/capabilities/providers/appl
 import { ApplicationSearchService } from '@/modules/capabilities/services/application-search.service';
 import { AppointmentsProvider } from '@/modules/capabilities/providers/appointments.provider';
 import { AppointmentsService } from '@/modules/capabilities/services/appointments.service';
+import { CommercePaymentsProvider } from '@/modules/capabilities/providers/commerce-payments.provider';
 
 @Module({
   imports: [ApplicationsModule, ApplicationAccessModule, RecordsModule],
@@ -38,6 +39,7 @@ import { AppointmentsService } from '@/modules/capabilities/services/appointment
     ApplicationSearchService,
     AppointmentsProvider,
     AppointmentsService,
+    CommercePaymentsProvider,
   ],
   exports: [
     CapabilityRegistryService,

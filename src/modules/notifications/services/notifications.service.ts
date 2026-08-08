@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { NotificationAudience, NotificationType, Prisma } from '@prisma/client';
 import type { AuthenticatedUser } from '@/common/guards/jwt-auth.guard';
 import {
@@ -10,9 +15,7 @@ import { PrismaService } from '@/database/prisma.service';
 import { NotificationEmailChannel } from '@/modules/notifications/channels/notification-email.channel';
 import { ListNotificationsDto } from '@/modules/notifications/dto/list-notifications.dto';
 import { SendNotificationDto } from '@/modules/notifications/dto/send-notification.dto';
-import {
-  allowsInAppNotification,
-} from '@/modules/notifications/services/notification-preference.util';
+import { allowsInAppNotification } from '@/modules/notifications/services/notification-preference.util';
 import {
   isNotificationTemplateKey,
   listNotificationTemplates,
@@ -28,6 +31,8 @@ export type CreatePlatformNotificationInput = {
   userIds: string[];
   /** When false, skip email channel (in-app + live still created). Default true. */
   sendEmail?: boolean;
+  /** When false, skip recipient rows and live delivery. Default true. */
+  sendInApp?: boolean;
   /** Marketing-flagged content is skipped when marketing preference is false. */
   marketing?: boolean;
 };
@@ -168,7 +173,7 @@ export class NotificationsService {
     });
   }
 
-  async templates(lang: string) {
+  templates(lang: string) {
     return buildLocalizedResponse(resolveLanguage(lang), {
       success: true,
       messageKey: 'notifications.templates.success',
@@ -257,13 +262,18 @@ export class NotificationsService {
         notificationPreferences: true,
       },
     });
-    const inAppUsers = users.filter((user) =>
-      allowsInAppNotification(user.notificationPreferences, { marketing }),
-    );
-    if (!inAppUsers.length) {
+    const inAppUsers =
+      input.sendInApp === false
+        ? []
+        : users.filter((user) =>
+            allowsInAppNotification(user.notificationPreferences, {
+              marketing,
+            }),
+          );
+    if (!inAppUsers.length && input.sendEmail === false) {
       throw new NotFoundException({
         code: 'NOTIFICATION_RECIPIENTS_NOT_FOUND',
-        message: 'No eligible recipients after preference filtering.',
+        message: 'No eligible recipients for the enabled delivery channels.',
       });
     }
 
@@ -277,11 +287,15 @@ export class NotificationsService {
           actionUrl: input.actionUrl ?? null,
           expiresAt: input.expiresAt ?? null,
           createdBy: input.createdBy,
-          recipients: {
-            createMany: {
-              data: inAppUsers.map(({ id }) => ({ userId: id })),
-            },
-          },
+          ...(inAppUsers.length
+            ? {
+                recipients: {
+                  createMany: {
+                    data: inAppUsers.map(({ id }) => ({ userId: id })),
+                  },
+                },
+              }
+            : {}),
         },
         include: {
           recipients: { select: { id: true, userId: true } },

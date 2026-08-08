@@ -13,29 +13,40 @@ export class WorkspaceEntitlementService {
   constructor(private readonly prisma: PrismaService) {}
 
   async resolve(workspaceId: string) {
-    const now = new Date();
-    const subscription = await this.prisma.workspaceSubscription.findFirst({
+    const owner = await this.prisma.workspaceMembership.findFirst({
       where: {
         workspaceId,
-        status: {
-          in: [
-            WorkspaceSubscriptionStatus.ACTIVE,
-            WorkspaceSubscriptionStatus.TRIALING,
-          ],
-        },
-        OR: [{ currentPeriodEnd: null }, { currentPeriodEnd: { gt: now } }],
+        role: WorkspaceMemberRole.OWNER,
+        isActive: true,
       },
-      include: { plan: true },
+      orderBy: { joinedAt: 'asc' },
+      select: { userId: true },
     });
-    const plan =
-      subscription?.plan ??
-      (await this.prisma.billingPlan.findFirst({
-        where: { code: 'FREE', status: BillingPlanStatus.ACTIVE },
-      }));
+    if (!owner) return this.freeFallback();
+    return this.resolveAccount(owner.userId);
+  }
+
+  async resolveAccount(userId: string) {
+    const now = new Date();
+    const subscription =
+      await this.prisma.platformAccountSubscription.findFirst({
+        where: {
+          userId,
+          status: {
+            in: [
+              WorkspaceSubscriptionStatus.ACTIVE,
+              WorkspaceSubscriptionStatus.TRIALING,
+            ],
+          },
+          OR: [{ currentPeriodEnd: null }, { currentPeriodEnd: { gt: now } }],
+        },
+        include: { plan: true },
+      });
+    if (!subscription) return this.freeFallback();
     return {
-      plan,
+      plan: subscription.plan,
       subscription,
-      entitlements: (plan?.entitlements ?? {}) as EntitlementMap,
+      entitlements: (subscription.plan.entitlements ?? {}) as EntitlementMap,
     };
   }
 
@@ -116,51 +127,34 @@ export class WorkspaceEntitlementService {
       );
   }
 
+  async assertAccountFeatureEnabled(
+    userId: string,
+    key: string,
+    code: string,
+    message: string,
+  ) {
+    const { entitlements } = await this.resolveAccount(userId);
+    if (this.read(entitlements, key) === true) return;
+    throw new HttpException(
+      { code, message, checks: { key, enabled: false } },
+      HttpStatus.PAYMENT_REQUIRED,
+    );
+  }
+
   async accountWorkspaceLimit(userId: string) {
-    const now = new Date();
-    const paid = await this.prisma.workspaceSubscription.findMany({
-      where: {
-        status: {
-          in: [
-            WorkspaceSubscriptionStatus.ACTIVE,
-            WorkspaceSubscriptionStatus.TRIALING,
-          ],
-        },
-        OR: [{ currentPeriodEnd: null }, { currentPeriodEnd: { gt: now } }],
-        plan: { code: { not: 'FREE' }, status: BillingPlanStatus.ACTIVE },
-        workspace: {
-          deletedAt: null,
-          memberships: {
-            some: {
-              userId,
-              role: WorkspaceMemberRole.OWNER,
-              isActive: true,
-            },
-          },
-        },
-      },
-      include: { plan: true },
-    });
-    if (paid.length) {
-      return Math.max(
-        ...paid.map((item) =>
-          this.numeric(
-            this.read(
-              item.plan.entitlements as EntitlementMap,
-              'workspaces.max',
-            ),
-            1,
-          ),
-        ),
-      );
-    }
-    const free = await this.prisma.billingPlan.findFirst({
+    const { entitlements } = await this.resolveAccount(userId);
+    return this.numeric(this.read(entitlements, 'workspaces.max'), 1);
+  }
+
+  private async freeFallback() {
+    const plan = await this.prisma.billingPlan.findFirst({
       where: { code: 'FREE', status: BillingPlanStatus.ACTIVE },
     });
-    return this.numeric(
-      this.read((free?.entitlements ?? {}) as EntitlementMap, 'workspaces.max'),
-      1,
-    );
+    return {
+      plan,
+      subscription: null,
+      entitlements: (plan?.entitlements ?? {}) as EntitlementMap,
+    };
   }
 
   private numeric(value: unknown, fallback: number) {
