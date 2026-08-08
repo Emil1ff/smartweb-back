@@ -2331,3 +2331,13 @@ Yoxlama:
 - Swagger təsviri endpoint-in bütün yayımlanmış saytları göstərdiyini və yalnız Root üçün olduğunu
   açıq bildirəcək şəkildə yeniləndi.
 - Backend build uğurla tamamlandı.
+
+## 2026-08-08 — Production public-site URL fallback
+
+- Production frontend public hostda işləyərkən bazadakı development `.localhost` platform mapping-ləri
+  artıq public URL kimi qaytarılmır.
+- `buildApplicationSiteUrl` real custom domeni qoruyur, local platform mapping üçün isə
+  `APP_FRONTEND_URL/app/{applicationId}/site` runtime ünvanını yaradır.
+- Platform sayt kataloqu və application invitation origin hesablaması eyni host təhlükəsizliyi
+  qaydasına uyğunlaşdırıldı.
+- URL util testləri 9/9, backend build uğurludur.

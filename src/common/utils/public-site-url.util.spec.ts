@@ -1,4 +1,8 @@
-import { buildPublicSiteUrl, isLocalHostname } from './public-site-url.util';
+import {
+  buildApplicationSiteUrl,
+  buildPublicSiteUrl,
+  isLocalHostname,
+} from './public-site-url.util';
 
 describe('public site URL utilities', () => {
   it.each(['localhost', 'app.localhost', 'APP.LOCALHOST.', '127.0.0.1', '::1'])(
@@ -19,5 +23,25 @@ describe('public site URL utilities', () => {
     expect(buildPublicSiteUrl('http://localhost:3001', 'hospital.az')).toBe(
       'http://hospital.az',
     );
+  });
+
+  it('uses the path runtime for a localhost mapping on a public frontend', () => {
+    expect(
+      buildApplicationSiteUrl(
+        'https://smartwebaz.netlify.app',
+        'application-id',
+        'hospital.localhost',
+      ),
+    ).toBe('https://smartwebaz.netlify.app/app/application-id/site');
+  });
+
+  it('keeps a real custom domain as the public site origin', () => {
+    expect(
+      buildApplicationSiteUrl(
+        'https://smartwebaz.netlify.app',
+        'application-id',
+        'hospital.az',
+      ),
+    ).toBe('https://hospital.az');
   });
 });

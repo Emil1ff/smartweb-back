@@ -16,6 +16,32 @@ export function buildPublicSiteUrl(frontendUrl: string, hostname?: string) {
   return url.toString().replace(/\/$/, '');
 }
 
+/**
+ * Local platform mappings such as app.localhost are reachable only during
+ * development. From a public frontend they use the path-based application
+ * runtime, while real custom domains keep their own origin.
+ */
+export function buildApplicationSiteUrl(
+  frontendUrl: string,
+  applicationId: string,
+  hostname?: string,
+) {
+  const frontend = new URL(frontendUrl);
+  const normalized = hostname?.trim().toLowerCase().replace(/\.$/, '');
+  const localMappingOnPublicFrontend = normalized
+    ? isLocalHostname(normalized) && !isLocalHostname(frontend.hostname)
+    : false;
+
+  if (normalized && !localMappingOnPublicFrontend) {
+    return buildPublicSiteUrl(frontendUrl, normalized);
+  }
+
+  frontend.pathname = `/app/${encodeURIComponent(applicationId)}/site`;
+  frontend.search = '';
+  frontend.hash = '';
+  return frontend.toString().replace(/\/$/, '');
+}
+
 export function isLocalHostname(hostname: string) {
   const normalized = hostname.trim().toLowerCase().replace(/\.$/, '');
   return (
