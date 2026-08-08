@@ -2252,7 +2252,7 @@ Yoxlama:
   təsdiqləndi. Frontend ESLint və production build uğurla keçdi.
 - Production/Azure deployment edilmədi. İstifadəçinin lokal `.env`, UX audit
   sənədləri və backend `file-assets.service.ts` dəyişikliyi toxunulmaz saxlanıldı.
-# 2026-08-08 — Root control center continuation
+# 2026-08-07 — Root control center continuation
 
 - Root task inventory was rechecked against the running codebase. The following
   surfaces are already backed by real APIs rather than visual placeholders:
