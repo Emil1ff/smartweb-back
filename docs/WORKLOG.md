@@ -2293,3 +2293,19 @@ Yoxlama:
   layout, mobile menu and FAQ interaction. Horizontal overflow and hero/workflow
   proportion issues were corrected; `smart-front/design-qa.md` records the
   evidence and final result.
+
+## 2026-08-06 — Landing UTF-8 and readability correction
+
+- The first Root save had persisted the platform marketing JSON through a lossy
+  Windows shell encoding path. The public response therefore contained `?` and
+  Unicode replacement characters instead of Azerbaijani letters. The marketing
+  service now detects this irreversible marker and restores the versioned UTF-8
+  baseline once without touching later valid Root edits.
+- Public landing typography was rebalanced for presentation readability:
+  Azerbaijani-capable Manrope body text, Space Grotesk display headings, larger
+  navigation/card/footer copy and stronger contrast were applied.
+- The CSS-drawn brand glyph was replaced with a real icon-library mark. Feature,
+  integration and dashboard icons now have larger bounds and clearer strokes.
+- Desktop, feature-grid and mobile Chrome captures were regenerated. Browser
+  checks confirm correct `ə, ı, ş, ç, ö, ü, ₼` rendering, visible SVG icons and
+  zero horizontal overflow.

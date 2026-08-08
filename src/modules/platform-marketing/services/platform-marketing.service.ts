@@ -127,7 +127,7 @@ export class PlatformMarketingService {
   }
 
   private async page() {
-    return this.prisma.platformMarketingPage.upsert({
+    const page = await this.prisma.platformMarketingPage.upsert({
       where: { id: PAGE_ID },
       update: {},
       create: {
@@ -136,6 +136,23 @@ export class PlatformMarketingService {
           defaultPlatformMarketingTranslations() as unknown as Prisma.InputJsonValue,
       },
     });
+
+    // A previous Windows shell based seed could persist UTF-8 text as replacement
+    // characters. Never serve irreversibly corrupted public copy; restore the
+    // version-controlled multilingual baseline once and keep later valid edits.
+    if (JSON.stringify(page.content).includes('\uFFFD')) {
+      return this.prisma.platformMarketingPage.update({
+        where: { id: PAGE_ID },
+        data: {
+          content:
+            defaultPlatformMarketingTranslations() as unknown as Prisma.InputJsonValue,
+          revision: { increment: 1 },
+          updatedById: null,
+        },
+      });
+    }
+
+    return page;
   }
 
   private validateContent(content: Record<string, unknown>) {
