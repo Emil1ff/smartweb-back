@@ -61,34 +61,49 @@ export class AuditService {
           }
         : {}),
     };
-    const events = await this.prisma.auditLog.findMany({
-      where,
-      orderBy: [{ [query.sortBy]: sortDir }, { id: sortDir }],
-      take: query.limit,
-      select: {
-        id: true,
-        userId: true,
-        workspaceId: true,
-        action: true,
-        resource: true,
-        resourceId: true,
-        ipAddress: true,
-        browser: true,
-        os: true,
-        device: true,
-        status: true,
-        description: true,
-        createdAt: true,
-        user: { select: { id: true, username: true, email: true } },
-        workspace: { select: { id: true, name: true, slug: true } },
-        application: { select: { id: true, name: true, slug: true } },
-      },
-    });
+    const [total, events] = await this.prisma.$transaction([
+      this.prisma.auditLog.count({ where }),
+      this.prisma.auditLog.findMany({
+        where,
+        orderBy: [{ [query.sortBy]: sortDir }, { id: sortDir }],
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+        select: {
+          id: true,
+          userId: true,
+          workspaceId: true,
+          action: true,
+          resource: true,
+          resourceId: true,
+          ipAddress: true,
+          browser: true,
+          os: true,
+          device: true,
+          status: true,
+          description: true,
+          createdAt: true,
+          user: { select: { id: true, username: true, email: true } },
+          workspace: { select: { id: true, name: true, slug: true } },
+          application: { select: { id: true, name: true, slug: true } },
+        },
+      }),
+    ]);
+    const pages = Math.max(1, Math.ceil(total / query.limit));
 
     return buildLocalizedResponse(resolveLanguage(lang), {
       success: true,
       messageKey: 'auth.audit.success',
-      data: { events, limit: query.limit },
+      data: {
+        events,
+        pagination: {
+          page: query.page,
+          pageSize: query.limit,
+          pages,
+          total,
+          hasPrevious: query.page > 1,
+          hasNext: query.page < pages,
+        },
+      },
     });
   }
 

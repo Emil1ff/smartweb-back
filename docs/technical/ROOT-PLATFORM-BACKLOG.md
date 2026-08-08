@@ -17,28 +17,30 @@
   email preference-aware delivery and dunning notices.
 - Category-based recycle bin for Workspaces, Users and Applications.
 - Root audit filters across platform resources, actors, date range and status.
+- Root audit server pagination with total/page metadata; filters and sorting are
+  executed by PostgreSQL instead of slicing a fixed browser-side result set.
+- Hosted-site URL policy preserves the Vite port for `*.localhost` while public
+  and custom domains continue to use their standard HTTP(S) port.
 
 ## Next implementation order
 
 1. **Root drill-down** — dashboard ranking card opens a filtered workspace,
    application or audit view rather than only displaying a bar.
-2. **Server-side audit pagination** — replace the current 100-row fetch plus
-   client pagination with a cursor endpoint, retaining all filters in the URL.
-3. **Notification automation rules** — Root-configurable, idempotent rules for
+2. **Notification automation rules** — Root-configurable, idempotent rules for
    overdue subscription, verification reminder, storage threshold and system
    health; execution remains outbox/queue based.
-4. **Recycle-bin retention policy UI** — display permanent-purge time and add
+3. **Recycle-bin retention policy UI** — display permanent-purge time and add
    a guarded Root-only purge job, never an immediate destructive action.
-5. **Plan comparison and checkout UX** — show active plan/limits/usage, make
+4. **Plan comparison and checkout UX** — show active plan/limits/usage, make
    upgrade path explicit, and expose pending/paid/failed transaction state in
    both Root and Studio.
-6. **Capability maturity checks** — each catalog feature must publish a
+5. **Capability maturity checks** — each catalog feature must publish a
    capability contract with required tables, routes, permissions and health
    check; unsupported features remain disabled instead of a visual placeholder.
-7. **Application settings hardening** — add notification defaults, branding,
+6. **Application settings hardening** — add notification defaults, branding,
    retention, privacy/registration, domain and environment readiness into one
    saveable settings contract.
-8. **Root integration observability** — provider secret rotation history,
+7. **Root integration observability** — provider secret rotation history,
    last validation, health state and alerting for SMTP, OAuth, AI and payment.
 
 ## Safety rules
