@@ -2252,3 +2252,23 @@ Yoxlama:
   təsdiqləndi. Frontend ESLint və production build uğurla keçdi.
 - Production/Azure deployment edilmədi. İstifadəçinin lokal `.env`, UX audit
   sənədləri və backend `file-assets.service.ts` dəyişikliyi toxunulmaz saxlanıldı.
+# 2026-08-08 — Root control center continuation
+
+- Root task inventory was rechecked against the running codebase. The following
+  surfaces are already backed by real APIs rather than visual placeholders:
+  permission-aware Workspace → Studio access, profile avatar file upload,
+  published-site catalogue and domain links, Root plan/provider management,
+  capability governance, notification templates/live delivery/email channel,
+  and category-based recycle bin restoration.
+- Platform audit has been expanded from a recent-event list to a searchable
+  operational journal. Root can now filter every recorded platform entity by
+  resource/table, exact resource id, status, action, actor text, date range,
+  and sort by date/action/resource/status. Audit results now include the linked
+  application metadata for future Root drill-down surfaces.
+- Frontend Root audit screen now exposes the advanced search, resource/id and
+  sorting controls; client pagination remains available for the returned rows.
+- Deployment remains deliberately pending until this branch is committed and
+  pushed. The current workstation has no configured SSH identity for the Azure
+  VM, so production deployment must use the existing server connection or an
+  SSH key supplied by the account owner; no production secret or VM state was
+  guessed or changed.

@@ -20,12 +20,50 @@ export class AuditService {
       ...(query.action
         ? { action: { contains: query.action, mode: 'insensitive' } }
         : {}),
+      ...(query.resource
+        ? { resource: { contains: query.resource, mode: 'insensitive' } }
+        : {}),
+      ...(query.resourceId ? { resourceId: query.resourceId } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(createdAt ? { createdAt } : {}),
+      ...(query.search
+        ? {
+            OR: [
+              { action: { contains: query.search, mode: 'insensitive' } },
+              { resource: { contains: query.search, mode: 'insensitive' } },
+              {
+                description: {
+                  contains: query.search,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                user: {
+                  is: {
+                    OR: [
+                      {
+                        username: {
+                          contains: query.search,
+                          mode: 'insensitive',
+                        },
+                      },
+                      {
+                        email: {
+                          contains: query.search,
+                          mode: 'insensitive',
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
     };
     const events = await this.prisma.auditLog.findMany({
       where,
-      orderBy: [{ createdAt: sortDir }, { id: sortDir }],
+      orderBy: [{ [query.sortBy]: sortDir }, { id: sortDir }],
       take: query.limit,
       select: {
         id: true,
@@ -43,6 +81,7 @@ export class AuditService {
         createdAt: true,
         user: { select: { id: true, username: true, email: true } },
         workspace: { select: { id: true, name: true, slug: true } },
+        application: { select: { id: true, name: true, slug: true } },
       },
     });
 

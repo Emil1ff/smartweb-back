@@ -35,6 +35,28 @@ export class ListAuditLogsDto {
   @IsString()
   action?: string;
 
+  @ApiPropertyOptional({
+    description:
+      'Platform entity/table name, for example Workspace or Application.',
+  })
+  @IsOptional()
+  @IsString()
+  resource?: string;
+
+  @ApiPropertyOptional({
+    description: 'Optional UUID or external resource id recorded by the event.',
+  })
+  @IsOptional()
+  @IsString()
+  resourceId?: string;
+
+  @ApiPropertyOptional({
+    description: 'Searches action, resource, description and actor identity.',
+  })
+  @IsOptional()
+  @IsString()
+  search?: string;
+
   @ApiPropertyOptional({ enum: ['SUCCESS', 'FAILED'] })
   @IsOptional()
   @IsIn(['SUCCESS', 'FAILED'])
@@ -54,10 +76,13 @@ export class ListAuditLogsDto {
   @IsDateString()
   to?: string;
 
-  @ApiPropertyOptional({ enum: ['createdAt'], default: 'createdAt' })
+  @ApiPropertyOptional({
+    enum: ['createdAt', 'action', 'resource', 'status'],
+    default: 'createdAt',
+  })
   @IsOptional()
-  @IsIn(['createdAt'])
-  sortBy: 'createdAt' = 'createdAt';
+  @IsIn(['createdAt', 'action', 'resource', 'status'])
+  sortBy: 'createdAt' | 'action' | 'resource' | 'status' = 'createdAt';
 
   @ApiPropertyOptional({ enum: ['asc', 'desc'], default: 'desc' })
   @IsOptional()
