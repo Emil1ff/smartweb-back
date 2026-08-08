@@ -2323,3 +2323,11 @@ Yoxlama:
 - Desktop, feature-grid and mobile Chrome captures were regenerated. Browser
   checks confirm correct `ə, ı, ş, ç, ö, ü, ₼` rendering, visible SVG icons and
   zero horizontal overflow.
+
+## 2026-08-08 — Platform sayt kataloqunun Root sərhədi
+
+- `GET /api/{lang}/platform/dashboard/sites` platform-wide məlumat qaytardığı üçün `@RootOnly()`
+  ilə qorundu.
+- Swagger təsviri endpoint-in bütün yayımlanmış saytları göstərdiyini və yalnız Root üçün olduğunu
+  açıq bildirəcək şəkildə yeniləndi.
+- Backend build uğurla tamamlandı.

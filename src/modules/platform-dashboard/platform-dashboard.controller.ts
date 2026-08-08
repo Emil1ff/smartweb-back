@@ -30,10 +30,11 @@ export class PlatformDashboardController {
   }
 
   @Get('sites')
+  @RootOnly()
   @ApiOperation({
-    summary: 'List published SmartWeb sites',
+    summary: 'List all published SmartWeb sites',
     description:
-      'Returns direct site links to authenticated users and marks whether the caller can open each application studio.',
+      'Returns platform-wide direct site links and studio access metadata. Root access only.',
   })
   sites(
     @Param('lang', SupportedLanguagePipe) lang: string,
