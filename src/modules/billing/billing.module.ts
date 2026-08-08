@@ -23,6 +23,6 @@ import { WorkspaceEntitlementService } from '@/modules/billing/services/workspac
     WorkspaceEntitlementService,
     BillingDunningService,
   ],
-  exports: [WorkspaceEntitlementService],
+  exports: [WorkspaceEntitlementService, BillingDunningService],
 })
 export class BillingModule {}

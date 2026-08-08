@@ -104,7 +104,7 @@ export const PERMISSION_REGISTRY: ModuleRegistryEntry[] = [
     name: 'Notifications',
     icon: 'bell-ring',
     order: 60,
-    permissions: ['Send', 'ViewSent'].map((action) => ({
+    permissions: ['Send', 'ViewSent', 'ManageAutomation'].map((action) => ({
       code: `Notifications.${action}`,
       name: `${action} platform notifications`,
       action,

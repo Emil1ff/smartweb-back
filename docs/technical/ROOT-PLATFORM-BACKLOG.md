@@ -15,6 +15,8 @@
 - Platform capability feature flags and workspace capability installation.
 - Notification templates, selected/all recipients, in-app outbox/live delivery,
   email preference-aware delivery and dunning notices.
+- Root-managed notification automation rules with validated triggers, channel
+  switches, schedule/cooldown, execution history and retry-safe deduplication.
 - Category-based recycle bin for Workspaces, Users and Applications.
 - Root audit filters across platform resources, actors, date range and status.
 - Root audit server pagination with total/page metadata; filters and sorting are
@@ -26,21 +28,18 @@
 
 1. **Root drill-down** — dashboard ranking card opens a filtered workspace,
    application or audit view rather than only displaying a bar.
-2. **Notification automation rules** — Root-configurable, idempotent rules for
-   overdue subscription, verification reminder, storage threshold and system
-   health; execution remains outbox/queue based.
-3. **Recycle-bin retention policy UI** — display permanent-purge time and add
+2. **Recycle-bin retention policy UI** — display permanent-purge time and add
    a guarded Root-only purge job, never an immediate destructive action.
-4. **Plan comparison and checkout UX** — show active plan/limits/usage, make
+3. **Plan comparison and checkout UX** — show active plan/limits/usage, make
    upgrade path explicit, and expose pending/paid/failed transaction state in
    both Root and Studio.
-5. **Capability maturity checks** — each catalog feature must publish a
+4. **Capability maturity checks** — each catalog feature must publish a
    capability contract with required tables, routes, permissions and health
    check; unsupported features remain disabled instead of a visual placeholder.
-6. **Application settings hardening** — add notification defaults, branding,
+5. **Application settings hardening** — add notification defaults, branding,
    retention, privacy/registration, domain and environment readiness into one
    saveable settings contract.
-7. **Root integration observability** — provider secret rotation history,
+6. **Root integration observability** — provider secret rotation history,
    last validation, health state and alerting for SMTP, OAuth, AI and payment.
 
 ## Safety rules

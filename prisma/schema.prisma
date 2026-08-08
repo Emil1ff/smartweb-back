@@ -147,6 +147,20 @@ enum NotificationAudience {
   ALL
 }
 
+enum NotificationAutomationTrigger {
+  BILLING_PAST_DUE
+  EMAIL_VERIFICATION_REMINDER
+  WORKSPACE_STORAGE_THRESHOLD
+  OUTBOX_FAILURE
+}
+
+enum NotificationAutomationRunStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+  SKIPPED
+}
+
 enum ApplicationType {
   DASHBOARD
   LANDING_PAGE
@@ -372,7 +386,7 @@ model User {
   updatedBy         String?
   deletedBy         String?
 
-  defaultLanguage              Language?                @relation(fields: [defaultLanguageId], references: [id])
+  defaultLanguage              Language?                    @relation(fields: [defaultLanguageId], references: [id])
   profile                      UserProfile?
   roles                        UserRole[]
   refreshTokens                RefreshToken[]
@@ -388,16 +402,17 @@ model User {
   claims                       UserClaim[]
   blacklistedTokens            BlacklistedToken[]
   workspaceMemberships         WorkspaceMembership[]
-  createdWorkspaces            Workspace[]              @relation("WorkspaceCreator")
-  sentNotifications            Notification[]           @relation("NotificationCreator")
+  createdWorkspaces            Workspace[]                  @relation("WorkspaceCreator")
+  sentNotifications            Notification[]               @relation("NotificationCreator")
   notifications                UserNotification[]
-  createdApplications          Application[]            @relation("ApplicationCreator")
+  createdApplications          Application[]                @relation("ApplicationCreator")
   previewTokens                PreviewToken[]
   applicationMemberships       ApplicationMembership[]
-  acceptedAppInvitations       ApplicationInvitation[]  @relation("ApplicationInvitationAcceptor")
-  personalWorkspaces           Workspace[]              @relation("PersonalWorkspaceOwner")
-  acceptedWorkspaceInvitations WorkspaceInvitation[]    @relation("WorkspaceInvitationAcceptor")
-  createdFileAssets            FileAsset[]              @relation("FileAssetCreator")
+  acceptedAppInvitations       ApplicationInvitation[]      @relation("ApplicationInvitationAcceptor")
+  personalWorkspaces           Workspace[]                  @relation("PersonalWorkspaceOwner")
+  acceptedWorkspaceInvitations WorkspaceInvitation[]        @relation("WorkspaceInvitationAcceptor")
+  createdFileAssets            FileAsset[]                  @relation("FileAssetCreator")
+  notificationAutomationRules  NotificationAutomationRule[] @relation("NotificationAutomationRuleCreator")
 
   @@index([deletedAt])
 }
@@ -535,6 +550,55 @@ model UserNotification {
   @@unique([notificationId, userId])
   @@index([userId, readAt, createdAt])
   @@index([notificationId])
+}
+
+model NotificationAutomationRule {
+  id              String                           @id @default(uuid()) @db.Uuid
+  name            String
+  description     String?
+  trigger         NotificationAutomationTrigger
+  templateKey     String
+  isActive        Boolean                          @default(false)
+  sendInApp       Boolean                          @default(true)
+  sendEmail       Boolean                          @default(true)
+  intervalMinutes Int                              @default(60)
+  cooldownMinutes Int                              @default(1440)
+  config          Json                             @default("{}")
+  lastRunAt       DateTime?
+  nextRunAt       DateTime?
+  lastRunStatus   NotificationAutomationRunStatus?
+  lastError       String?
+  version         Int                              @default(1)
+  createdBy       String                           @db.Uuid
+  createdAt       DateTime                         @default(now())
+  updatedAt       DateTime                         @updatedAt
+  deletedAt       DateTime?
+
+  creator User                        @relation("NotificationAutomationRuleCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+  runs    NotificationAutomationRun[]
+
+  @@index([isActive, nextRunAt])
+  @@index([trigger, deletedAt])
+  @@index([createdAt])
+}
+
+model NotificationAutomationRun {
+  id             String                          @id @default(uuid()) @db.Uuid
+  ruleId         String                          @db.Uuid
+  windowKey      String
+  status         NotificationAutomationRunStatus @default(RUNNING)
+  matchedCount   Int                             @default(0)
+  recipientCount Int                             @default(0)
+  emailSent      Int                             @default(0)
+  error          String?
+  startedAt      DateTime                        @default(now())
+  completedAt    DateTime?
+
+  rule NotificationAutomationRule @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+
+  @@unique([ruleId, windowKey])
+  @@index([ruleId, startedAt])
+  @@index([status, startedAt])
 }
 
 model Workspace {

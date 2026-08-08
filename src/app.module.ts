@@ -43,6 +43,7 @@ import { DomainsModule } from '@/modules/domains/domains.module';
 import { BillingModule } from '@/modules/billing/billing.module';
 import { IntegrationsModule } from '@/modules/integrations/integrations.module';
 import { AiBuilderModule } from '@/modules/ai-builder/ai-builder.module';
+import { NotificationAutomationModule } from '@/modules/notification-automation/notification-automation.module';
 
 @Module({
   imports: [
@@ -89,6 +90,7 @@ import { AiBuilderModule } from '@/modules/ai-builder/ai-builder.module';
     CapabilitiesModule,
     PlatformDashboardModule,
     BillingModule,
+    NotificationAutomationModule,
     IntegrationsModule,
     AiBuilderModule,
     DomainsModule,

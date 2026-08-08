@@ -5,6 +5,9 @@ export const NOTIFICATION_TEMPLATE_KEYS = [
   'SYSTEM_MAINTENANCE',
   'SYSTEM_ANNOUNCEMENT',
   'WELCOME',
+  'EMAIL_VERIFICATION_REMINDER',
+  'WORKSPACE_STORAGE_THRESHOLD',
+  'OUTBOX_FAILURE',
 ] as const;
 
 export type NotificationTemplateKey =
@@ -66,6 +69,39 @@ export const NOTIFICATION_TEMPLATES: Record<
     actionUrl: '/studio/workspaces',
     marketing: false,
     variables: ['name'],
+  },
+  EMAIL_VERIFICATION_REMINDER: {
+    key: 'EMAIL_VERIFICATION_REMINDER',
+    label: 'Email verification reminder',
+    type: NotificationType.WARNING,
+    title: 'Verify your email address',
+    message:
+      'Your SmartWeb email address is still unverified. Verify it to keep account recovery and security notifications available.',
+    actionUrl: '/verify-email',
+    marketing: false,
+    variables: [],
+  },
+  WORKSPACE_STORAGE_THRESHOLD: {
+    key: 'WORKSPACE_STORAGE_THRESHOLD',
+    label: 'Workspace storage threshold',
+    type: NotificationType.WARNING,
+    title: 'Storage usage warning: {{workspaceName}}',
+    message:
+      '{{workspaceName}} is using {{usedMb}} MB of storage and has reached the configured warning threshold.',
+    actionUrl: '/studio/workspaces',
+    marketing: false,
+    variables: ['workspaceName', 'usedMb'],
+  },
+  OUTBOX_FAILURE: {
+    key: 'OUTBOX_FAILURE',
+    label: 'Delivery infrastructure warning',
+    type: NotificationType.SECURITY,
+    title: 'SmartWeb delivery queue requires attention',
+    message:
+      '{{failedCount}} event(s) entered the dead-letter queue during the monitored period. Review platform health and integration credentials.',
+    actionUrl: '/admin/integrations',
+    marketing: false,
+    variables: ['failedCount'],
   },
 };
 
