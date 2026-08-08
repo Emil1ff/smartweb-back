@@ -43,4 +43,31 @@ describe('PublicSitesService', () => {
     });
     expect(findFirst).not.toHaveBeenCalled();
   });
+
+  it('resolves a legacy application id to its canonical slug', async () => {
+    findFirst.mockResolvedValue({
+      id: '077cd8c3-9e9e-4fa6-b90a-802092d42114',
+      name: 'SmartCare Hospital',
+      slug: 'smartcare-hospital',
+      visibility: ApplicationVisibility.PUBLIC,
+      defaultLanguage: 'az',
+      publishedVersion: 5,
+    });
+
+    await expect(
+      service.resolveApplication(
+        'az',
+        '077cd8c3-9e9e-4fa6-b90a-802092d42114',
+      ),
+    ).resolves.toMatchObject({
+      data: { canonicalPath: '/sites/smartcare-hospital' },
+    });
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: '077cd8c3-9e9e-4fa6-b90a-802092d42114',
+        }),
+      }),
+    );
+  });
 });

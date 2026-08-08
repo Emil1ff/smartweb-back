@@ -1,4 +1,4 @@
-import { Controller, Get, Header, Param } from '@nestjs/common';
+import { Controller, Get, Header, Param, ParseUUIDPipe } from '@nestjs/common';
 import { ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
 import { SupportedLanguagePipe } from '@/common/pipes/supported-language.pipe';
 import { OptionalAuth } from '@/modules/auth/decorators/optional-auth.decorator';
@@ -10,6 +10,18 @@ import { PublicSitesService } from '@/modules/publishing/services/public-sites.s
 @Controller(':lang/sites')
 export class PublicSitesController {
   constructor(private readonly sites: PublicSitesService) {}
+
+  @Get('by-application/:applicationId')
+  @Header('Cache-Control', 'public, max-age=60')
+  @ApiOperation({
+    summary: 'Resolve the canonical public site URL by application id',
+  })
+  resolveApplication(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @Param('applicationId', new ParseUUIDPipe()) applicationId: string,
+  ) {
+    return this.sites.resolveApplication(lang, applicationId);
+  }
 
   @Get(':siteSlug')
   @Header('Cache-Control', 'public, max-age=60')

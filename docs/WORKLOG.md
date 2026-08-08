@@ -7,6 +7,7 @@
 - Added public `GET /api/{lang}/sites/{siteSlug}` resolution with active/published checks and a canonical path.
 - Production fallback URLs now use `/sites/{siteSlug}` while verified custom domains continue to take precedence.
 - Backend build, migration status and focused tests (13/13) completed successfully.
+- Legacy UUID links resolve their canonical slug through a dedicated public endpoint, avoiding stale runtime-cache redirects.
 
 ## 2026-08-08 — Platform landing backend production deployment
 

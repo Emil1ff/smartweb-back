@@ -12,9 +12,20 @@ export class PublicSitesService {
     if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 80)
       this.missing();
 
+    return this.resolveWhere(lang, { slug });
+  }
+
+  async resolveApplication(lang: string, applicationId: string) {
+    return this.resolveWhere(lang, { id: applicationId });
+  }
+
+  private async resolveWhere(
+    lang: string,
+    identity: { id?: string; slug?: string },
+  ) {
     const application = await this.prisma.application.findFirst({
       where: {
-        slug,
+        ...identity,
         deletedAt: null,
         status: ApplicationStatus.ACTIVE,
         publishedVersion: { gt: 0 },
