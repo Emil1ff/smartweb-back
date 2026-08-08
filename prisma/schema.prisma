@@ -413,6 +413,8 @@ model User {
   acceptedWorkspaceInvitations WorkspaceInvitation[]        @relation("WorkspaceInvitationAcceptor")
   createdFileAssets            FileAsset[]                  @relation("FileAssetCreator")
   notificationAutomationRules  NotificationAutomationRule[] @relation("NotificationAutomationRuleCreator")
+  platformSubscription         PlatformAccountSubscription?
+  platformPayments             PlatformAccountPayment[]
 
   @@index([deletedAt])
 }
@@ -750,10 +752,11 @@ model PlatformPaymentProvider {
   createdAt             DateTime              @default(now())
   updatedAt             DateTime              @updatedAt
 
-  subscriptions WorkspaceSubscription[]
-  invoices      BillingInvoice[]
-  transactions  PaymentTransaction[]
-  webhookEvents PaymentWebhookEvent[]
+  subscriptions   WorkspaceSubscription[]
+  accountPayments PlatformAccountPayment[]
+  invoices        BillingInvoice[]
+  transactions    PaymentTransaction[]
+  webhookEvents   PaymentWebhookEvent[]
 
   @@index([status, mode])
 }
@@ -867,8 +870,10 @@ model BillingPlan {
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
 
-  subscriptions WorkspaceSubscription[]
-  invoices      BillingInvoice[]
+  subscriptions        WorkspaceSubscription[]
+  accountSubscriptions PlatformAccountSubscription[]
+  accountPayments      PlatformAccountPayment[]
+  invoices             BillingInvoice[]
 
   @@index([status, isPublic])
 }
@@ -897,6 +902,59 @@ model WorkspaceSubscription {
   @@unique([providerId, externalSubscriptionId])
   @@index([planId, status])
   @@index([currentPeriodEnd])
+}
+
+/// SmartWeb SaaS subscription owned by a platform user. This is intentionally
+/// separate from WorkspaceSubscription, which belongs to commerce created by a
+/// customer's own workspace.
+model PlatformAccountSubscription {
+  id                 String                      @id @default(uuid()) @db.Uuid
+  userId             String                      @unique @db.Uuid
+  planId             String                      @db.Uuid
+  status             WorkspaceSubscriptionStatus @default(ACTIVE)
+  currentPeriodStart DateTime?
+  currentPeriodEnd   DateTime?
+  cancelAtPeriodEnd  Boolean                     @default(false)
+  version            Int                         @default(1)
+  createdAt          DateTime                    @default(now())
+  updatedAt          DateTime                    @updatedAt
+
+  user     User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan     BillingPlan              @relation(fields: [planId], references: [id], onDelete: Restrict)
+  payments PlatformAccountPayment[]
+
+  @@index([planId, status])
+  @@index([currentPeriodEnd])
+}
+
+/// Retry-safe SmartWeb checkout ledger. TEST-mode transactions are simulated,
+/// audited and clearly marked; no fake external provider is presented as live.
+model PlatformAccountPayment {
+  id                String                   @id @default(uuid()) @db.Uuid
+  userId            String                   @db.Uuid
+  subscriptionId    String                   @db.Uuid
+  planId            String                   @db.Uuid
+  providerId        String                   @db.Uuid
+  idempotencyKey    String                   @unique
+  externalPaymentId String?
+  status            PaymentTransactionStatus @default(PENDING)
+  amountMinor       Int
+  currency          String                   @default("AZN")
+  simulated         Boolean                  @default(false)
+  checkoutUrl       String?
+  lastErrorCode     String?
+  succeededAt       DateTime?
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+
+  user         User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscription PlatformAccountSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+  plan         BillingPlan                 @relation(fields: [planId], references: [id], onDelete: Restrict)
+  provider     PlatformPaymentProvider     @relation(fields: [providerId], references: [id], onDelete: Restrict)
+
+  @@unique([providerId, externalPaymentId])
+  @@index([userId, status, createdAt])
+  @@index([subscriptionId])
 }
 
 model BillingInvoice {

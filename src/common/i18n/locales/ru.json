@@ -1,4 +1,7 @@
 {
+  "billing.account.overview.retrieved": "Тариф учетной записи SmartWeb успешно получен.",
+  "billing.account.checkout.existing": "Существующая операция оплаты учетной записи успешно возвращена.",
+  "billing.account.checkout.completed": "Тестовая оплата завершена, и тариф учетной записи SmartWeb активирован.",
   "roles.list.retrieved": "Роли успешно получены.",
   "roles.detail.retrieved": "Данные роли успешно получены.",
   "roles.created": "Роль успешно создана.",

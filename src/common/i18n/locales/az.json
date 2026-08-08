@@ -1,4 +1,7 @@
 {
+  "billing.account.overview.retrieved": "SmartWeb hesab planı uğurla əldə edildi.",
+  "billing.account.checkout.existing": "Mövcud hesab ödəniş əməliyyatı uğurla qaytarıldı.",
+  "billing.account.checkout.completed": "Test ödənişi tamamlandı və SmartWeb hesab planı aktivləşdirildi.",
   "roles.list.retrieved": "Rollar uğurla gətirildi.",
   "roles.detail.retrieved": "Rol məlumatları uğurla gətirildi.",
   "roles.created": "Rol uğurla yaradıldı.",

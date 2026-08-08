@@ -156,6 +156,8 @@ export class StartWorkspaceSubscriptionDto {
   idempotencyKey!: string;
 }
 
+export class StartPlatformAccountCheckoutDto extends StartWorkspaceSubscriptionDto {}
+
 export class CancelWorkspaceSubscriptionDto {
   @ApiProperty({ minimum: 1 })
   @IsInt()

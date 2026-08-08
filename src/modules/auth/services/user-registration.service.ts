@@ -31,11 +31,13 @@ export class UserRegistrationService {
     language: LanguageCode,
     input: PreparedUserRegistration,
   ) {
-    const [languageRecord, defaultRole] = await Promise.all([
+    const [languageRecord, defaultRole, freePlan] = await Promise.all([
       tx.language.findUnique({ where: { code: language } }),
       tx.role.findFirst({ where: { isDefault: true, isActive: true } }),
+      tx.billingPlan.findFirst({ where: { code: 'FREE', status: 'ACTIVE' } }),
     ]);
     if (!defaultRole) throw new Error('Default role is not configured.');
+    if (!freePlan) throw new Error('FREE billing plan is not configured.');
 
     return tx.user.create({
       data: {
@@ -53,6 +55,13 @@ export class UserRegistrationService {
         roles: { create: { roleId: defaultRole.id } },
         settings: { create: { languageId: languageRecord?.id } },
         notificationPreferences: { create: {} },
+        platformSubscription: {
+          create: {
+            planId: freePlan.id,
+            status: 'ACTIVE',
+            currentPeriodStart: new Date(),
+          },
+        },
       },
     });
   }

@@ -335,9 +335,13 @@ export class GoogleOAuthService implements OnModuleDestroy {
           where: { isDefault: true },
         });
         if (!defaultRole) throw new Error('Default role is not configured.');
-        const language = await tx.language.findUnique({
-          where: { code: identity.language },
-        });
+        const [language, freePlan] = await Promise.all([
+          tx.language.findUnique({ where: { code: identity.language } }),
+          tx.billingPlan.findFirst({
+            where: { code: 'FREE', status: 'ACTIVE' },
+          }),
+        ]);
+        if (!freePlan) throw new Error('FREE billing plan is not configured.');
         const username = await this.availableUsername(tx, identity);
         user = await tx.user.create({
           data: {
@@ -355,6 +359,13 @@ export class GoogleOAuthService implements OnModuleDestroy {
             roles: { create: { roleId: defaultRole.id } },
             settings: { create: { languageId: language?.id } },
             notificationPreferences: { create: {} },
+            platformSubscription: {
+              create: {
+                planId: freePlan.id,
+                status: 'ACTIVE',
+                currentPeriodStart: new Date(),
+              },
+            },
           },
         });
         action = 'AUTH_GOOGLE_USER_CREATED';

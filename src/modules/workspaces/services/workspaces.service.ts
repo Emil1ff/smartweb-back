@@ -3,7 +3,12 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
-import { Prisma, WorkspaceMemberRole, WorkspaceType } from '@prisma/client';
+import {
+  ApplicationPanelMode,
+  Prisma,
+  WorkspaceMemberRole,
+  WorkspaceType,
+} from '@prisma/client';
 import { randomBytes } from 'crypto';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
@@ -119,8 +124,16 @@ export class WorkspacesService {
           panelMode: deletedWithSameName.panelMode,
         },
       });
-    if (!actor.isRoot)
+    if (!actor.isRoot) {
       await this.entitlements.assertAccountWorkspaceQuota(actor.id);
+      if (dto.panelMode === ApplicationPanelMode.MULTIPLE)
+        await this.entitlements.assertAccountFeatureEnabled(
+          actor.id,
+          'multi_panel.enabled',
+          'MULTI_PANEL_PLAN_REQUIRED',
+          'Çoxpanel iş sahəsi yaratmaq üçün SmartWeb planınızı yüksəldin.',
+        );
+    }
     const slug = dto.slug ?? this.generateSlug(dto.name);
     try {
       const id = await this.prisma.$transaction(async (tx) => {

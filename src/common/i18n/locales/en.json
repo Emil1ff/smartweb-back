@@ -1,4 +1,7 @@
 {
+  "billing.account.overview.retrieved": "SmartWeb account plan retrieved successfully.",
+  "billing.account.checkout.existing": "Existing account checkout returned successfully.",
+  "billing.account.checkout.completed": "Test payment completed and the SmartWeb account plan was activated.",
   "system.status": "IAM foundation is ready.",
   "auth.register.success": "Registration completed successfully.",
   "auth.login.success": "Login completed successfully.",

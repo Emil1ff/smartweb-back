@@ -20,9 +20,11 @@ import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-
 import {
   CancelWorkspaceSubscriptionDto,
   StartWorkspaceSubscriptionDto,
+  StartPlatformAccountCheckoutDto,
 } from '@/modules/billing/dto/billing.dto';
 import { PlatformBillingService } from '@/modules/billing/services/platform-billing.service';
 import { WorkspaceBillingService } from '@/modules/billing/services/workspace-billing.service';
+import { PlatformAccountBillingService } from '@/modules/billing/services/platform-account-billing.service';
 
 @ApiTags('Workspace billing')
 @ApiParam({ name: 'lang', enum: ['az', 'en', 'ru'] })
@@ -31,6 +33,7 @@ export class WorkspaceBillingController {
   constructor(
     private readonly billing: WorkspaceBillingService,
     private readonly platform: PlatformBillingService,
+    private readonly account: PlatformAccountBillingService,
   ) {}
 
   @Public()
@@ -44,6 +47,29 @@ export class WorkspaceBillingController {
   @ApiOperation({ summary: 'List active checkout providers without secrets' })
   listCheckoutProviders(@Param('lang', SupportedLanguagePipe) lang: string) {
     return this.platform.listCheckoutProviders(lang);
+  }
+
+  @ApiBearerAuth()
+  @Get('billing/me')
+  @ApiOperation({ summary: 'Get the current SmartWeb account plan and limits' })
+  accountOverview(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+  ) {
+    return this.account.overview(lang, actor);
+  }
+
+  @ApiBearerAuth()
+  @Post('billing/me/checkout')
+  @ApiOperation({
+    summary: 'Upgrade the SmartWeb account plan using a retry-safe checkout',
+  })
+  accountCheckout(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Body() dto: StartPlatformAccountCheckoutDto,
+  ) {
+    return this.account.checkout(lang, actor, dto);
   }
 
   @ApiBearerAuth()
