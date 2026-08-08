@@ -776,6 +776,19 @@ model PlatformCapabilityPolicy {
   @@index([status])
 }
 
+/// Root-managed content for SmartWeb's own public marketing surface.
+model PlatformMarketingPage {
+  id          String   @id @default("primary")
+  content     Json
+  revision    Int      @default(1)
+  isPublished Boolean  @default(true)
+  updatedById String?  @db.Uuid
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([isPublished])
+}
+
 /// Root-managed infrastructure credentials. The DB contains only encrypted
 /// provider credentials; PLATFORM_SECRETS_MASTER_KEY remains outside the DB.
 model PlatformIntegration {

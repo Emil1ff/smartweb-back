@@ -44,6 +44,7 @@ import { BillingModule } from '@/modules/billing/billing.module';
 import { IntegrationsModule } from '@/modules/integrations/integrations.module';
 import { AiBuilderModule } from '@/modules/ai-builder/ai-builder.module';
 import { NotificationAutomationModule } from '@/modules/notification-automation/notification-automation.module';
+import { PlatformMarketingModule } from '@/modules/platform-marketing/platform-marketing.module';
 
 @Module({
   imports: [
@@ -94,6 +95,7 @@ import { NotificationAutomationModule } from '@/modules/notification-automation/
     IntegrationsModule,
     AiBuilderModule,
     DomainsModule,
+    PlatformMarketingModule,
   ],
   controllers: [AppController],
   providers: [
