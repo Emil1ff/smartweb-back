@@ -276,7 +276,7 @@ export class PlatformDashboardService {
           },
           domains: application.domains,
           url: this.siteUrl(
-            application.id,
+            application.slug,
             application.domains[0]?.hostname,
           ),
           canOpenStudio:
@@ -314,10 +314,10 @@ export class PlatformDashboardService {
     }));
   }
 
-  private siteUrl(applicationId: string, hostname: string | undefined) {
+  private siteUrl(siteSlug: string, hostname: string | undefined) {
     return buildApplicationSiteUrl(
       this.config.get<string>('APP_FRONTEND_URL', 'http://localhost:3001'),
-      applicationId,
+      siteSlug,
       hostname,
     );
   }

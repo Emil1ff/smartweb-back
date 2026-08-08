@@ -29,17 +29,17 @@ describe('public site URL utilities', () => {
     expect(
       buildApplicationSiteUrl(
         'https://smartwebaz.netlify.app',
-        'application-id',
+        'smartcare-hospital',
         'hospital.localhost',
       ),
-    ).toBe('https://smartwebaz.netlify.app/app/application-id/site');
+    ).toBe('https://smartwebaz.netlify.app/sites/smartcare-hospital');
   });
 
   it('keeps a real custom domain as the public site origin', () => {
     expect(
       buildApplicationSiteUrl(
         'https://smartwebaz.netlify.app',
-        'application-id',
+        'smartcare-hospital',
         'hospital.az',
       ),
     ).toBe('https://hospital.az');

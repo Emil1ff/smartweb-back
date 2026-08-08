@@ -23,7 +23,7 @@ export function buildPublicSiteUrl(frontendUrl: string, hostname?: string) {
  */
 export function buildApplicationSiteUrl(
   frontendUrl: string,
-  applicationId: string,
+  siteSlug: string,
   hostname?: string,
 ) {
   const frontend = new URL(frontendUrl);
@@ -36,7 +36,7 @@ export function buildApplicationSiteUrl(
     return buildPublicSiteUrl(frontendUrl, normalized);
   }
 
-  frontend.pathname = `/app/${encodeURIComponent(applicationId)}/site`;
+  frontend.pathname = `/sites/${encodeURIComponent(siteSlug)}`;
   frontend.search = '';
   frontend.hash = '';
   return frontend.toString().replace(/\/$/, '');

@@ -1,5 +1,13 @@
 # Smart Back iş jurnalı
 
+## 2026-08-08 — Global, professional public site slugs
+
+- Application slug is now globally unique, so published sites can be addressed without exposing UUID values.
+- Existing generated suffixes are cleaned by a migration; collisions receive a short deterministic suffix only when necessary.
+- Added public `GET /api/{lang}/sites/{siteSlug}` resolution with active/published checks and a canonical path.
+- Production fallback URLs now use `/sites/{siteSlug}` while verified custom domains continue to take precedence.
+- Backend build, migration status and focused tests (13/13) completed successfully.
+
 ## 2026-08-08 — Platform landing backend production deployment
 
 - Root tərəfindən idarə olunan AZ/EN/RU SmartWeb marketing məzmunu və public

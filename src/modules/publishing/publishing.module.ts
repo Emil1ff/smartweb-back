@@ -18,6 +18,8 @@ import { HostedRuntimeService } from '@/modules/publishing/services/hosted-runti
 import { LandingRuntimeController } from '@/modules/publishing/controllers/landing-runtime.controller';
 import { LandingRuntimePresenter } from '@/modules/publishing/services/landing-runtime.presenter';
 import { LandingRuntimeService } from '@/modules/publishing/services/landing-runtime.service';
+import { PublicSitesController } from '@/modules/publishing/controllers/public-sites.controller';
+import { PublicSitesService } from '@/modules/publishing/services/public-sites.service';
 
 @Module({
   imports: [
@@ -33,6 +35,7 @@ import { LandingRuntimeService } from '@/modules/publishing/services/landing-run
     ApplicationRuntimeController,
     HostedRuntimeController,
     LandingRuntimeController,
+    PublicSitesController,
   ],
   providers: [
     PublishingCompilerService,
@@ -44,6 +47,7 @@ import { LandingRuntimeService } from '@/modules/publishing/services/landing-run
     HostedRuntimeService,
     LandingRuntimePresenter,
     LandingRuntimeService,
+    PublicSitesService,
   ],
 })
 export class PublishingModule {}

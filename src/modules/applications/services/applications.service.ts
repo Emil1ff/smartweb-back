@@ -167,10 +167,11 @@ export class ApplicationsService {
         'Plan limitinə çatdınız. Yeni tətbiq üçün planı yüksəldin.',
       );
     }
-    const slug = dto.slug ?? this.slug(dto.name);
+    const requestedSlug = dto.slug ?? this.slug(dto.name);
     try {
       const applicationId = await this.prisma.$transaction(async (tx) => {
         const workspace = await this.lockWorkspaceTopology(tx, workspaceId);
+        const slug = await this.uniqueSlug(tx, requestedSlug);
         const existingCanonical = await tx.application.findFirst({
           where: {
             workspaceId,
@@ -684,6 +685,19 @@ export class ApplicationsService {
         code: 'APPLICATION_SLUG_INVALID',
         message: 'Application name cannot produce a valid slug.',
       });
-    return `${base}-${Math.random().toString(36).slice(2, 8)}`;
+    return base;
+  }
+
+  private async uniqueSlug(
+    tx: Prisma.TransactionClient,
+    requestedSlug: string,
+  ) {
+    const base = this.slug(requestedSlug);
+    const existing = await tx.application.findUnique({
+      where: { slug: base },
+      select: { id: true },
+    });
+    if (!existing) return base;
+    return `${base.slice(0, 57)}-${Math.random().toString(36).slice(2, 8)}`;
   }
 }
