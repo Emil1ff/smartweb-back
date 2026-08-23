@@ -57,6 +57,16 @@ export class ApplicationsController {
     return this.applications.create(lang, actor, workspaceId, dto);
   }
 
+  @Get('applications/by-slug/:slug')
+  @ApiOperation({ summary: 'Resolve a dashboard application by its slug' })
+  getBySlug(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('slug') slug: string,
+  ) {
+    return this.applications.getBySlug(lang, actor, slug);
+  }
+
   @Get('applications/:applicationId')
   get(
     @Param('lang', SupportedLanguagePipe) lang: string,

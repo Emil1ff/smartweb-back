@@ -24,9 +24,27 @@ export class ApplicationPolicyService {
     roles?: WorkspaceMemberRole[],
     includeDeleted = false,
   ) {
+    return this.requireWhere(actor, { id: applicationId }, roles, includeDeleted);
+  }
+
+  async requireBySlug(
+    actor: AuthenticatedUser,
+    slug: string,
+    roles?: WorkspaceMemberRole[],
+    includeDeleted = false,
+  ) {
+    return this.requireWhere(actor, { slug }, roles, includeDeleted);
+  }
+
+  private async requireWhere(
+    actor: AuthenticatedUser,
+    identity: { id?: string; slug?: string },
+    roles?: WorkspaceMemberRole[],
+    includeDeleted = false,
+  ) {
     const application = await this.prisma.application.findFirst({
       where: {
-        id: applicationId,
+        ...identity,
         ...(includeDeleted ? {} : { deletedAt: null }),
         ...(actor.isRoot
           ? {}
