@@ -145,6 +145,17 @@ export class ApplicationsService {
     });
   }
 
+  async getBySlug(lang: string, actor: AuthenticatedUser, slug: string) {
+    const { application, role } = await this.policy.requireBySlug(
+      actor,
+      slug,
+    );
+    return this.response(lang, 'applications.detail.retrieved', {
+      application,
+      membershipRole: role,
+    });
+  }
+
   async create(
     lang: string,
     actor: AuthenticatedUser,
