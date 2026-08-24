@@ -6,6 +6,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { RootOnly } from '@/common/decorators/root-only.decorator';
+import { Permissions } from '@/common/decorators/permissions.decorator';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SupportedLanguagePipe } from '@/common/pipes/supported-language.pipe';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
@@ -30,7 +31,7 @@ export class PlatformDashboardController {
   }
 
   @Get('sites')
-  @RootOnly()
+  @Permissions('Sites.View')
   @ApiOperation({
     summary: 'List all published SmartWeb sites',
     description:

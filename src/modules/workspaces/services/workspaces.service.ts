@@ -41,8 +41,12 @@ export class WorkspacesService {
   ) {}
 
   async list(lang: string, actor: AuthenticatedUser, query: ListWorkspacesDto) {
-    const canViewPlatformRegistry =
-      actor.isRoot || actor.roles.includes('ADMIN');
+    // Not just the seeded ADMIN role: any custom role Root grants the
+    // Workspaces.View permission to (via Access Control) should see the
+    // full platform registry too, not just their own memberships.
+    const hasPlatformWorkspacesView =
+      actor.permissions.includes('Workspaces.View');
+    const canViewPlatformRegistry = actor.isRoot || hasPlatformWorkspacesView;
     const rows = await this.repository.listForUser(
       actor.id,
       canViewPlatformRegistry,
@@ -55,8 +59,7 @@ export class WorkspacesService {
           workspace,
           actor.isRoot
             ? 'ROOT'
-            : actor.roles.includes('ADMIN') &&
-                workspace.memberships.length === 0
+            : hasPlatformWorkspacesView && workspace.memberships.length === 0
               ? 'PLATFORM_ADMIN'
               : WorkspaceRepository.effectiveRole(false, workspace.memberships),
         ),
