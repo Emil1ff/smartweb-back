@@ -1,7 +1,12 @@
 import { Body, Controller, Get, Param, Put } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import {
+  ApiBearerAuth,
+  ApiOperation,
+  ApiParam,
+  ApiTags,
+} from '@nestjs/swagger';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
-import { RootOnly } from '@/common/decorators/root-only.decorator';
+import { Permissions } from '@/common/decorators/permissions.decorator';
 import { SupportedLanguagePipe } from '@/common/pipes/supported-language.pipe';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { Public } from '@/modules/auth/decorators/public.decorator';
@@ -25,18 +30,21 @@ export class PlatformMarketingPublicController {
 @ApiTags('Platform marketing admin')
 @ApiBearerAuth()
 @ApiParam({ name: 'lang', enum: ['az', 'en', 'ru'] })
-@RootOnly()
 @Controller(':lang/platform/marketing/admin')
 export class PlatformMarketingAdminController {
   constructor(private readonly marketing: PlatformMarketingService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Get all localized marketing content for Root editor' })
+  @Permissions('Marketing.View')
+  @ApiOperation({
+    summary: 'Get all localized marketing content for Root editor',
+  })
   page(@Param('lang', SupportedLanguagePipe) lang: string) {
     return this.marketing.adminPage(lang);
   }
 
   @Put()
+  @Permissions('Marketing.Manage')
   @ApiOperation({ summary: 'Update one locale of SmartWeb marketing content' })
   update(
     @Param('lang', SupportedLanguagePipe) lang: string,

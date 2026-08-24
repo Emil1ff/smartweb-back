@@ -14,7 +14,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
-import { RootOnly } from '@/common/decorators/root-only.decorator';
+import { Permissions } from '@/common/decorators/permissions.decorator';
 import { SupportedLanguagePipe } from '@/common/pipes/supported-language.pipe';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
@@ -26,12 +26,12 @@ import { PlatformCapabilitiesService } from '@/modules/capabilities/services/pla
 @ApiTags('Platform capabilities')
 @ApiBearerAuth()
 @ApiParam({ name: 'lang', enum: ['az', 'en', 'ru'] })
-@RootOnly()
 @Controller(':lang/platform/capabilities')
 export class PlatformCapabilitiesController {
   constructor(private readonly capabilities: PlatformCapabilitiesService) {}
 
   @Get()
+  @Permissions('Capabilities.View')
   @ApiOperation({
     summary: 'List catalog capabilities with Root platform policy',
     description:
@@ -42,7 +42,10 @@ export class PlatformCapabilitiesController {
   }
 
   @Put(':key')
-  @ApiOperation({ summary: 'Upsert platform enable/disable policy for a capability' })
+  @Permissions('Capabilities.Manage')
+  @ApiOperation({
+    summary: 'Upsert platform enable/disable policy for a capability',
+  })
   upsert(
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,
@@ -54,6 +57,7 @@ export class PlatformCapabilitiesController {
 
   @Post(':key/enable')
   @HttpCode(200)
+  @Permissions('Capabilities.Manage')
   enable(
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,
@@ -65,6 +69,7 @@ export class PlatformCapabilitiesController {
 
   @Post(':key/disable')
   @HttpCode(200)
+  @Permissions('Capabilities.Manage')
   disable(
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,

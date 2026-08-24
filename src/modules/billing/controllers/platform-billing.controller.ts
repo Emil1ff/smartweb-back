@@ -16,7 +16,7 @@ import {
   ApiTags,
 } from '@nestjs/swagger';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
-import { RootOnly } from '@/common/decorators/root-only.decorator';
+import { Permissions } from '@/common/decorators/permissions.decorator';
 import { SupportedLanguagePipe } from '@/common/pipes/supported-language.pipe';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
@@ -33,7 +33,6 @@ import { PlatformBillingService } from '@/modules/billing/services/platform-bill
 @ApiTags('Platform billing')
 @ApiBearerAuth()
 @ApiParam({ name: 'lang', enum: ['az', 'en', 'ru'] })
-@RootOnly()
 @Controller(':lang/platform/billing')
 export class PlatformBillingController {
   constructor(
@@ -42,11 +41,13 @@ export class PlatformBillingController {
   ) {}
 
   @Get('providers')
+  @Permissions('Billing.View')
   listProviders(@Param('lang', SupportedLanguagePipe) lang: string) {
     return this.billing.listProviders(lang);
   }
 
   @Put('providers/:key')
+  @Permissions('Billing.Manage')
   upsertProvider(
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,
@@ -58,6 +59,7 @@ export class PlatformBillingController {
 
   @Post('providers/:key/activate')
   @HttpCode(200)
+  @Permissions('Billing.Manage')
   activateProvider(
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,
@@ -69,6 +71,7 @@ export class PlatformBillingController {
 
   @Post('providers/:key/disable')
   @HttpCode(200)
+  @Permissions('Billing.Manage')
   disableProvider(
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,
@@ -79,11 +82,13 @@ export class PlatformBillingController {
   }
 
   @Get('plans')
+  @Permissions('Billing.View')
   listPlans(@Param('lang', SupportedLanguagePipe) lang: string) {
     return this.billing.listPlans(lang);
   }
 
   @Put('plans/:code')
+  @Permissions('Billing.Manage')
   upsertPlan(
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,
@@ -94,11 +99,13 @@ export class PlatformBillingController {
   }
 
   @Get('commerce-workspaces')
+  @Permissions('Billing.View')
   listCommerceWorkspaces(@Param('lang', SupportedLanguagePipe) lang: string) {
     return this.billing.listCommerceWorkspaces(lang);
   }
 
   @Put('workspaces/:workspaceId/commerce')
+  @Permissions('Billing.Manage')
   setWorkspaceCommerce(
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,
@@ -109,6 +116,7 @@ export class PlatformBillingController {
   }
 
   @Get('transactions')
+  @Permissions('Billing.View')
   listTransactions(
     @Param('lang', SupportedLanguagePipe) lang: string,
     @Query() query: ListBillingTransactionsDto,
@@ -121,6 +129,7 @@ export class PlatformBillingController {
   @ApiOperation({
     summary: 'Confirm a MANUAL payment and activate its workspace subscription',
   })
+  @Permissions('Billing.Manage')
   confirmManual(
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,
@@ -136,6 +145,7 @@ export class PlatformBillingController {
     summary:
       'Mark overdue ACTIVE/TRIALING subscriptions as PAST_DUE and notify workspace owners',
   })
+  @Permissions('Billing.Manage')
   runDunning(
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,
