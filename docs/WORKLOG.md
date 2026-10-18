@@ -57,6 +57,43 @@ Yoxlama:
   tətbiq etdi. Backend AZ/EN/RU locale pariteti hər dildə `330` açar, production
   dependency audit-i `0` vulnerability və `git diff --check` təmiz nəticə verdi.
 
+Deployment statusu:
+
+- Code commit-i `11a53138c458e3d93ac7eb69e713fc5f46025ee4` backend
+  `main` branch-inə push edildi. Azure VM-dəki təmiz `deploy-production`
+  branch-i doğrulanmış Git bundle ilə exact həmin SHA-ya fast-forward olundu;
+  server worktree-si deploy-dan sonra da təmiz qaldı.
+- Pre-deploy və app/Nginx dayandırıldıqdan sonrakı final PostgreSQL dump-ları
+  `/home/azureuser/backups/smart-back-20261018T185558Z-1871e43-to-11a5313`
+  altında saxlanıldı. Hər ikisi `1,484,530` byte-dır və `sha256sum -c` ilə
+  doğrulandı: ilkin dump
+  `768674621c40310292d9d75f46386f4909dcea7b4d8797e907a45cd02349fc98`,
+  final dump isə
+  `c565f0d960d0c3f4006b9eb0ab9d53717820c9365ffd4e0ba8aaa67304ca330f`
+  hash-ına malikdir. Backup qovluğu mode `700`, bütün iç artefaktlar mode `600`
+  saxlanılır.
+- Əvvəlki app image-i rollback üçün
+  `sha256:45e57f52a4e062ea33cb85baa9a3c0080338dc3374f190e5bb8fd4afe63d49b9`,
+  yeni production app image-i isə
+  `sha256:4a4b05f6023aea0c8807fa5045e557a9014ba1d62c32f2925cbe28bbb24d953d`
+  kimi doğrulandı. Release yeni migration daşımır; production `63` finished,
+  `0` unresolved və ayrıca `1` tarixi rolled-back migration row-u ilə aktualdır.
+- App, PostgreSQL və Redis healthy, Nginx running, app/PostgreSQL/Redis restart
+  count-ları `0` qaldı. Origin və Netlify edge-də ready/OpenAPI probe-ları `200`,
+  canlı OpenAPI `313 operation / 147 schema`, SmartCare yolu `0` və generic
+  appointment provider yolu mövcud nəticə verdi. Dummy application üçün generic
+  route auth-sız `401`, retired SmartCare route-u isə həm origin, həm edge-də
+  `404` qaytardı.
+- İlk post-deploy shell yoxlaması yanlış `/api/docs-json` origin yolunu çağırdığı
+  üçün rollout artıq healthy olduqdan sonra non-zero bitdi; doğru origin yolu
+  `/docs-json` ilə təkrar probe `200` qaytardı. Bu, deploy rollback-i və ya ikinci
+  migration run-u tələb etmədi.
+- GitHub Actions run `39156317669` account-level startup/billing blokuna görə heç
+  bir job başlamadan `startup_failure` ilə bitdi. Remote CI yaşıl sayılmır;
+  release sübutu lokal tam gate, exact-SHA rollout, doğrulanmış backup və canlı
+  probe-lardır. SMTP/Resend activation və origin `443` TLS əvvəlki kimi ayrıca
+  operator işidir və bu deploy ilə tamamlanmış sayılmır.
+
 ## 2026-10-18 — Generic workspace komanda UX-i və dəvət məktubu
 
 - SmartWeb generic multi-tenant application builder olaraq saxlanıldı; bu iş

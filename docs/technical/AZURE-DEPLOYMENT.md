@@ -464,6 +464,45 @@ prototype, but it is retired from the current runtime; its retained phase-1
 database storage is not an active capability. SmartWeb remains a
 vertical-agnostic no-code application builder.
 
+The subsequent vertical-boundary release
+`11a53138c458e3d93ac7eb69e713fc5f46025ee4` was deployed on 2026-10-18 from a
+verified Git bundle to the clean `deploy-production` branch. It removes the
+retired SmartCare runtime/API surface while preserving generic
+`scheduling.appointments` and the already-applied phase-1 storage. The fresh
+read-only preflight was `0|0|0|0|0|0`, so no production installation required
+legacy-config remediation and no retained clinical/profile row was deleted or
+rewritten.
+
+The release backup is
+`/home/azureuser/backups/smart-back-20261018T185558Z-1871e43-to-11a5313`.
+Both the live preflight and final stopped-writer custom-format dumps are
+`1,484,530` bytes. Their SHA-256 values are respectively
+`768674621c40310292d9d75f46386f4909dcea7b4d8797e907a45cd02349fc98` and
+`c565f0d960d0c3f4006b9eb0ab9d53717820c9365ffd4e0ba8aaa67304ca330f`;
+both checksum files pass `sha256sum -c`. The backup directory is mode `700`
+and every contained artifact is mode `600`. The rollback image is
+`sha256:45e57f52a4e062ea33cb85baa9a3c0080338dc3374f190e5bb8fd4afe63d49b9`;
+the deployed app image is
+`sha256:4a4b05f6023aea0c8807fa5045e557a9014ba1d62c32f2925cbe28bbb24d953d`.
+
+This release carries no new migration. Production remained at `63` finished,
+`0` unresolved migrations plus one separate historical rolled-back row. App,
+PostgreSQL and Redis were healthy with zero restart counts, and Nginx was
+running. Origin and Netlify-edge ready/OpenAPI probes returned `200`; both live
+OpenAPI documents contained `313` operations, `147` schemas, zero SmartCare
+paths and the generic appointment-provider path. An unauthenticated request to
+that generic path returned `401`; the retired SmartCare path returned `404` on
+both surfaces. The initial ad-hoc post-deploy script probed the incorrect origin
+path `/api/docs-json` and exited non-zero after the healthy rollout; the correct
+origin endpoint `/docs-json` was immediately verified as `200`. No rollback or
+additional migration was necessary.
+
+GitHub Actions run `39156317669` failed at startup before any job ran because of
+the account-level Actions billing lock, so it is not a green CI signal. The
+release is supported instead by the recorded local full gate, verified bundle,
+backup, exact-SHA runtime and live probes. SMTP/Resend operator activation and
+standard origin port `443` TLS remain open deployment gates.
+
 ### Post-deploy verification
 
 Replace the host below with the real public API domain:
