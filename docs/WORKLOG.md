@@ -28,6 +28,25 @@
 - Buraxılış sənədləri SmartCare authority-si, database invariant-ləri, frontend
   handoff-u, traceability və autentifikasiya olmayan VM üçün doğrulanmış Git
   bundle deployment/backup proseduru ilə yeniləndi.
+- Release code commit-i `e85446a` backend `main` branch-inə push edildi və Azure
+  VM-dəki təmiz `deploy-production` branch-i doğrulanmış Git bundle ilə həmin
+  SHA-ya fast-forward olundu. Serverdə şəxsi Git credential saxlanılmadı.
+- Migration-dan əvvəl
+  `/home/azureuser/backups/smart-back-20261018T141207Z-e85446a` altında env
+  permission-ları və əvvəlki release SHA-sı ilə birlikdə həm live preflight, həm
+  də app/Nginx dayandırıldıqdan sonrakı final custom-format PostgreSQL dump-u
+  saxlanıldı. Hər iki dump `pg_restore --list` ilə oxundu; preflight SHA-256
+  `f19948c65beb53bd1b22c8541353db85e9b8fbbeb6daf8c1302d60f8073e8344`, final
+  SHA-256 isə
+  `dc3d264b29e366a80a1c86cfb21feca58acd00ded600e72e4c7ea5ec088f4212` oldu.
+- Yeni image köhnə app işləyərkən build edildi, sonra no-old-binary pəncərəsində
+  SmartCare və forward-only drift reconciliation migration-ları tətbiq olundu.
+  Production `62/62` migration-a və üç SmartCare cədvəlinə çatdı; PostgreSQL,
+  Redis və file volume-ları qorundu.
+- App/PostgreSQL/Redis healthy, Nginx running və bütün container restart count-ları
+  `0` qaldı. Public origin və Netlify HTTPS proxy üzərindən live/ready/docs-json
+  `200`, OpenAPI `312 operation / 147 schema` və altı SmartCare yolu qaytardı;
+  token-siz SmartCare probe-u gözlənildiyi kimi `401` ilə fail-closed oldu.
 
 ## 2026-10-18 — Resend transactional e-poçt buraxılışının hazırlanması
 
