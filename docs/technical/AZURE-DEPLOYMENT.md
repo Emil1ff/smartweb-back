@@ -112,6 +112,7 @@ git rev-parse HEAD > "$release_backup/release-before.txt"
 cp --preserve=mode .env.production "$release_backup/.env.production"
 docker compose -f docker-compose.prod.yml exec -T postgres \
   sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
+  < /dev/null \
   > "$release_backup/database.dump"
 test -s "$release_backup/database.dump"
 docker compose -f docker-compose.prod.yml exec -T postgres \
@@ -216,6 +217,7 @@ docker compose -f docker-compose.prod.yml build app
 docker compose -f docker-compose.prod.yml stop nginx app
 docker compose -f docker-compose.prod.yml exec -T postgres \
   sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
+  < /dev/null \
   > "$release_backup/database-final.dump"
 test -s "$release_backup/database-final.dump"
 docker compose -f docker-compose.prod.yml exec -T postgres \
@@ -224,8 +226,8 @@ docker compose -f docker-compose.prod.yml exec -T postgres \
 test -s "$release_backup/database-final.restore-list.txt"
 sha256sum "$release_backup/database-final.dump" \
   > "$release_backup/database-final.dump.sha256"
-docker compose -f docker-compose.prod.yml run --rm --no-deps app ./node_modules/.bin/prisma migrate deploy
-docker compose -f docker-compose.prod.yml run --rm --no-deps app ./node_modules/.bin/prisma migrate status
+docker compose -f docker-compose.prod.yml run --rm --no-deps app ./node_modules/.bin/prisma migrate deploy < /dev/null
+docker compose -f docker-compose.prod.yml run --rm --no-deps app ./node_modules/.bin/prisma migrate status < /dev/null
 docker compose -f docker-compose.prod.yml up -d app
 docker compose -f docker-compose.prod.yml up -d nginx
 ```
