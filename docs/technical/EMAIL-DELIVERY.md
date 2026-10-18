@@ -142,6 +142,13 @@ DISPATCHING
 - Queue payload-u worker sərhədində runtime validate edilir. Naməlum job tipi,
   əlavə/yanlış field, header control character, səhv URL və ya tarix provider-ə
   çatmadan unrecoverable kimi rədd olunur.
+- Verification, reset, application invitation və workspace invitation job-u
+  delivery üçün one-time URL daşıyır. Bu URL audit log, domain outbox, delivery
+  ledger-in açıq sahələri və strukturlaşdırılmış log-lara yazılmır. Redis/auth-mail
+  queue access-i yalnız tətbiq və operatorlarla məhdudlaşdırılmalıdır; payload
+  completed üçün ən çox 1 gün, failed/replay araşdırması üçün ən çox 7 gün
+  bounded retention qaydasına tabedir və linkin öz expiry-si yenə serverdə
+  authoritative yoxlanır.
 
 ## Webhook və lifecycle kontraktı
 

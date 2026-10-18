@@ -29,7 +29,69 @@ const workspace = (deletedAt: Date | null = null) => ({
   updatedAt: new Date('2026-01-01T00:00:00.000Z'),
   deletedAt,
   _count: { memberships: 1 },
-  memberships: [{ role: WorkspaceMemberRole.OWNER }],
+  memberships: [
+    {
+      id: '40000000-0000-4000-8000-000000000001',
+      role: WorkspaceMemberRole.OWNER,
+      version: 3,
+    },
+  ],
+});
+
+describe('WorkspacesService current membership summary', () => {
+  it('keeps Root authority separate from the actor actual owner membership', async () => {
+    const row = workspace();
+    const repository = { listForUser: jest.fn().mockResolvedValue([row]) };
+    const service = new WorkspacesService(
+      {} as never,
+      repository as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    const response = await service.list('en', actor(true), {
+      includeDeleted: false,
+      deletedOnly: false,
+    });
+
+    expect(response.data.workspaces).toEqual([
+      expect.objectContaining({
+        id: row.id,
+        membershipRole: 'ROOT',
+        currentMembership: row.memberships[0],
+      }),
+    ]);
+  });
+
+  it('returns null current membership for a platform viewer without tenant membership', async () => {
+    const row = { ...workspace(), memberships: [] };
+    const repository = { listForUser: jest.fn().mockResolvedValue([row]) };
+    const platformActor = {
+      ...actor(),
+      permissions: ['Workspaces.View'],
+    };
+    const service = new WorkspacesService(
+      {} as never,
+      repository as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+
+    const response = await service.list('en', platformActor, {
+      includeDeleted: false,
+      deletedOnly: false,
+    });
+
+    expect(response.data.workspaces).toEqual([
+      expect.objectContaining({
+        id: row.id,
+        membershipRole: 'PLATFORM_ADMIN',
+        currentMembership: null,
+      }),
+    ]);
+  });
 });
 
 function harness() {

@@ -28,7 +28,7 @@ export class WorkspaceRepository {
         ...workspaceSummaryInclude,
         memberships: {
           where: { userId, isActive: true },
-          select: { role: true },
+          select: { id: true, role: true, version: true },
           take: 1,
         },
       },
@@ -54,7 +54,7 @@ export class WorkspaceRepository {
         ...workspaceSummaryInclude,
         memberships: {
           where: { userId, isActive: true },
-          select: { role: true },
+          select: { id: true, role: true, version: true },
           take: 1,
         },
       },

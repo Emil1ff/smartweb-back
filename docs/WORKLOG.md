@@ -1,5 +1,48 @@
 # Smart Back iş jurnalı
 
+## 2026-10-18 — Generic workspace komanda UX-i və dəvət məktubu
+
+- SmartWeb generic multi-tenant application builder olaraq saxlanıldı; bu iş
+  optional SmartCare paketinə yox, platformanın Workspace tenant/team authority
+  qatına aiddir.
+- Mövcud member/invitation/ownership endpoint-ləri frontend-də tam lifecycle-a
+  qoşuldu: list, dəvət, revoke, optimistic rol dəyişikliyi, member removal və
+  yalnız `COMPANY` Owner üçün recent-auth tələb edən ownership transfer.
+- Workspace list/detail xülasəsi sorğunu edən şəxsə aid təhlükəsiz
+  `currentMembership { id, role, version }` metadata-sını qaytarır. Bununla
+  MEMBER self-leave real UI əməli oldu və platform Root-un faktiki Owner
+  membership-i effektiv `ROOT` authority-si ilə qarışdırılmadan transfer üçün
+  istifadə edildi; başqa üzv metadata-sı bu xülasədə açılmır.
+- Workspace invitation yaradıldıqdan sonra raw token audit/outbox/log-a
+  yazılmadan `WORKSPACE_INVITATION` auth-mail job-u ilə dəvət olunan ünvana
+  göndərilir. Link yalnız validated `APP_FRONTEND_URL` üzərindəki
+  `/auth/workspace-invitation?token=...` route-una qurulur; workspace adı və
+  expiry AZ/EN/RU məktub mətnində göstərilir.
+- Queue worker payload-u email, dil, header-safe workspace adı, HTTP(S) URL və
+  canonical ISO expiry üzrə fail-closed runtime validate edir. Delivery mövcud
+  provider-independent ledger/idempotency, bounded retry və Resend lifecycle
+  qaydalarından keçir.
+- Mail yalnız invitation transaction-u uğurla bitdikdən sonra enqueue edilir;
+  quota və başqa durable-state xətasında job yaranmır. Raw token yalnız one-time
+  API response/queue delivery payload-unda olur və reducer, audit snapshot-u və
+  domain outbox-a daşınmır.
+
+Yoxlama:
+
+- `npm run check` — Prisma generate/validate, ESLint, 95 suite daxilində 620/620
+  unit test və production build uğurlu oldu.
+- Auth mail parser/producer/processor və workspace invitation service üçün 4
+  fokuslu suite-də 50/50 test ayrıca keçdi; AppModule DI və workspace service
+  yoxlamaları da uğurludur.
+- Legacy migration upgrade gate-i 50 köhnə + 13 yeni migration zəncirini təmiz
+  test DB-də tətbiq etdi və data invariant-larını təsdiqlədi; bu release yeni
+  migration daşımır.
+- AZ/EN/RU backend locale pariteti hər dildə 336 açardır. Production dependency
+  audit-i 0 vulnerability, `git diff --check` təmiz nəticə verdi.
+- DB commit-dən queue enqueue-yə qədər olan qeyri-atomik crash window-u cari
+  release üçün non-blocking məlum riskdir; encrypted transactional delivery
+  outbox və operator resend/status işi roadmap-də açıq saxlanıldı.
+
 ## 2026-10-18 — Generic release-safe schema-change workflow-u
 
 - SmartWeb-in generic multi-tenant application builder-i üçün field constraint/

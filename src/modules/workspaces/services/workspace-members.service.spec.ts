@@ -71,6 +71,8 @@ function harness(
       policy as never,
       context as never,
       {} as never,
+      { enqueue: jest.fn() } as never,
+      { getOrThrow: jest.fn() } as never,
     ),
     prisma,
     policy,
@@ -223,6 +225,49 @@ describe('WorkspaceMembersService removal cascade', () => {
 });
 
 describe('WorkspaceMembersService invitation quota serialization', () => {
+  it('queues a localized one-time invitation only after durable state commits', async () => {
+    const { service, tx, mailProducer, config, invitationExpiresAt } =
+      invitationHarness();
+
+    const result = await service.invite('en', invitationActor(), workspaceId, {
+      email: 'Member@Example.com',
+      role: WorkspaceMemberRole.MEMBER,
+      expiresInHours: 72,
+    });
+
+    const responseInvitation = record(record(record(result).data).invitation);
+    const rawToken = String(responseInvitation.token);
+    expect(rawToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(config.getOrThrow).toHaveBeenCalledWith('APP_FRONTEND_URL');
+    expect(mailProducer.enqueue).toHaveBeenCalledTimes(1);
+    const [jobName, queuedValue] = mailProducer.enqueue.mock.calls[0] as [
+      string,
+      unknown,
+    ];
+    const queuedJob = record(queuedValue);
+    expect(jobName).toBe('workspace-invitation');
+    expect(queuedJob).toMatchObject({
+      type: 'WORKSPACE_INVITATION',
+      to: 'member@example.com',
+      language: 'en',
+      workspaceName: 'Acme Workspace',
+      expiresAt: invitationExpiresAt.toISOString(),
+    });
+    const invitationUrl = new URL(String(queuedJob.invitationUrl));
+    expect(invitationUrl.origin).toBe('https://smartweb.example');
+    expect(invitationUrl.pathname).toBe('/auth/workspace-invitation');
+    expect(invitationUrl.searchParams.get('token')).toBe(rawToken);
+    expect(tx.outboxEvent.create.mock.invocationCallOrder[0]).toBeLessThan(
+      mailProducer.enqueue.mock.invocationCallOrder[0],
+    );
+
+    const durableWrites = JSON.stringify({
+      audit: tx.auditLog.create.mock.calls,
+      outbox: tx.outboxEvent.create.mock.calls,
+    });
+    expect(durableWrites).not.toContain(rawToken);
+  });
+
   it('replaces the same pending reservation before counting a new invite', async () => {
     const { service, tx, entitlements } = invitationHarness();
 
@@ -250,6 +295,27 @@ describe('WorkspaceMembersService invitation quota serialization', () => {
     expect(
       entitlements.assertWithinLimit.mock.invocationCallOrder[0],
     ).toBeLessThan(tx.workspaceInvitation.create.mock.invocationCallOrder[0]);
+  });
+
+  it('does not enqueue mail when the invitation transaction fails', async () => {
+    const { service, entitlements, mailProducer } = invitationHarness();
+    entitlements.assertWithinLimit.mockRejectedValue(
+      new HttpException(
+        { code: 'TEAM_MEMBER_PLAN_LIMIT_REACHED' },
+        HttpStatus.PAYMENT_REQUIRED,
+      ),
+    );
+
+    await expect(
+      service.invite('en', invitationActor(), workspaceId, {
+        email: 'member@example.com',
+        role: WorkspaceMemberRole.MEMBER,
+        expiresInHours: 72,
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'TEAM_MEMBER_PLAN_LIMIT_REACHED' },
+    });
+    expect(mailProducer.enqueue).not.toHaveBeenCalled();
   });
 
   it('accepts a reserved seat without double-counting its own invitation', async () => {
@@ -370,6 +436,7 @@ function invitationActor(overrides: Record<string, unknown> = {}) {
 }
 
 function invitationHarness() {
+  const invitationExpiresAt = new Date(Date.now() + 60_000);
   const invitation = {
     id: 'invitation-id',
     workspaceId,
@@ -377,9 +444,10 @@ function invitationHarness() {
     role: WorkspaceMemberRole.MEMBER,
     status: 'PENDING',
     invitedBy: 'owner-id',
-    expiresAt: new Date(Date.now() + 60_000),
+    expiresAt: invitationExpiresAt,
     workspace: {
       id: workspaceId,
+      name: 'Acme Workspace',
       billingAccountId: 'billing-account-id',
       deletedAt: null,
     },
@@ -425,6 +493,12 @@ function invitationHarness() {
     lockBillingAccount: jest.fn().mockResolvedValue(undefined),
     assertWithinLimit: jest.fn().mockResolvedValue(undefined),
   };
+  const mailProducer = {
+    enqueue: jest.fn().mockResolvedValue({ id: 'mail-job-id' }),
+  };
+  const config = {
+    getOrThrow: jest.fn().mockReturnValue('https://smartweb.example/base/'),
+  };
   const service = new WorkspaceMembersService(
     prisma as never,
     {
@@ -435,8 +509,17 @@ function invitationHarness() {
     } as never,
     { get: jest.fn().mockReturnValue({ ip: '127.0.0.1' }) } as never,
     entitlements as never,
+    mailProducer as never,
+    config as never,
   );
-  return { service, tx, entitlements };
+  return {
+    service,
+    tx,
+    entitlements,
+    mailProducer,
+    config,
+    invitationExpiresAt,
+  };
 }
 
 function dataOf(value: unknown): Record<string, unknown> {

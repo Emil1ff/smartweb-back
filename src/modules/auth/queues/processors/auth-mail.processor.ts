@@ -88,6 +88,14 @@ export class AuthMailProcessor extends WorkerHost {
           text: `${translateMessage('email.application.invitation.intro', data.language)} ${data.applicationName}: ${data.invitationUrl}\n${translateMessage('email.application.invitation.expires', data.language)} ${data.expiresAt}`,
         });
         return;
+      case 'WORKSPACE_INVITATION':
+        await this.mailDelivery.send({
+          ...delivery,
+          to: data.to,
+          subject: `${translateMessage('email.workspace.invitation.subject', data.language)} — ${data.workspaceName}`,
+          text: `${translateMessage('email.workspace.invitation.intro', data.language)} ${data.workspaceName}: ${data.invitationUrl}\n${translateMessage('email.workspace.invitation.expires', data.language)} ${data.expiresAt}`,
+        });
+        return;
       case 'PASSWORD_CHANGED':
         await this.mailDelivery.send({
           ...delivery,

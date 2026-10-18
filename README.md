@@ -34,6 +34,24 @@ npm run start:dev
 
 Environment dəyişənləri üçün `.env.example` faylından istifadə edin.
 
+## Workspace komanda authority-si
+
+Workspace platformanın tenant və komanda sərhədidir; application runtime
+membership-i ilə eyni anlayış deyil. Owner/Admin üzv və dəvət reyestrini idarə
+edir, rol dəyişmə və removal membership `version` ilə qorunur, üzvün çıxarılması
+onun descendant application access-lərini eyni transaction-da suspend edir.
+`COMPANY` ownership transfer-i yalnız cari Owner və recent-auth sessiyası ilə
+mümkündür; `PERSONAL` ownership dəyişməzdir.
+
+Workspace xülasəsindəki effektiv `membershipRole` ilə yanaşı yalnız sorğunu edən
+istifadəçinin `currentMembership` id/rol/version-u qaytarılır. Bu metadata MEMBER
+self-leave və Root-un real Owner olduğu halı optimistic və fail-closed idarə edir.
+
+Workspace invitation qəbul linki validated `APP_FRONTEND_URL` üzərində qurulur
+və auth mail queue vasitəsilə göndərilir. Raw token database-də saxlanmır və
+audit/outbox/log payload-larına daxil edilmir. Mail transport və production
+provider qaydaları üçün [Transactional e-poçt və Resend runbook-u](docs/technical/EMAIL-DELIVERY.md)-na baxın.
+
 ## Yoxlamalar
 
 ```bash

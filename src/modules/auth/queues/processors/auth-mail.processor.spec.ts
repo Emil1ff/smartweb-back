@@ -87,6 +87,51 @@ describe('AuthMailProcessor', () => {
 
   it.each([
     [
+      'az',
+      'İş sahəsi dəvəti — Acme Workspace',
+      'Bu iş sahəsinə qoşulmaq üçün dəvət linkini açın Acme Workspace: https://smartweb.example/auth/workspace-invitation?token=secret\nLinkin son istifadə vaxtı: 2026-10-19T12:00:00.000Z',
+    ],
+    [
+      'en',
+      'Workspace invitation — Acme Workspace',
+      'Open the invitation link to join this workspace Acme Workspace: https://smartweb.example/auth/workspace-invitation?token=secret\nThe link expires at: 2026-10-19T12:00:00.000Z',
+    ],
+    [
+      'ru',
+      'Приглашение в рабочее пространство — Acme Workspace',
+      'Откройте ссылку приглашения, чтобы присоединиться к рабочему пространству Acme Workspace: https://smartweb.example/auth/workspace-invitation?token=secret\nСсылка действительна до: 2026-10-19T12:00:00.000Z',
+    ],
+  ] as const)(
+    'delivers the %s workspace invitation template',
+    async (language, subject, text) => {
+      const send = jest.fn().mockResolvedValue(undefined);
+      const processor = createProcessor(send);
+
+      await processor.process({
+        id: `workspace-invitation-${language}`,
+        data: {
+          type: 'WORKSPACE_INVITATION',
+          to: 'member@example.com',
+          language,
+          workspaceName: 'Acme Workspace',
+          invitationUrl:
+            'https://smartweb.example/auth/workspace-invitation?token=secret',
+          expiresAt: '2026-10-19T12:00:00.000Z',
+        },
+      } as never);
+
+      expect(send).toHaveBeenCalledWith({
+        idempotencyKey: `auth-mail:workspace-invitation-${language}`,
+        messageType: 'WORKSPACE_INVITATION',
+        to: 'member@example.com',
+        subject,
+        text,
+      });
+    },
+  );
+
+  it.each([
+    [
       'reset-password',
       {
         type: 'RESET_PASSWORD',

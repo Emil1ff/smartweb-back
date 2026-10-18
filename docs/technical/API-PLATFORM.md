@@ -4,14 +4,14 @@
 
 | Endpoint                                         | Policy                     | Cədvəllər və transaction                                             |
 | ------------------------------------------------ | -------------------------- | -------------------------------------------------------------------- |
-| `GET /workspaces`                                | platform user              | workspace_memberships + workspaces                                   |
+| `GET /workspaces`                                | platform user              | workspaces + actor-only current membership id/role/version            |
 | `POST /workspaces`                               | entitlement                | W workspace + Owner membership + audit/outbox; personal/company type |
 | `GET /workspaces/{id}`                           | membership                 | workspace + membership + usage summary                               |
 | `PATCH /workspaces/{id}`                         | Owner/Admin                | versioned identity/settings update                                   |
 | `DELETE /workspaces/{id}`                        | Owner + recent auth        | L last owner; soft delete applications cascade workflow; purge job   |
 | `POST /workspaces/{id}/restore`                  | Owner/platform policy      | grace/unique/status check                                            |
 | `GET /workspaces/{id}/members`                   | Owner/Admin                | memberships + safe users cursor                                      |
-| `POST /workspaces/{id}/invitations`              | Owner/Admin + member limit | invitation supersede/create + mail outbox                            |
+| `POST /workspaces/{id}/invitations`              | Owner/Admin + member limit | invitation supersede/create + audit/outbox, sonra one-time mail job  |
 | `GET /workspaces/{id}/invitations`               | Owner/Admin                | safe invitation registry; expired status computed                    |
 | `DELETE /workspaces/{id}/invitations/{inviteId}` | Owner/Admin                | pending invitation revoke + audit/outbox                             |
 | `POST /workspace-invitations/accept`             | invited identity           | L invite; membership upsert; invite consume; audit/event             |
@@ -19,6 +19,28 @@
 | `DELETE /workspaces/{id}/members/{memberId}`     | hierarchy                  | last Owner/self rules; membership disable                            |
 | `POST /workspaces/{id}/transfer-ownership`       | Owner + recent auth        | L workspace/all owners; old/new role atomik; audit/security email    |
 | `GET /workspaces/{id}/usage`                     | Owner/Admin                | usage_counters + entitlements                                        |
+
+Workspace dəvətində Owner `ADMIN|MEMBER`, Admin yalnız `MEMBER` rolu verə
+bilər. Raw 256-bit base64url token database-də SHA-256 hash kimi saxlanır; açıq
+token yalnız create response və mail queue-nun one-time delivery payload-unda
+olur, audit/domain outbox/log-a yazılmır. Link validated `APP_FRONTEND_URL`
+üzərində `/auth/workspace-invitation?token=...` kimi qurulur. Qəbul zamanı token
+replay/expiry, authenticated email identity və `team_members.max` limiti row
+lock altında yenidən yoxlanır.
+
+Member role update/remove və ownership transfer cari membership version-u tələb
+edir. Stale version `WORKSPACE_MEMBERSHIP_VERSION_CONFLICT` qaytarır; client son
+snapshot-u yeniləməli, amma mutation-u avtomatik təkrarlamamalıdır. Member
+removal descendant application membership-lərini eyni transaction-da suspend
+edir. Ownership transfer yalnız `COMPANY` Owner və son 10 dəqiqədə təsdiqlənmiş
+sessiya üçün icazəlidir.
+
+Workspace list/detail xülasəsindəki `membershipRole` platform səviyyəli effektiv
+authority-ni (`ROOT`, `PLATFORM_ADMIN` daxil) göstərir. Ayrı
+`currentMembership` yalnız sorğunu edən istifadəçinin həmin tenant-dakı
+`id/role/version` dəyərlərini və ya `null` qaytarır; digər üzvlərin məlumatını
+açmır. Client MEMBER self-leave və Root-un real Owner membership-i ilə ownership
+transferi üçün məhz bu optimistic metadata-nı istifadə edir.
 
 ## Applications
 

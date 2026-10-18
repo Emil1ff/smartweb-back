@@ -54,6 +54,15 @@ export type ApplicationInvitationJob = {
   expiresAt: string;
 };
 
+export type WorkspaceInvitationJob = {
+  type: 'WORKSPACE_INVITATION';
+  to: string;
+  language: LanguageCode;
+  workspaceName: string;
+  invitationUrl: string;
+  expiresAt: string;
+};
+
 export type PlatformNotificationJob = {
   type: 'PLATFORM_NOTIFICATION';
   to: string;
@@ -67,6 +76,7 @@ export type AuthMailJob =
   | ResetPasswordJob
   | PasswordChangedJob
   | ApplicationInvitationJob
+  | WorkspaceInvitationJob
   | PlatformNotificationJob;
 
 const MAX_EMAIL_LENGTH = 254;
@@ -173,6 +183,31 @@ export function parseAuthMailJob(value: unknown): AuthMailJob | null {
         to: value.to,
         language: value.language,
         applicationName: value.applicationName,
+        invitationUrl: value.invitationUrl,
+        expiresAt: value.expiresAt,
+      };
+
+    case 'WORKSPACE_INVITATION':
+      if (
+        !hasExpectedKeys(value, [
+          'type',
+          'to',
+          'language',
+          'workspaceName',
+          'invitationUrl',
+          'expiresAt',
+        ]) ||
+        !isLanguage(value.language) ||
+        !isHeaderValue(value.workspaceName) ||
+        !isHttpUrl(value.invitationUrl) ||
+        !isIsoDate(value.expiresAt)
+      )
+        return null;
+      return {
+        type: value.type,
+        to: value.to,
+        language: value.language,
+        workspaceName: value.workspaceName,
         invitationUrl: value.invitationUrl,
         expiresAt: value.expiresAt,
       };

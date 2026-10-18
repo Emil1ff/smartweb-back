@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   ApplicationMembershipStatus,
   Prisma,
@@ -30,6 +31,7 @@ import {
 } from '@/modules/workspaces/dto/workspace.dto';
 import { WorkspaceEntitlementService } from '@/modules/billing/services/workspace-entitlement.service';
 import { WorkspacePolicyService } from '@/modules/workspaces/services/workspace-policy.service';
+import { AuthMailProducer } from '@/modules/auth/queues/producers/auth-mail.producer';
 
 @Injectable()
 export class WorkspaceMembersService {
@@ -38,6 +40,8 @@ export class WorkspaceMembersService {
     private readonly policy: WorkspacePolicyService,
     private readonly context: RequestContextService,
     private readonly entitlements: WorkspaceEntitlementService,
+    private readonly mailProducer: AuthMailProducer,
+    private readonly config: ConfigService,
   ) {}
 
   async list(lang: string, actor: AuthenticatedUser, workspaceId: string) {
@@ -205,6 +209,16 @@ export class WorkspaceMembersService {
         true,
       );
       return created;
+    });
+    const language = resolveLanguage(lang);
+    const invitationUrl = this.workspaceInvitationUrl(rawToken);
+    await this.mailProducer.enqueue('workspace-invitation', {
+      type: 'WORKSPACE_INVITATION',
+      to: invitation.email,
+      language,
+      workspaceName: workspace.name,
+      invitationUrl,
+      expiresAt: invitation.expiresAt.toISOString(),
     });
     return this.response(lang, 'workspaces.invitation.created', {
       invitation: {
@@ -761,6 +775,13 @@ export class WorkspaceMembersService {
 
   private hash(token: string) {
     return createHash('sha256').update(token).digest('hex');
+  }
+
+  private workspaceInvitationUrl(token: string) {
+    const frontendUrl = this.config.getOrThrow<string>('APP_FRONTEND_URL');
+    const invitationUrl = new URL('/auth/workspace-invitation', frontendUrl);
+    invitationUrl.searchParams.set('token', token);
+    return invitationUrl.toString();
   }
 
   private invitationMissing(lang: string): never {

@@ -62,6 +62,7 @@ export class WorkspacesService {
             : hasPlatformWorkspacesView && workspace.memberships.length === 0
               ? 'PLATFORM_ADMIN'
               : WorkspaceRepository.effectiveRole(false, workspace.memberships),
+          workspace.memberships[0] ?? null,
         ),
       ),
     });
@@ -74,7 +75,11 @@ export class WorkspacesService {
       id,
     );
     return this.response(lang, 'workspaces.detail.retrieved', {
-      workspace: mapWorkspace(workspace, effectiveRole),
+      workspace: mapWorkspace(
+        workspace,
+        effectiveRole,
+        workspace.memberships[0] ?? null,
+      ),
     });
   }
 
@@ -342,7 +347,11 @@ export class WorkspacesService {
       id,
     );
     return this.response(lang, messageKey, {
-      workspace: mapWorkspace(workspace, effectiveRole),
+      workspace: mapWorkspace(
+        workspace,
+        effectiveRole,
+        workspace.memberships[0] ?? null,
+      ),
     });
   }
 

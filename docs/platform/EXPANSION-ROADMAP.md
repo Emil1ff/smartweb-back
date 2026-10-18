@@ -181,10 +181,16 @@ Request appointment -> reserve slot -> confirm -> check in
 ## R5 — Builder və capability ekosistemi
 
 - [ ] Server-provided capability map ilə bütün frontend action-ları guard et.
-- [ ] Workspace member/invitation/ownership UI-ni tamamla.
+- [x] Workspace member/invitation/ownership UI-ni tamamla: Owner/Admin hierarchy,
+      optimistic role/remove/transfer, recent-auth, quota CTA, auth-preserving
+      acceptance route-u və validated mail queue delivery-si.
 - [ ] Draft capability manager ilə published runtime endpoint-lərini ayır.
 - [ ] Workflow/approval engine və signed webhook delivery.
 - [ ] Durable notification delivery, retry, dead-letter və per-recipient status.
+  Workspace/application invite transaction-u ilə queue enqueue arasında qalan
+  crash window-u encrypted transactional delivery outbox və operator resend/status
+  axını ilə bağla; API-ni DB commit olub mail job yaranmadığı halda qeyri-müəyyən
+  nəticədə qoyma.
 - [ ] Realtime chat və video yalnız relationship authorization hazır olduqdan sonra.
 - [ ] Payments, PDF/e-sign, maps və external API provider-lərini graduation
       gate-ləri ilə mərhələli burax.
