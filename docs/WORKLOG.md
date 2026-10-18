@@ -36,9 +36,26 @@
   yalnız production dependency-lərini, lokal Prisma CLI-ni və compiled seed-i
   saxlayır; Jest, ESLint, Nest CLI və `ts-node` image-ə daşınmır. TypeScript yalnız
   Prisma `7.10.1` CLI/client-in production transitive dependency-si kimi qalır.
-- Kod və sənədlər release üçün hazırlandı; remote push, Resend account/API key,
-  verified sending domain, real inbox testi və Azure deployment bu qeydin
-  yazıldığı anda hələ icra edilməyib.
+- Release `8ef9e8f` backend `main` branch-inə push edildi və Azure VM-də
+  `deploy-production` branch-i həmin commit-ə fast-forward olundu. Migration-dan
+  əvvəl `/home/azureuser/backups/smart-back-20261018T123938Z` altında həm işlək
+  sistemdən preflight dump, həm də app dayandırıldıqdan sonra final custom-format
+  PostgreSQL dump, əvvəlki release SHA-sı və permission-preserving env backup-u
+  saxlanıldı. Final dump SHA-256 dəyəri
+  `226ac57704f28c0dca950611603f47348a425127f5cfda4b73f6a2060586a073` oldu.
+- Köhnə app/Nginx dayandırılaraq `20261018130000`–`20261018194000` migration
+  zənciri bir no-old-binary pəncərəsində tətbiq edildi. Production `60/60`
+  migration-a çatdı; workspace, subscription və payment billing-account
+  backfill-lərində `0` null qaldı. PostgreSQL/Redis/file volume-ları qorundu.
+- Yeni app, PostgreSQL və Redis healthy, Nginx running vəziyyətdədir. Origin və
+  Netlify HTTPS proxy live/ready endpoint-ləri `200`, production OpenAPI isə
+  `306 operation / 143 schema` qaytardı. HTTPS proxy üzərindən imzasız Resend
+  webhook probe-u gözlənildiyi kimi fail-closed
+  `400 RESEND_WEBHOOK_HEADERS_INVALID` oldu.
+- Resend account/API key, verified sending domain, webhook signing secret, real
+  inbox testi və provider activation bu deployun tərkibində edilmədi. Buna görə
+  `SMTP_ENABLED=false` saxlanılıb və provider aktivləşənə qədər gözləyən mail
+  job-larında `SMTP_NOT_CONFIGURED` müşahidəsi gözləniləndir.
 
 ## 2026-08-08 — Global, professional public site slugs
 
