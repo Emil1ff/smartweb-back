@@ -6,10 +6,10 @@ Bu sənəd backend MVP-nin frontend inteqrasiyasına buraxılmadan əvvəl keçm
 
 Backend yalnız aşağıdakı şərtlərin hamısı ödənəndə frontend üçün hazır sayılır:
 
-- 60 Prisma migration boş database-ə uğurla tətbiq olunur;
+- 62 Prisma migration boş database-ə uğurla tətbiq olunur;
 - catalog seed və ROOT bootstrap uğurla tamamlanır;
 - PostgreSQL və Redis readiness yoxlamaları `up` qaytarır;
-- `npm run audit:mvp` daxilindəki 27 suite ardıcıl keçir;
+- `npm run audit:mvp` daxilindəki 28 suite ardıcıl keçir;
 - unit test, ESLint, TypeScript build və Prisma schema drift yoxlamaları təmizdir.
 - `npm run audit:openapi` auth metadata-sı daxil olmaqla frontend kontraktını təsdiqləyir.
 
@@ -49,6 +49,8 @@ Audit aşağıdakı ardıcıllıqla işləyir:
 18. Landing template, single/multi-page, preview/publish, submission və analytics
     lifecycle-ı.
 19. Appointment capability, panel/role sərhədi və paralel slot rezervasiyası.
+20. SmartCare patient/practitioner identity, care-team authority, tenant
+    isolation, optimistic version və strict clinical appointment relationship-i.
 
 Hər suite gözlənən uğurlu cavablarla yanaşı `400`, `401`, `403`, `404`, `409` və `410` mənfi ssenarilərini, DB state dəyişikliklərini və uyğun concurrency invariant-lərini də yoxlayır.
 
@@ -74,8 +76,23 @@ npm run prisma:seed
 $env:DATABASE_URL = $mainDatabaseUrl
 ```
 
-Backend final build-i ayrıca terminalda eyni environment və `PORT=3327` ilə
-başladılır. Sonra audit terminalında:
+Backend final build-i ayrıca terminalda eyni database/Redis environment-i,
+`PORT=3327` və aşağıdakı məcburi test/mail qoruyucuları ilə başladılır. Bu
+auditlər auth mail job-ları yaratdığı üçün server real SMTP konfiqurasiyasını
+inherit etməməlidir:
+
+```powershell
+$env:NODE_ENV = 'test'
+$env:PORT = '3327'
+$env:DATABASE_URL = 'postgresql://postgres:1234@127.0.0.1:5433/smart_back_mvp_audit_run'
+$env:REDIS_HOST = '127.0.0.1'
+$env:REDIS_PORT = '6380'
+$env:SMTP_ENABLED = 'false'
+$env:SMTP_VERIFY_ON_START = 'false'
+npm run start:prod
+```
+
+Sonra audit terminalında:
 
 ```powershell
 $env:DATABASE_URL = 'postgresql://postgres:1234@127.0.0.1:5433/smart_back_mvp_audit_run'
@@ -86,6 +103,8 @@ $env:FILE_APPLICATION_QUOTA_BYTES = '10485760'
 $env:PLATFORM_BASE_DOMAIN = 'smartweb.test'
 $env:GOOGLE_OAUTH_ENABLED = 'false'
 $env:PLATFORM_ACCOUNT_SIMULATED_CHECKOUT_ENABLED = 'true'
+$env:SMTP_ENABLED = 'false'
+$env:SMTP_VERIFY_ON_START = 'false'
 $env:REDIS_HOST = '127.0.0.1'
 $env:REDIS_PORT = '6380'
 $env:LOCAL_ROOT_EMAIL = 'root@smartweb.local'
@@ -97,7 +116,7 @@ npm run audit:mvp
 prosesi üçündür; production environment-də bu flag `false` saxlanmalıdır.
 
 Auditor ilk uğursuz suite-də dayanır və non-zero exit code qaytarır. Bütün
-mərhələlər keçəndə `Backend MVP audit passed (27/27 suites)` nəticəsi buraxılış
+mərhələlər keçəndə `Backend MVP audit passed (28/28 suites)` nəticəsi buraxılış
 sübutudur. Matris panel-auditoriya sərhədini və OpenAPI drift yoxlamasını da
 öz daxilində icra edir.
 
@@ -160,7 +179,7 @@ Tamamilə yeni əsas və retention database-lərində:
 - Prisma CLI, client və PostgreSQL adapter versiyaları `7.9.1` səviyyəsində
   eyniləşdirildi; backend dependency auditində `0` zəiflik qaldı.
 
-## 2026-10-18 buraxılış nəticəsi
+## 2026-10-18 Resend buraxılış nəticəsi
 
 - tamamilə yeni əsas və retention audit bazalarının hər birinə `60/60`
   migration tətbiq edildi, hər iki bazada catalog seed tamamlandı və əsas bazada
@@ -183,3 +202,25 @@ Tamamilə yeni əsas və retention database-lərində:
   Runtime container yalnız production dependency-lərini və compiled Prisma
   seed-i saxlayır; Jest, ESLint, Nest CLI və `ts-node` final image-ə daxil edilmir.
   TypeScript yalnız Prisma CLI/client dependency-si kimi qalır.
+
+## 2026-10-18 SmartCare buraxılış qapısı
+
+- Tamamilə yeni əsas və retention audit database-lərinə `62/62` migration
+  tətbiq edildi; catalog seed, lokal ROOT bootstrap və schema status keçdi.
+- Production build üzərində yekun `audit:mvp` matrisi `28/28` suite nəticəsi ilə
+  `124` saniyədə keçdi. SmartCare auditi owner authorization, tenant isolation,
+  optimistic version, care-team identity, concurrency və strict relationship
+  axınları üzrə `66/66` HTTP yoxlamasını tamamladı.
+- OpenAPI kontraktı `312 operation / 147 schema` səviyyəsinə genişləndi; bütün
+  altı SmartCare endpoint-i, appointment slot və reschedule kontraktları ayrıca
+  yoxlanıldı.
+- Tam Jest matrisi `91/91 suite / 567/567 test`, ESLint, Prisma
+  validate/generate və production build uğurla keçdi. Production dependency
+  auditi `0` zəiflik qaytardı.
+- Legacy upgrade gate-i `50` köhnə migration üzərinə `12` yeni migration-u
+  uğurla tətbiq etdi; yekun `62/62` statusundan sonra Prisma diff nəticəsi
+  `-- This is an empty migration.` oldu.
+- Account-billing auditi FREE auto-assignment, `402` entitlement sərhədi və
+  simulyasiya edilmiş PRO checkout-u; immutable-release auditi published slug,
+  draft gizliliyi, birbaşa silinmə qadağası və parent cascade davranışını ayrıca
+  təsdiqlədi.

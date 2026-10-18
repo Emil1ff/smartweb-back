@@ -294,6 +294,22 @@ enum AppointmentStatus {
   NO_SHOW
 }
 
+enum SmartCareProfileStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum CareTeamAssignmentRole {
+  PRIMARY
+  CONSULTING
+  COVERING
+}
+
+enum CareTeamAssignmentStatus {
+  ACTIVE
+  ENDED
+}
+
 enum BuilderPageType {
   CUSTOM
   DATA_TABLE
@@ -720,6 +736,9 @@ model Application {
   landingMetrics          LandingMetricDaily[]
   appointments            CapabilityAppointment[]
   appointmentAvailability CapabilityAppointmentAvailability[]
+  patientProfiles         PatientProfile[]
+  practitionerProfiles    PractitionerProfile[]
+  careTeamAssignments     CareTeamAssignment[]
   aiBuilderSessions       AiBuilderSession[]
 
   @@index([workspaceId, status, deletedAt])
@@ -1675,8 +1694,11 @@ model ApplicationMembership {
   providedAppointments    CapabilityAppointment[]             @relation("AppointmentProvider")
   bookedAppointments      CapabilityAppointment[]             @relation("AppointmentCustomer")
   appointmentAvailability CapabilityAppointmentAvailability[]
+  patientProfile          PatientProfile?
+  practitionerProfile     PractitionerProfile?
 
   @@unique([applicationId, userId])
+  @@unique([applicationId, id])
   @@index([userId, status, deletedAt])
   @@index([applicationId, role, status, deletedAt])
 }
@@ -1908,33 +1930,116 @@ model CapabilityAppointmentAvailability {
 }
 
 model CapabilityAppointment {
-  id                   String            @id @default(uuid()) @db.Uuid
-  applicationId        String            @db.Uuid
-  capabilityId         String            @db.Uuid
-  providerMembershipId String            @db.Uuid
-  customerMembershipId String            @db.Uuid
-  startAt              DateTime
-  endAt                DateTime
-  timezone             String
-  status               AppointmentStatus @default(PENDING)
-  reason               String?
-  notes                String?
-  cancellationReason   String?
-  cancelledBy          String?           @db.Uuid
-  cancelledAt          DateTime?
-  version              Int               @default(1)
-  createdBy            String            @db.Uuid
-  createdAt            DateTime          @default(now())
-  updatedAt            DateTime          @updatedAt
+  id                    String            @id @default(uuid()) @db.Uuid
+  applicationId         String            @db.Uuid
+  capabilityId          String            @db.Uuid
+  providerMembershipId  String            @db.Uuid
+  customerMembershipId  String            @db.Uuid
+  practitionerProfileId String?           @db.Uuid
+  patientProfileId      String?           @db.Uuid
+  startAt               DateTime
+  endAt                 DateTime
+  timezone              String
+  status                AppointmentStatus @default(PENDING)
+  reason                String?
+  notes                 String?
+  cancellationReason    String?
+  cancelledBy           String?           @db.Uuid
+  cancelledAt           DateTime?
+  version               Int               @default(1)
+  createdBy             String            @db.Uuid
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
 
-  application Application           @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  capability  ApplicationCapability @relation(fields: [applicationId, capabilityId], references: [applicationId, id], onDelete: Cascade)
-  provider    ApplicationMembership @relation("AppointmentProvider", fields: [providerMembershipId], references: [id], onDelete: Restrict)
-  customer    ApplicationMembership @relation("AppointmentCustomer", fields: [customerMembershipId], references: [id], onDelete: Restrict)
+  application         Application           @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  capability          ApplicationCapability @relation(fields: [applicationId, capabilityId], references: [applicationId, id], onDelete: Cascade)
+  provider            ApplicationMembership @relation("AppointmentProvider", fields: [providerMembershipId], references: [id], onDelete: Restrict)
+  customer            ApplicationMembership @relation("AppointmentCustomer", fields: [customerMembershipId], references: [id], onDelete: Restrict)
+  practitionerProfile PractitionerProfile?  @relation(fields: [applicationId, providerMembershipId, practitionerProfileId], references: [applicationId, membershipId, id], onDelete: Cascade)
+  patientProfile      PatientProfile?       @relation(fields: [applicationId, customerMembershipId, patientProfileId], references: [applicationId, membershipId, id], onDelete: Cascade)
 
   @@index([applicationId, providerMembershipId, startAt, endAt, status])
   @@index([applicationId, customerMembershipId, startAt, endAt, status])
+  @@index([applicationId, practitionerProfileId, startAt])
+  @@index([applicationId, patientProfileId, startAt])
   @@index([capabilityId, status, startAt])
+}
+
+model PatientProfile {
+  id                  String                 @id @default(uuid()) @db.Uuid
+  applicationId       String                 @db.Uuid
+  membershipId        String                 @db.Uuid
+  medicalRecordNumber String
+  status              SmartCareProfileStatus @default(ACTIVE)
+  version             Int                    @default(1)
+  createdBy           String                 @db.Uuid
+  updatedBy           String                 @db.Uuid
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+
+  application     Application             @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  membership      ApplicationMembership   @relation(fields: [applicationId, membershipId], references: [applicationId, id], onDelete: Cascade)
+  appointments    CapabilityAppointment[]
+  careAssignments CareTeamAssignment[]
+
+  @@unique([applicationId, id])
+  @@unique([applicationId, membershipId])
+  @@unique([applicationId, membershipId, id])
+  @@unique([applicationId, medicalRecordNumber])
+  @@index([applicationId, status])
+}
+
+model PractitionerProfile {
+  id                 String                 @id @default(uuid()) @db.Uuid
+  applicationId      String                 @db.Uuid
+  membershipId       String                 @db.Uuid
+  practitionerNumber String
+  licenseNumber      String?
+  specialty          String?
+  status             SmartCareProfileStatus @default(ACTIVE)
+  version            Int                    @default(1)
+  createdBy          String                 @db.Uuid
+  updatedBy          String                 @db.Uuid
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+
+  application     Application             @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  membership      ApplicationMembership   @relation(fields: [applicationId, membershipId], references: [applicationId, id], onDelete: Cascade)
+  appointments    CapabilityAppointment[]
+  careAssignments CareTeamAssignment[]
+
+  @@unique([applicationId, id])
+  @@unique([applicationId, membershipId])
+  @@unique([applicationId, membershipId, id])
+  @@unique([applicationId, practitionerNumber])
+  @@unique([applicationId, licenseNumber])
+  @@index([applicationId, status])
+}
+
+model CareTeamAssignment {
+  id                    String                   @id @default(uuid()) @db.Uuid
+  applicationId         String                   @db.Uuid
+  patientProfileId      String                   @db.Uuid
+  practitionerProfileId String                   @db.Uuid
+  role                  CareTeamAssignmentRole   @default(PRIMARY)
+  status                CareTeamAssignmentStatus @default(ACTIVE)
+  startsAt              DateTime                 @default(now())
+  endedAt               DateTime?
+  endReason             String?
+  version               Int                      @default(1)
+  createdBy             String                   @db.Uuid
+  updatedBy             String                   @db.Uuid
+  endedBy               String?                  @db.Uuid
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+
+  application  Application         @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  patient      PatientProfile      @relation(fields: [applicationId, patientProfileId], references: [applicationId, id], onDelete: Cascade)
+  practitioner PractitionerProfile @relation(fields: [applicationId, practitionerProfileId], references: [applicationId, id], onDelete: Cascade)
+
+  @@unique([applicationId, id])
+  @@index([applicationId, patientProfileId, status, startsAt])
+  @@index([applicationId, practitionerProfileId, status, startsAt])
 }
 
 model ApplicationCapabilityPanel {

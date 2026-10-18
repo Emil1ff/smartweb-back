@@ -1,5 +1,34 @@
 # Smart Back iş jurnalı
 
+## 2026-10-18 — SmartCare identity və klinik appointment buraxılış hazırlığı
+
+- Application-scoped `PatientProfile`, `PractitionerProfile` və tarixçəsi
+  silinməyən `CareTeamAssignment` aggregate-ləri əlavə edildi. Composite/triple
+  foreign key-lər klinik identifikatorları tenant və membership sərhədində
+  bağlayır; mutation-lar optimistic version, audit və outbox ilə işləyir.
+- Appointment provider-i opt-in `requireCareRelationship=true` rejimində aktiv
+  native profili və appointment vaxtındakı care-team assignment-ı booking,
+  reschedule və lifecycle transition zamanı yenidən yoxlayır. Generic scheduling
+  geriyə uyğun saxlanıldı və generic cavabdan klinik identifikatorlar çıxarıldı.
+- Appointment state machine `PENDING -> CONFIRMED -> CHECKED_IN -> COMPLETED`
+  ardıcıllığına sərtləşdirildi; `NO_SHOW`, cancellation, check-in pəncərəsi,
+  terminal statuslar və reschedule səlahiyyəti backend policy-si ilə qorunur.
+- Altı SmartCare endpoint-i və reusable relationship policy-si əlavə olundu.
+  SmartCare HTTP auditi owner authorization, tenant isolation, optimistic
+  version, care-team history/concurrency, privacy və hard tenant cleanup üzrə
+  `66/66` yoxlamada keçdi.
+- Tamamilə yeni əsas və retention audit bazalarında `62/62` migration tətbiq
+  edildi. Yekun backend matrisi `28/28` suite-ni `124` saniyədə, OpenAPI auditi
+  `312 operation / 147 schema` ilə, tam Jest isə `91/91 suite / 567/567 test`
+  nəticəsi ilə keçdi; lint, build, Prisma validate/generate və production-only
+  dependency auditi də təmizdir.
+- Legacy upgrade gate-i `50` köhnə + `12` yeni migration-u tətbiq etdi, schema
+  statusu aktual və Prisma diff-i boş qaldı. Account-billing və immutable-release
+  auditləri də ayrıca uğurludur.
+- Buraxılış sənədləri SmartCare authority-si, database invariant-ləri, frontend
+  handoff-u, traceability və autentifikasiya olmayan VM üçün doğrulanmış Git
+  bundle deployment/backup proseduru ilə yeniləndi.
+
 ## 2026-10-18 — Resend transactional e-poçt buraxılışının hazırlanması
 
 - Production transactional e-poçtunun əsas provider-i Resend Email API oldu;

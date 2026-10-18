@@ -318,5 +318,11 @@
   "billing.dunning.ran": "Billing dunning run completed successfully.",
   "billing.dunning.processed": "Billing dunning run completed successfully.",
   "platform.marketing.retrieved": "SmartWeb marketing page retrieved successfully.",
-  "platform.marketing.updated": "SmartWeb marketing page updated successfully."
+  "platform.marketing.updated": "SmartWeb marketing page updated successfully.",
+  "smartCare.me.retrieved": "Your SmartCare identity and care team were retrieved successfully.",
+  "smartCare.directory.retrieved": "SmartCare identity directory retrieved successfully.",
+  "smartCare.patient.saved": "Patient identity saved successfully.",
+  "smartCare.practitioner.saved": "Practitioner identity saved successfully.",
+  "smartCare.assignment.created": "Care-team assignment created successfully.",
+  "smartCare.assignment.ended": "Care-team assignment ended successfully."
 }

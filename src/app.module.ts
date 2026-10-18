@@ -45,6 +45,7 @@ import { IntegrationsModule } from '@/modules/integrations/integrations.module';
 import { AiBuilderModule } from '@/modules/ai-builder/ai-builder.module';
 import { NotificationAutomationModule } from '@/modules/notification-automation/notification-automation.module';
 import { PlatformMarketingModule } from '@/modules/platform-marketing/platform-marketing.module';
+import { SmartCareModule } from '@/modules/smart-care/smart-care.module';
 
 @Module({
   imports: [
@@ -96,6 +97,7 @@ import { PlatformMarketingModule } from '@/modules/platform-marketing/platform-m
     AiBuilderModule,
     DomainsModule,
     PlatformMarketingModule,
+    SmartCareModule,
   ],
   controllers: [AppController],
   providers: [

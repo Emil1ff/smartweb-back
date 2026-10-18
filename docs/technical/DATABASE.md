@@ -68,6 +68,28 @@ deleted_at IS NULL` paralel ikinci canonical create-i bloklayır. Legacy
 - `application_member_roles`: composite membership+role, assigned metadata.
 - `application_record_policies`: id/application_id/role_id?/permission_code/scope ALL|OWN|ASSIGNED|TEAM|CUSTOM_FILTER/filter JSON/audit.
 
+### SmartCare klinik identity və care-team
+
+- `PatientProfile`: id/applicationId/membershipId/medicalRecordNumber/status
+  `ACTIVE|SUSPENDED`/version/createdBy/updatedBy/timestamps. Application daxilində
+  membership və MRN unikaldır.
+- `PractitionerProfile`: id/applicationId/membershipId/practitionerNumber/
+  optional licenseNumber/specialty/status/version/actor/timestamps. Application
+  daxilində membership, practitioner number və non-null licence unikaldır.
+- `CareTeamAssignment`: id/applicationId/patientProfileId/
+  practitionerProfileId/role `PRIMARY|CONSULTING|COVERING`/status
+  `ACTIVE|ENDED`/startsAt/endedAt/endReason/version/actor/timestamps. Aktiv sətirdə
+  `endedAt` null, bitmiş sətirdə non-null olmalıdır və interval `[startsAt,
+  endedAt)` semantikası daşıyır. Eyni patient/practitioner cütü üçün yalnız bir
+  aktiv assignment partial unique index ilə mümkündür.
+- Profil və assignment FK-ləri `applicationId`-ni membership/profile ID-si ilə
+  composite şəkildə bağlayır; cross-tenant ID qarışığı database səviyyəsində
+  rədd olunur. Application və membership silinməsi klinik sətirlərə cascade edir.
+- `CapabilityAppointment.patientProfileId` və `practitionerProfileId` nullable
+  saxlanır ki, generic scheduling geriyə uyğun qalsın. Dəyər olduqda üçlü
+  `applicationId + membershipId + profileId` FK-si appointment iştirakçısının
+  həmin native profilə aidliyini qoruyur.
+
 ### Panel və settings
 
 - `panels`: id/application_id/key/name/slug/layout_type/theme_override JSON/default_page_id?/access_policy JSON/order/system/active/audit+soft+version; unique `(application_id,slug)`.

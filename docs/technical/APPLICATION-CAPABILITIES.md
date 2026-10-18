@@ -169,6 +169,14 @@ advisory görünüşüdür; slot oxuma əməliyyatı ayrıca hold yaratmır. Cli
 4. `PENDING`, `CONFIRMED` və `CHECKED_IN` appointment-lər provider/customer üçün
    üst-üstə düşən başqa rezervasiyanı bloklayır.
 
+Klinik application `requireCareRelationship=true` config-i ilə əlavə native
+SmartCare sərhədini aktiv edə bilər. Bu halda role binding kifayət etmir:
+aktiv patient/practitioner profil və slot vaxtında aktiv care-team assignment
+booking/reschedule transaction-ında yenidən yoxlanır. Appointment həmin profil
+ID-lərini saxlayır. Owner/Moderator assignment yoxlamasını bypass edə bilər,
+amma aktiv native profillərdən bypass yoxdur. Tam kontrakt
+[SMARTCARE-IDENTITY.md](SMARTCARE-IDENTITY.md)-dədir.
+
 Slot-un local başlanğıcı və sonu capability timezone-da tam
 `slotMinutes` sərhədinə uyğun olmalıdır. DST gap/fold-dan keçən, real müddəti doğru
 olsa belə generated local slot-a uyğun gəlməyən ISO instant qəbul edilmir.
@@ -807,7 +815,7 @@ Yalnız bundan sonra `communication.video-calls` `BETA` edilə bilər.
 ### Mərhələ 5 — randevu və xatırlatma
 
 - [x] availability və server-generated bookable slot modeli;
-- [ ] booking/reschedule/cancel (booking və cancel hazırdır, reschedule qalır);
+- [x] booking/reschedule/cancel;
 - [x] timezone və provider/customer overlap qoruması;
 - video call ilə appointment əlaqəsi;
 - e-poçt/SMS/push reminder provider-ləri.

@@ -6,6 +6,7 @@ import { AppointmentsService } from '@/modules/capabilities/services/appointment
 describe('AppointmentsService', () => {
   const runtime = { requireActive: jest.fn() };
   const membershipFindFirst = jest.fn();
+  const membershipFindMany = jest.fn();
   const membershipCount = jest.fn();
   const availabilityFindFirst = jest.fn();
   const availabilityFindMany = jest.fn();
@@ -20,6 +21,13 @@ describe('AppointmentsService', () => {
   const queryRaw = jest.fn();
   const audit = jest.fn();
   const event = jest.fn();
+  const careRequired = jest.fn(() => false);
+  const requirePatient = jest.fn();
+  const requirePractitioner = jest.fn();
+  const requireRelationship = jest.fn();
+  const requireProfiles = jest.fn();
+  const requireRelationshipsAt = jest.fn();
+  const currentOrFuturePractitionerMembershipIdsForPatient = jest.fn();
   const transactionClient = {
     $queryRaw: queryRaw,
     capabilityAppointmentAvailability: {
@@ -41,6 +49,7 @@ describe('AppointmentsService', () => {
     outboxEvent: { create: outboxCreate },
     applicationMembership: {
       findFirst: membershipFindFirst,
+      findMany: membershipFindMany,
       count: membershipCount,
     },
     capabilityAppointmentAvailability: {
@@ -54,10 +63,20 @@ describe('AppointmentsService', () => {
     $transaction: transaction,
   };
   const mutations = { audit, event };
+  const careRelationships = {
+    required: careRequired,
+    requirePatient,
+    requirePractitioner,
+    requireRelationship,
+    requireProfiles,
+    requireRelationshipsAt,
+    currentOrFuturePractitionerMembershipIdsForPatient,
+  };
   const service = new AppointmentsService(
     prisma as never,
     runtime as never,
     mutations as never,
+    careRelationships as never,
   );
   const actor = { id: 'actor-id', isRoot: false } as never;
 
@@ -76,6 +95,8 @@ describe('AppointmentsService', () => {
       capabilityId: 'capability-id',
       providerMembershipId: 'provider-membership',
       customerMembershipId: 'customer-membership',
+      practitionerProfileId: null,
+      patientProfileId: null,
       startAt,
       endAt:
         overrides.endAt instanceof Date
@@ -122,6 +143,7 @@ describe('AppointmentsService', () => {
       roles: [{ roleId: 'customer-role' }],
     });
     membershipCount.mockResolvedValue(1);
+    membershipFindMany.mockResolvedValue([]);
     availabilityFindFirst.mockResolvedValue({ startMinute: 0 });
     availabilityFindMany.mockResolvedValue([]);
     appointmentFindFirst.mockResolvedValue(null);
@@ -152,6 +174,45 @@ describe('AppointmentsService', () => {
     outboxCreate.mockResolvedValue({ id: 'outbox-id' });
     audit.mockResolvedValue({ id: 'audit-id' });
     event.mockResolvedValue({ id: 'event-id' });
+    careRequired.mockReturnValue(false);
+    requirePatient.mockResolvedValue({
+      id: 'patient-profile-id',
+      membershipId: 'customer-membership',
+    });
+    requirePractitioner.mockResolvedValue({
+      id: 'practitioner-profile-id',
+      membershipId: 'provider-membership',
+    });
+    requireRelationship.mockResolvedValue({
+      patientProfileId: 'patient-profile-id',
+      practitionerProfileId: 'practitioner-profile-id',
+      assignmentId: 'assignment-id',
+    });
+    requireProfiles.mockResolvedValue({
+      patient: {
+        id: 'patient-profile-id',
+        membershipId: 'customer-membership',
+      },
+      practitioner: {
+        id: 'practitioner-profile-id',
+        membershipId: 'provider-membership',
+      },
+    });
+    requireRelationshipsAt.mockResolvedValue(
+      new Map([
+        [
+          futureNoon().getTime(),
+          {
+            patientProfileId: 'patient-profile-id',
+            practitionerProfileId: 'practitioner-profile-id',
+            assignmentId: 'assignment-id',
+          },
+        ],
+      ]),
+    );
+    currentOrFuturePractitionerMembershipIdsForPatient.mockResolvedValue([
+      'provider-membership',
+    ]);
   });
 
   it('books an available future slot under participant locks', async () => {
@@ -187,6 +248,132 @@ describe('AppointmentsService', () => {
       'appointment-id',
       expect.objectContaining({ status: AppointmentStatus.PENDING }),
     );
+    expect(requireRelationship).not.toHaveBeenCalled();
+    expect(membershipFindFirst).toHaveBeenCalledWith({
+      where: {
+        applicationId: 'application-id',
+        userId: 'actor-id',
+        status: 'ACTIVE',
+        deletedAt: null,
+        user: { isActive: true, deletedAt: null },
+      },
+      select: {
+        id: true,
+        role: true,
+        roles: { select: { roleId: true } },
+      },
+    });
+    expect(
+      queryRaw.mock.calls.some(([query]) => {
+        const candidate = query as { sql?: unknown } | undefined;
+        const sql =
+          candidate && typeof candidate === 'object' && 'sql' in candidate
+            ? String(candidate.sql)
+            : '';
+        return (
+          sql.includes('INNER JOIN "User" AS principal') &&
+          sql.includes('principal."isActive"') &&
+          sql.includes('FOR SHARE OF membership, principal')
+        );
+      }),
+    ).toBe(true);
+  });
+
+  it('excludes inactive principals and non-care providers from the strict directory', async () => {
+    careRequired.mockReturnValue(true);
+
+    await service.providers('en', actor, 'application-id');
+
+    expect(
+      currentOrFuturePractitionerMembershipIdsForPatient,
+    ).toHaveBeenCalledWith('application-id', 'customer-membership');
+    expect(membershipFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        // Jest's asymmetric matcher is intentionally typed as `any`.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        where: expect.objectContaining({
+          user: { isActive: true, deletedAt: null },
+          id: { in: ['provider-membership'] },
+          practitionerProfile: {
+            is: { status: 'ACTIVE' },
+          },
+        }),
+      }),
+    );
+  });
+
+  it('enforces and persists native care identities only after strict opt-in', async () => {
+    careRequired.mockReturnValue(true);
+    const startAt = futureNoon();
+
+    await service.book('en', actor, 'application-id', {
+      providerMembershipId: 'provider-membership',
+      startAt: startAt.toISOString(),
+    });
+
+    expect(requireRelationship).toHaveBeenCalledWith(
+      'application-id',
+      'customer-membership',
+      'provider-membership',
+      startAt,
+      transactionClient,
+      true,
+    );
+    expect(appointmentCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        // Jest's asymmetric matcher is intentionally typed as `any`.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        data: expect.objectContaining({
+          patientProfileId: 'patient-profile-id',
+          practitionerProfileId: 'practitioner-profile-id',
+        }),
+      }),
+    );
+  });
+
+  it('fails closed before persistence when strict care authorization is missing', async () => {
+    careRequired.mockReturnValue(true);
+    requireRelationship.mockRejectedValue(
+      new ConflictException({
+        code: 'SMARTCARE_CARE_RELATIONSHIP_REQUIRED',
+        message: 'Relationship required.',
+      }),
+    );
+
+    await expect(
+      service.book('en', actor, 'application-id', {
+        providerMembershipId: 'provider-membership',
+        startAt: futureNoon().toISOString(),
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'SMARTCARE_CARE_RELATIONSHIP_REQUIRED' },
+    });
+    expect(appointmentCreate).not.toHaveBeenCalled();
+    expect(audit).not.toHaveBeenCalled();
+    expect(event).not.toHaveBeenCalled();
+  });
+
+  it('lets an owner bypass only the assignment while retaining locked profile checks', async () => {
+    careRequired.mockReturnValue(true);
+    membershipFindFirst.mockResolvedValue({
+      id: 'customer-membership',
+      role: 'OWNER',
+      roles: [],
+    });
+
+    await service.book('en', actor, 'application-id', {
+      providerMembershipId: 'provider-membership',
+      startAt: futureNoon().toISOString(),
+    });
+
+    expect(requireProfiles).toHaveBeenCalledWith(
+      'application-id',
+      'customer-membership',
+      'provider-membership',
+      transactionClient,
+      true,
+    );
+    expect(requireRelationship).not.toHaveBeenCalled();
   });
 
   it('rejects an overlapping provider or customer booking', async () => {
@@ -319,6 +506,76 @@ describe('AppointmentsService', () => {
     );
   });
 
+  it('filters strict slots by each candidate relationship instant', async () => {
+    careRequired.mockReturnValue(true);
+    const date = futureNoon().toISOString().slice(0, 10);
+    availabilityFindMany.mockResolvedValue([
+      { startMinute: 720, endMinute: 780 },
+    ]);
+    requireRelationshipsAt.mockImplementation(
+      (
+        _applicationId: string,
+        _patientMembershipId: string,
+        _practitionerMembershipId: string,
+        instants: Date[],
+      ) =>
+        Promise.resolve(
+          new Map([
+            [
+              instants[1].getTime(),
+              {
+                patientProfileId: 'patient-profile-id',
+                practitionerProfileId: 'practitioner-profile-id',
+                assignmentId: 'assignment-id',
+              },
+            ],
+          ]),
+        ),
+    );
+
+    await expect(
+      service.slots('en', actor, 'application-id', {
+        providerMembershipId: 'provider-membership',
+        date,
+      }),
+    ).resolves.toMatchObject({
+      data: {
+        slots: [
+          {
+            startAt: `${date}T12:30:00.000Z`,
+            endAt: `${date}T13:00:00.000Z`,
+          },
+        ],
+      },
+    });
+    expect(requireRelationshipsAt).toHaveBeenCalledWith(
+      'application-id',
+      'customer-membership',
+      'provider-membership',
+      [new Date(`${date}T12:00:00.000Z`), new Date(`${date}T12:30:00.000Z`)],
+    );
+  });
+
+  it('returns an empty strict slot list without evaluating a made-up instant', async () => {
+    careRequired.mockReturnValue(true);
+    const date = futureNoon().toISOString().slice(0, 10);
+    availabilityFindMany.mockResolvedValue([]);
+
+    await expect(
+      service.slots('en', actor, 'application-id', {
+        providerMembershipId: 'provider-membership',
+        date,
+      }),
+    ).resolves.toMatchObject({ data: { slots: [] } });
+
+    expect(requireProfiles).toHaveBeenCalledWith(
+      'application-id',
+      'customer-membership',
+      'provider-membership',
+    );
+    expect(requireRelationshipsAt).not.toHaveBeenCalled();
+  });
+
   it('reschedules an active reservation and requires confirmation again', async () => {
     const current = appointmentRecord({
       status: AppointmentStatus.CONFIRMED,
@@ -354,6 +611,8 @@ describe('AppointmentsService', () => {
         data: expect.objectContaining({
           status: AppointmentStatus.PENDING,
           startAt: newStart,
+          patientProfileId: null,
+          practitionerProfileId: null,
         }),
       }),
     );
@@ -368,6 +627,93 @@ describe('AppointmentsService', () => {
         oldStatus: AppointmentStatus.CONFIRMED,
         newStatus: AppointmentStatus.PENDING,
       }),
+    );
+  });
+
+  it('clears stale clinical links when an opt-out reschedule changes provider', async () => {
+    const current = appointmentRecord({
+      patientProfileId: 'old-patient-profile',
+      practitionerProfileId: 'old-practitioner-profile',
+      version: 2,
+    });
+    const newStart = futureNoon();
+    appointmentLookup.mockResolvedValue(current);
+    appointmentFindUniqueOrThrow.mockResolvedValue(
+      appointmentRecord({
+        ...current,
+        providerMembershipId: 'new-provider-membership',
+        practitionerProfileId: null,
+        patientProfileId: null,
+        startAt: newStart,
+        endAt: new Date(newStart.getTime() + 30 * 60_000),
+        version: 3,
+      }),
+    );
+    membershipCount.mockResolvedValue(1);
+    queryRaw.mockImplementation((query: unknown) => {
+      const sql =
+        query && typeof query === 'object' && 'sql' in query
+          ? String(query.sql)
+          : '';
+      if (sql.includes('ApplicationMembership'))
+        return Promise.resolve([
+          { id: 'new-provider-membership' },
+          { id: 'customer-membership' },
+        ]);
+      if (sql.includes('ApplicationRoleAssignment'))
+        return Promise.resolve([{ roleId: 'provider-role' }]);
+      return Promise.resolve([{ pg_advisory_xact_lock: null }]);
+    });
+
+    await service.reschedule('en', actor, 'application-id', 'appointment-id', {
+      version: 2,
+      providerMembershipId: 'new-provider-membership',
+      startAt: newStart.toISOString(),
+    });
+
+    expect(appointmentUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        // Jest's asymmetric matcher is intentionally typed as `any`.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        data: expect.objectContaining({
+          providerMembershipId: 'new-provider-membership',
+          patientProfileId: null,
+          practitionerProfileId: null,
+        }),
+      }),
+    );
+  });
+
+  it('rechecks strict lifecycle authorization at the appointment instant', async () => {
+    careRequired.mockReturnValue(true);
+    const startAt = new Date(Date.now() - 5 * 60_000);
+    const current = appointmentRecord({
+      status: AppointmentStatus.CONFIRMED,
+      startAt,
+      endAt: new Date(startAt.getTime() + 30 * 60_000),
+    });
+    membershipFindFirst.mockResolvedValue({
+      id: 'provider-membership',
+      role: 'USER',
+      roles: [{ roleId: 'provider-role' }],
+    });
+    appointmentLookup.mockResolvedValue(current);
+    appointmentFindUniqueOrThrow.mockResolvedValue(
+      appointmentRecord({ ...current, status: AppointmentStatus.CHECKED_IN }),
+    );
+
+    await service.transition('en', actor, 'application-id', 'appointment-id', {
+      version: 1,
+      action: AppointmentTransitionAction.CHECK_IN,
+    });
+
+    expect(requireRelationship).toHaveBeenCalledWith(
+      'application-id',
+      'customer-membership',
+      'provider-membership',
+      startAt,
+      transactionClient,
+      true,
     );
   });
 

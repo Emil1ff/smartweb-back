@@ -121,13 +121,14 @@ export class AppointmentRuntimeQueryDto {
 }
 
 export class ListAppointmentSlotsDto extends AppointmentRuntimeQueryDto {
-  @ApiProperty()
+  @ApiProperty({ format: 'uuid' })
   @IsUUID()
   providerMembershipId!: string;
 
   @ApiProperty({
     example: '2026-08-05',
     description: 'Calendar date in the capability timezone.',
+    pattern: '^\\d{4}-\\d{2}-\\d{2}$',
   })
   @Matches(/^\d{4}-\d{2}-\d{2}$/)
   date!: string;
@@ -135,6 +136,7 @@ export class ListAppointmentSlotsDto extends AppointmentRuntimeQueryDto {
   @ApiPropertyOptional({
     description:
       'Appointment being rescheduled. Its own reservation is excluded and its customer is used for conflict checks.',
+    format: 'uuid',
   })
   @IsOptional()
   @IsUUID()
@@ -142,19 +144,23 @@ export class ListAppointmentSlotsDto extends AppointmentRuntimeQueryDto {
 }
 
 export class RescheduleAppointmentDto {
-  @ApiProperty()
+  @ApiProperty({ minimum: 1 })
   @IsInt()
   @Min(1)
   version!: number;
 
   @ApiPropertyOptional({
     description: 'Defaults to the appointment current provider.',
+    format: 'uuid',
   })
   @IsOptional()
   @IsUUID()
   providerMembershipId?: string;
 
-  @ApiProperty({ example: '2026-08-05T10:00:00.000Z' })
+  @ApiProperty({
+    example: '2026-08-05T10:00:00.000Z',
+    format: 'date-time',
+  })
   @IsISO8601({ strict: true })
   startAt!: string;
 

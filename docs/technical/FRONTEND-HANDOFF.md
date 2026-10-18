@@ -14,7 +14,7 @@ Builder Studio, Preview Runtime və Published Runtime UX/route sərhədinin sour
 - Dəstəklənən dillər: `az`, `en`, `ru`
 - Lokalizasiya olunan endpoint forması: `/api/{lang}/...`
 
-Cari kontrakt `227 operation` və `108 schema` ehtiva edir. `npm run audit:openapi`
+Cari kontrakt `312 operation` və `147 schema` ehtiva edir. `npm run audit:openapi`
 bu sayları, operation ID/tag əhatəsini və auth metadata-sını yoxlayır.
 
 ## Authentication
@@ -113,6 +113,31 @@ runtime   → published application state/layout
 
 Ətraflı kontrakt:
 [APPLICATION-CAPABILITIES.md](APPLICATION-CAPABILITIES.md).
+
+## SmartCare identity və klinik appointment axını
+
+- Klinik şəxsiyyət generic member metadata-sından çıxarılmamalıdır. Bütün yollar
+  `/api/{lang}` altındadır: cari member üçün
+  `GET /applications/{applicationId}/smartcare/me`, Owner/Root idarəsi üçün
+  `directory`, `patients`, `practitioners` və `care-team` endpoint-ləri istifadə
+  olunur.
+- SmartCare command-ləri optimistic `version` tələb edir. `409` cavabında client
+  local form-u kor-koranə təkrar göndərməməli, server state-ni yenidən oxumalıdır.
+- Appointment installation config-də yalnız boolean
+  `requireCareRelationship: true` strict klinik rejimi aktiv edir. Bu rejimdə
+  provider/slot/booking/reschedule və lifecycle command-ləri aktiv native
+  profillər və appointment vaxtındakı care-team relationship olmadan fail-closed
+  davranır.
+- Lifecycle `PENDING -> CONFIRMED -> CHECKED_IN -> COMPLETED` ardıcıllığıdır.
+  `NO_SHOW` yalnız başlamış `CONFIRMED` appointment üçün, reschedule isə yalnız
+  `PENDING`/`CONFIRMED`, gələcək server-generated slot və cari `version` ilə
+  mümkündür; reschedule statusu yenidən `PENDING` edir.
+- Generic appointment response MRN, practitioner/licence nömrəsi kimi klinik
+  identifikatorları qaytarmır. UI göstərmək üçün yalnız endpoint-in verdiyi
+  minimum display sahələrindən istifadə etməlidir.
+
+Tam authority və error kontraktı
+[SMARTCARE-IDENTITY.md](SMARTCARE-IDENTITY.md)-dədir.
 
 ## Frontend implementasiya sırası
 

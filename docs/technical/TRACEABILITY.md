@@ -15,6 +15,7 @@
 | Records | records, relation edges, index values, files | API-BUILDER-RUNTIME |
 | Builder | drafts, pages, components, navigation | API-BUILDER-RUNTIME |
 | Publish | versions, jobs, preview tokens | API-BUILDER-RUNTIME |
+| SmartCare | patient/practitioner profiles, care-team assignments, appointments | SMARTCARE-IDENTITY |
 | Mail delivery | platform integrations, email deliveries/events | EMAIL-DELIVERY |
 | System | notifications, audit, outbox | bütün API sənədləri |
 
@@ -60,6 +61,9 @@
 13. Eyni mail job-un paralel/retry dispatch-i bir provider send-i yaradır;
     ambiguous SMTP nəticəsi auto-resend edilmir, Resend webhook signature/replay,
     erkən event reconciliation və terminal event ordering fail-closed yoxlanır.
+14. SmartCare profile və care-team mutation-ları application scope-dan çıxa
+    bilmir; strict appointment booking/reschedule/transition aktiv native profil,
+    vaxt-müvafiq relationship, optimistic version, audit və outbox ilə atomikdir.
 
 ## Açıq implementasiya ADR-ləri
 

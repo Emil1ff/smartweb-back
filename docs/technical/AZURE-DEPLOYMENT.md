@@ -42,9 +42,10 @@ openssl rand -hex 32
 Create a different generated value for every secret placeholder. Never copy a
 development hash key into production, never reuse
 `PLATFORM_SECRETS_MASTER_KEY` as `EMAIL_DELIVERY_HASH_KEY`, and never print the
-finished environment file. The deployment helper can generate a baseline only
-when `.env.production` does not already exist; the explicit copy/edit flow above
-remains the auditable path.
+finished environment file. The explicit copy/edit flow in this runbook is the
+authoritative path. The historical `scripts/deploy-azure.sh` helper does not
+implement the backup, placeholder, exact-release and no-old-binary gates in this
+document and must not be used for a production update.
 
 Before starting the stack, the following command must return no output. It
 checks unresolved active placeholders without displaying configured values:
@@ -102,6 +103,8 @@ below stores a PostgreSQL custom-format dump, the current release SHA and a
 permission-preserving environment backup without printing secrets:
 
 ```bash
+set -euo pipefail
+umask 077
 release_backup="/home/azureuser/backups/smart-back-$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$release_backup"
 chmod 700 "$release_backup"
@@ -111,19 +114,65 @@ docker compose -f docker-compose.prod.yml exec -T postgres \
   sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
   > "$release_backup/database.dump"
 test -s "$release_backup/database.dump"
+docker compose -f docker-compose.prod.yml exec -T postgres \
+  pg_restore --list < "$release_backup/database.dump" \
+  > "$release_backup/database.restore-list.txt"
+test -s "$release_backup/database.restore-list.txt"
+sha256sum "$release_backup/database.dump" \
+  > "$release_backup/database.dump.sha256"
 ```
 
 Keep the existing PostgreSQL, Redis and file volumes. Never use `down -v` during
 an update.
 
-### Environment merge for the email release
+### Exact release transfer when the VM cannot authenticate to Git
 
-An existing `.env.production` is intentionally not overwritten by the deploy
-script. Pull the exact release after the backup, then compare variable names;
-the following commands do not print values:
+Do not add a personal access token to the VM merely to make `git pull` work.
+Create a verified bundle from the already pushed local `main`, copy it over SSH,
+and fast-forward the existing deployment branch to the exact SHA:
 
 ```bash
-git pull --ff-only
+# trusted workstation
+set -euo pipefail
+git switch main
+test -z "$(git status --porcelain)"
+git fetch origin
+test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+release_sha="$(git rev-parse HEAD)"
+bundle_file="smart-back-${release_sha}.bundle"
+git bundle create "$bundle_file" main
+git bundle verify "$bundle_file"
+ssh azureuser@SERVER_PUBLIC_IP 'install -d -m 700 /home/azureuser/releases'
+scp "$bundle_file" azureuser@SERVER_PUBLIC_IP:/home/azureuser/releases/
+
+# VM, inside /home/azureuser/smart-back
+set -euo pipefail
+test "$(git branch --show-current)" = 'deploy-production'
+test -z "$(git status --porcelain)"
+release_sha='PASTE_THE_VERIFIED_40_CHARACTER_SHA'
+bundle_file="/home/azureuser/releases/smart-back-${release_sha}.bundle"
+test -f "$bundle_file"
+chmod 600 "$bundle_file"
+git bundle verify "$bundle_file"
+git fetch "$bundle_file" main
+test "$(git rev-parse FETCH_HEAD)" = "$release_sha"
+git merge-base --is-ancestor HEAD FETCH_HEAD
+git merge --ff-only FETCH_HEAD
+test "$(git rev-parse HEAD)" = "$release_sha"
+test -z "$(git status --porcelain)"
+```
+
+The bundle is transport only; `origin/main` remains the source of truth and the
+release SHA must already exist there. Keep bundle and backup filenames
+release-specific so a later deploy cannot accidentally reuse an older artifact.
+
+### Environment merge
+
+An existing `.env.production` is intentionally not overwritten by the deploy
+script. After the exact release has been transferred, compare variable names;
+the following command does not print values:
+
+```bash
 comm -23 \
   <(grep -E '^[A-Z][A-Z0-9_]*=' .env.production.example | cut -d= -f1 | sort -u) \
   <(grep -E '^[A-Z][A-Z0-9_]*=' .env.production | cut -d= -f1 | sort -u)
@@ -147,18 +196,34 @@ full rotation procedure is in [EMAIL-DELIVERY.md](EMAIL-DELIVERY.md).
 
 ### No-old-binary migration window
 
-The release migration chain `20261018130000` through `20261018194000` includes
-the platform-billing contract migration as well as the email-delivery schema.
+The release migration chain `20261018130000` through `20261018210000` includes
+the platform-billing and email-delivery contracts, immutable release protection,
+SmartCare clinical identity/care-team tables and a forward-only Prisma drift
+reconciliation.
 It must be applied while the old app binary is stopped. After these migrations,
 an old image is not a safe application-only rollback; recovery requires the
 verified pre-deploy database dump together with the old source and environment.
 Build first, then stop only the public application services, run migrations
-with the new image, and start the new app:
+with the new image, and start the new app. Keep the strict shell that created
+`release_backup` open for this sequence; the guard below refuses an unset or
+missing backup directory:
 
 ```bash
+: "${release_backup:?release backup path is not set}"
+test -d "$release_backup"
 docker compose -f docker-compose.prod.yml config --quiet
 docker compose -f docker-compose.prod.yml build app
 docker compose -f docker-compose.prod.yml stop nginx app
+docker compose -f docker-compose.prod.yml exec -T postgres \
+  sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
+  > "$release_backup/database-final.dump"
+test -s "$release_backup/database-final.dump"
+docker compose -f docker-compose.prod.yml exec -T postgres \
+  pg_restore --list < "$release_backup/database-final.dump" \
+  > "$release_backup/database-final.restore-list.txt"
+test -s "$release_backup/database-final.restore-list.txt"
+sha256sum "$release_backup/database-final.dump" \
+  > "$release_backup/database-final.dump.sha256"
 docker compose -f docker-compose.prod.yml run --rm --no-deps app ./node_modules/.bin/prisma migrate deploy
 docker compose -f docker-compose.prod.yml run --rm --no-deps app ./node_modules/.bin/prisma migrate status
 docker compose -f docker-compose.prod.yml up -d app
@@ -188,6 +253,22 @@ curl -fsS https://api.your-domain.tld/docs-json >/dev/null
 All containers must be healthy and every `curl` command must exit successfully.
 Inspect logs for migration, environment validation and startup failures without
 copying secret-bearing environment data into tickets or chat.
+
+If the frontend proxies the backend under `/api`, verify both the origin and the
+frontend edge. Netlify needs an exact `/api/docs-json -> ORIGIN/docs-json` rule
+before the general `/api/* -> ORIGIN/api/:splat` rule:
+
+```bash
+# VM/origin
+curl -fsS http://127.0.0.1/api/health/live >/dev/null
+curl -fsS http://127.0.0.1/api/health/ready >/dev/null
+curl -fsS http://127.0.0.1/docs-json >/dev/null
+
+# frontend HTTPS edge
+curl -fsS https://frontend.example/api/health/live >/dev/null
+curl -fsS https://frontend.example/api/health/ready >/dev/null
+curl -fsS https://frontend.example/api/docs-json >/dev/null
+```
 
 ### Resend activation after deployment
 
@@ -220,11 +301,10 @@ docker compose -f docker-compose.prod.yml logs --tail=200 app
 # Stop without deleting database data
 docker compose -f docker-compose.prod.yml down
 
-# Destructive: also deletes PostgreSQL and Redis volumes
-docker compose -f docker-compose.prod.yml down -v
 ```
 
-Never commit `.env.production`. Add HTTPS and a domain before enabling Google
+Never run `docker compose ... down -v` on the production stack. Never commit
+`.env.production`. Add HTTPS and a domain before enabling Google
 OAuth or Resend in a public environment. A code push, provider account creation,
 API-key creation and real test send are separate operational actions and must
 not be recorded as completed until they actually succeed.

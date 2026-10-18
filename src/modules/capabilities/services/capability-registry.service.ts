@@ -320,6 +320,7 @@ const DEFINITIONS: readonly CapabilityDefinition[] = [
         'cancellationWindowMinutes',
         'checkInEarlyMinutes',
         'checkInLateMinutes',
+        'requireCareRelationship',
       ],
     },
     'BETA',

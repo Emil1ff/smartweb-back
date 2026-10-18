@@ -44,8 +44,8 @@ async function main() {
   const schemas = Object.keys(document.components?.schemas ?? {});
 
   assert(document.openapi === '3.0.0', 'Unexpected OpenAPI version.');
-  assert(operations.length === 306, 'OpenAPI operation count drifted.');
-  assert(schemas.length === 143, 'OpenAPI schema count drifted.');
+  assert(operations.length === 312, 'OpenAPI operation count drifted.');
+  assert(schemas.length === 147, 'OpenAPI schema count drifted.');
   assert(
     operations.every((value) => value.operationId && value.tags?.length),
     'Every operation must have operationId and at least one tag.',
@@ -59,12 +59,24 @@ async function main() {
     'Bearer security scheme is missing.',
   );
 
+  const appointmentProviders = operation(
+    document,
+    'get',
+    '/api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/providers',
+  );
+  const appointmentSlots = operation(
+    document,
+    'get',
+    '/api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/slots',
+  );
+  const appointmentReschedule = operation(
+    document,
+    'patch',
+    '/api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/appointments/{appointmentId}/reschedule',
+  );
   const appointmentOperations = [
-    operation(
-      document,
-      'get',
-      '/api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/providers',
-    ),
+    appointmentProviders,
+    appointmentSlots,
     operation(
       document,
       'post',
@@ -90,12 +102,177 @@ async function main() {
       'patch',
       '/api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/appointments/{appointmentId}/status',
     ),
+    appointmentReschedule,
   ];
   assert(
     appointmentOperations.every((value) =>
       isBearerRequirement(resolvedSecurity(document, value)),
     ),
     'Appointment runtime endpoints must require bearer authentication.',
+  );
+  assert(
+    appointmentSlots.operationId ===
+      'CapabilityRuntimeController_appointmentSlots',
+    'Appointment-slot operationId drifted.',
+  );
+  assert(
+    appointmentReschedule.operationId ===
+      'CapabilityRuntimeController_rescheduleAppointment',
+    'Appointment-reschedule operationId drifted.',
+  );
+  const parameter = (value, name, location) =>
+    value.parameters?.find(
+      (candidate) =>
+        candidate.name === name && candidate.in === location,
+    );
+  const slotProvider = parameter(
+    appointmentSlots,
+    'providerMembershipId',
+    'query',
+  );
+  const slotDate = parameter(appointmentSlots, 'date', 'query');
+  const slotAppointment = parameter(appointmentSlots, 'appointmentId', 'query');
+  assert(
+    slotProvider?.required === true && slotProvider.schema?.format === 'uuid',
+    'Appointment-slot provider query contract drifted.',
+  );
+  assert(
+    slotDate?.required === true &&
+      slotDate.schema?.pattern === '^\\d{4}-\\d{2}-\\d{2}$',
+    'Appointment-slot date query contract drifted.',
+  );
+  assert(
+    slotAppointment?.required !== true &&
+      slotAppointment?.schema?.format === 'uuid',
+    'Appointment-slot reschedule query contract drifted.',
+  );
+  const reschedulePathId = parameter(
+    appointmentReschedule,
+    'appointmentId',
+    'path',
+  );
+  assert(
+    reschedulePathId?.required === true &&
+      reschedulePathId.schema?.format === 'uuid',
+    'Appointment-reschedule path contract drifted.',
+  );
+
+  const smartCareMe = operation(
+    document,
+    'get',
+    '/api/{lang}/applications/{applicationId}/smartcare/me',
+  );
+  const smartCareDirectory = operation(
+    document,
+    'get',
+    '/api/{lang}/applications/{applicationId}/smartcare/directory',
+  );
+  const smartCarePatient = operation(
+    document,
+    'put',
+    '/api/{lang}/applications/{applicationId}/smartcare/patients/{membershipId}',
+  );
+  const smartCarePractitioner = operation(
+    document,
+    'put',
+    '/api/{lang}/applications/{applicationId}/smartcare/practitioners/{membershipId}',
+  );
+  const smartCareAssignment = operation(
+    document,
+    'post',
+    '/api/{lang}/applications/{applicationId}/smartcare/care-team',
+  );
+  const smartCareAssignmentEnd = operation(
+    document,
+    'patch',
+    '/api/{lang}/applications/{applicationId}/smartcare/care-team/{assignmentId}/end',
+  );
+  const smartCareOperations = [
+    smartCareMe,
+    smartCareDirectory,
+    smartCarePatient,
+    smartCarePractitioner,
+    smartCareAssignment,
+    smartCareAssignmentEnd,
+  ];
+  assert(
+    smartCareOperations.every((value) =>
+      isBearerRequirement(resolvedSecurity(document, value)),
+    ),
+    'Every SmartCare endpoint must require bearer authentication.',
+  );
+  const requestRef = (value) =>
+    value.requestBody?.content?.['application/json']?.schema?.$ref;
+  assert(
+    requestRef(appointmentReschedule) ===
+      '#/components/schemas/RescheduleAppointmentDto',
+    'Appointment-reschedule request contract is missing.',
+  );
+  assert(
+    requestRef(smartCarePatient) ===
+      '#/components/schemas/UpsertPatientProfileDto',
+    'SmartCare patient request contract is missing.',
+  );
+  assert(
+    requestRef(smartCarePractitioner) ===
+      '#/components/schemas/UpsertPractitionerProfileDto',
+    'SmartCare practitioner request contract is missing.',
+  );
+  assert(
+    requestRef(smartCareAssignment) ===
+      '#/components/schemas/CreateCareTeamAssignmentDto',
+    'SmartCare assignment request contract is missing.',
+  );
+  assert(
+    requestRef(smartCareAssignmentEnd) ===
+      '#/components/schemas/EndCareTeamAssignmentDto',
+    'SmartCare assignment-end request contract is missing.',
+  );
+  const smartCareSchemas = document.components?.schemas ?? {};
+  const patientProfileDto = smartCareSchemas.UpsertPatientProfileDto;
+  const practitionerProfileDto = smartCareSchemas.UpsertPractitionerProfileDto;
+  const assignmentDto = smartCareSchemas.CreateCareTeamAssignmentDto;
+  const assignmentEndDto = smartCareSchemas.EndCareTeamAssignmentDto;
+  const rescheduleAppointmentDto = smartCareSchemas.RescheduleAppointmentDto;
+  assert(
+    rescheduleAppointmentDto?.required?.includes('version') &&
+      rescheduleAppointmentDto.required.includes('startAt') &&
+      rescheduleAppointmentDto.properties?.version?.minimum === 1 &&
+      rescheduleAppointmentDto.properties?.providerMembershipId?.format ===
+        'uuid' &&
+      rescheduleAppointmentDto.properties?.startAt?.format === 'date-time' &&
+      rescheduleAppointmentDto.properties?.reason?.maxLength === 500,
+    'Appointment-reschedule DTO constraints drifted.',
+  );
+  assert(
+    patientProfileDto?.required?.includes('version') &&
+      patientProfileDto.properties?.version?.minimum === 0 &&
+      patientProfileDto.properties?.medicalRecordNumber?.minLength === 2 &&
+      patientProfileDto.properties?.medicalRecordNumber?.maxLength === 64,
+    'SmartCare patient DTO constraints drifted.',
+  );
+  assert(
+    practitionerProfileDto?.required?.includes('version') &&
+      practitionerProfileDto.properties?.version?.minimum === 0 &&
+      practitionerProfileDto.properties?.specialty?.minLength === 2 &&
+      practitionerProfileDto.properties?.specialty?.maxLength === 120,
+    'SmartCare practitioner DTO constraints drifted.',
+  );
+  assert(
+    assignmentDto?.required?.includes('patientProfileId') &&
+      assignmentDto.required.includes('practitionerProfileId') &&
+      assignmentDto.properties?.patientProfileId?.format === 'uuid' &&
+      assignmentDto.properties?.practitionerProfileId?.format === 'uuid' &&
+      assignmentDto.properties?.startsAt?.format === 'date-time',
+    'SmartCare care-team DTO constraints drifted.',
+  );
+  assert(
+    assignmentEndDto?.required?.includes('version') &&
+      assignmentEndDto.properties?.version?.minimum === 1 &&
+      assignmentEndDto.properties?.endedAt?.format === 'date-time' &&
+      assignmentEndDto.properties?.reason?.minLength === 2 &&
+      assignmentEndDto.properties?.reason?.maxLength === 500,
+    'SmartCare assignment-end DTO constraints drifted.',
   );
 
   const register = operation(document, 'post', '/api/{lang}/auth/register');

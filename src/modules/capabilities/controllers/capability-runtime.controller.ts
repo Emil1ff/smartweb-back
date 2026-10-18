@@ -208,6 +208,7 @@ export class CapabilityRuntimeController {
   }
 
   @Patch('scheduling.appointments/appointments/:appointmentId/reschedule')
+  @ApiParam({ name: 'appointmentId', format: 'uuid' })
   @ApiOperation({
     summary: 'Reschedule an appointment into a generated available slot',
     description:

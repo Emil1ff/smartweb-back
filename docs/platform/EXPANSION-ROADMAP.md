@@ -124,8 +124,10 @@ explicit command handler-lərdən keçir.
 
 ### Identity və care relationship
 
-- [ ] `PatientProfile`, `PractitionerProfile`, `ApplicationMembership` mapping.
-- [ ] `CareTeamAssignment` və relationship-based authorization.
+- [x] `PatientProfile`, `PractitionerProfile`, `ApplicationMembership` mapping.
+- [x] `CareTeamAssignment` və opt-in, fail-closed appointment relationship
+      authorization. Chat/video/clinical command-ləri bu reusable policy-yə
+      qoşulduqca ayrıca yoxlanmalıdır.
 - [ ] Minimum-necessary field access, consent və break-glass audit.
 
 ### Scheduling
