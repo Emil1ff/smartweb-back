@@ -14,9 +14,9 @@ describe('public site URL utilities', () => {
     expect(
       buildPublicSiteUrl(
         'http://localhost:3001',
-        'smartcare-hospital-system-843462789.localhost',
+        'service-booking-system-843462789.localhost',
       ),
-    ).toBe('http://smartcare-hospital-system-843462789.localhost:3001');
+    ).toBe('http://service-booking-system-843462789.localhost:3001');
   });
 
   it('removes the development port for public domains', () => {
@@ -29,17 +29,17 @@ describe('public site URL utilities', () => {
     expect(
       buildApplicationSiteUrl(
         'https://smartwebaz.netlify.app',
-        'smartcare-hospital',
+        'service-booking',
         'hospital.localhost',
       ),
-    ).toBe('https://smartwebaz.netlify.app/sites/smartcare-hospital');
+    ).toBe('https://smartwebaz.netlify.app/sites/service-booking');
   });
 
   it('keeps a real custom domain as the public site origin', () => {
     expect(
       buildApplicationSiteUrl(
         'https://smartwebaz.netlify.app',
-        'smartcare-hospital',
+        'service-booking',
         'hospital.az',
       ),
     ).toBe('https://hospital.az');

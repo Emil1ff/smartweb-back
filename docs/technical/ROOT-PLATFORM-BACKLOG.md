@@ -33,13 +33,17 @@
 3. **Plan comparison and checkout UX** — show active plan/limits/usage, make
    upgrade path explicit, and expose pending/paid/failed transaction state in
    both Root and Studio.
-4. **Capability maturity checks** — each catalog feature must publish a
+4. **Vertical/Plugin SDK contract** — define stable package manifests,
+   compatibility/dependency checks, generic extension ports and guarded
+   install/upgrade/export/retire lifecycle. Domain packages may depend on core;
+   core must never import a vertical package.
+5. **Capability maturity checks** — each catalog feature must publish a
    capability contract with required tables, routes, permissions and health
    check; unsupported features remain disabled instead of a visual placeholder.
-5. **Application settings hardening** — add notification defaults, branding,
+6. **Application settings hardening** — add notification defaults, branding,
    retention, privacy/registration, domain and environment readiness into one
    saveable settings contract.
-6. **Root integration observability** — provider secret rotation history,
+7. **Root integration observability** — provider secret rotation history,
    last validation, health state and alerting for SMTP, OAuth, AI and payment.
 
 ## Safety rules

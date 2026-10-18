@@ -23,6 +23,13 @@ function assert(condition, message, details) {
     );
 }
 
+function assertCode(result, code) {
+  assert(result.payload?.code === code, `Expected error code ${code}`, {
+    status: result.status,
+    payload: result.payload,
+  });
+}
+
 async function request(method, path, { token, body, expected = [200] } = {}) {
   const response = await fetch(`${baseUrl}${path}`, {
     method,
@@ -115,6 +122,7 @@ async function cleanup() {
 async function main() {
   const owner = await register('owner');
   const provider = await register('provider');
+  const alternateProvider = await register('alternate-provider');
   const customerA = await register('customer-a');
   const customerB = await register('customer-b');
   await grantAuditPlan(prisma, owner.id);
@@ -139,11 +147,11 @@ async function main() {
       token: owner.token,
       expected: [201],
       body: {
-        name: `Hospital ${runId}`,
-        slug: `hospital-${runId}`,
+        name: `Service booking ${runId}`,
+        slug: `service-booking-${runId}`,
         templateKey: 'blank',
         accessMode: 'RBAC',
-        panelName: 'Hospital',
+        panelName: 'Bookings',
       },
     },
   );
@@ -160,7 +168,7 @@ async function main() {
     {
       token: owner.token,
       expected: [201],
-      body: { name: 'Doctor' },
+      body: { name: 'Provider' },
     },
   );
   const customerRole = await request(
@@ -169,7 +177,7 @@ async function main() {
     {
       token: owner.token,
       expected: [201],
-      body: { name: 'Patient' },
+      body: { name: 'Customer' },
     },
   );
   const providerRoleId = providerRole.payload.data.role.id;
@@ -187,6 +195,7 @@ async function main() {
   );
 
   await inviteAndAccept(applicationId, owner.token, provider);
+  await inviteAndAccept(applicationId, owner.token, alternateProvider);
   await inviteAndAccept(applicationId, owner.token, customerA);
   await inviteAndAccept(applicationId, owner.token, customerB);
   const members = await request(
@@ -201,16 +210,26 @@ async function main() {
     ]),
   );
   const providerMembership = byUserId.get(provider.id);
+  const alternateProviderMembership = byUserId.get(alternateProvider.id);
   const customerAMembership = byUserId.get(customerA.id);
   const customerBMembership = byUserId.get(customerB.id);
   assert(
-    providerMembership && customerAMembership && customerBMembership,
+    providerMembership &&
+      alternateProviderMembership &&
+      customerAMembership &&
+      customerBMembership,
     'Accepted memberships were not listed',
   );
   await assignRole(
     owner.token,
     applicationId,
     providerMembership,
+    providerRoleId,
+  );
+  await assignRole(
+    owner.token,
+    applicationId,
+    alternateProviderMembership,
     providerRoleId,
   );
   await assignRole(
@@ -237,7 +256,7 @@ async function main() {
         config: {
           timezone: 'UTC',
           slotMinutes: 30,
-          cancellationWindowMinutes: 0,
+          cancellationWindowMinutes: 10080,
         },
         panelIds: [panel.id],
         roleBindings: [
@@ -250,13 +269,18 @@ async function main() {
     },
   );
   const installation = installed.payload.data.capability;
-  await request(
+  const activated = await request(
     'POST',
     `/az/applications/${applicationId}/capabilities/${installation.id}/activate`,
     {
       token: owner.token,
       body: { version: installation.version },
     },
+  );
+  await request(
+    'GET',
+    `/az/applications/${applicationId}/runtime/capabilities/scheduling.appointments/providers?panelId=${panel.id}`,
+    { token: provider.token, expected: [404] },
   );
   const draft = await request(
     'GET',
@@ -269,7 +293,7 @@ async function main() {
     body: { expectedRevision: draft.payload.data.draft.revision },
   });
 
-  const startAt = new Date(Date.now() + 7 * 24 * 60 * 60_000);
+  const startAt = new Date(Date.now() + 6 * 24 * 60 * 60_000);
   startAt.setUTCHours(12, 0, 0, 0);
   await request(
     'POST',
@@ -284,7 +308,74 @@ async function main() {
       },
     },
   );
+  await request(
+    'POST',
+    `/az/applications/${applicationId}/runtime/capabilities/scheduling.appointments/availability?panelId=${panel.id}`,
+    {
+      token: alternateProvider.token,
+      expected: [201],
+      body: {
+        weekday: startAt.getUTCDay(),
+        startMinute: 9 * 60,
+        endMinute: 17 * 60,
+      },
+    },
+  );
   const bookingPath = `/az/applications/${applicationId}/runtime/capabilities/scheduling.appointments/appointments?panelId=${panel.id}`;
+  await request(
+    'GET',
+    `/az/applications/${applicationId}/runtime/capabilities/scheduling.appointments/providers?panelId=${panel.id}`,
+    { expected: [401] },
+  );
+  const forbiddenAvailability = await request(
+    'POST',
+    `/az/applications/${applicationId}/runtime/capabilities/scheduling.appointments/availability?panelId=${panel.id}`,
+    {
+      token: customerA.token,
+      expected: [403],
+      body: {
+        providerMembershipId: providerMembership.id,
+        weekday: startAt.getUTCDay(),
+        startMinute: 18 * 60,
+        endMinute: 19 * 60,
+      },
+    },
+  );
+  assertCode(forbiddenAvailability, 'APPOINTMENT_ACCESS_FORBIDDEN');
+  const forbiddenBooking = await request('POST', bookingPath, {
+    token: provider.token,
+    expected: [403],
+    body: {
+      providerMembershipId: alternateProviderMembership.id,
+      startAt: startAt.toISOString(),
+    },
+  });
+  assertCode(forbiddenBooking, 'APPOINTMENT_ACCESS_FORBIDDEN');
+
+  const date = startAt.toISOString().slice(0, 10);
+  const slots = await request(
+    'GET',
+    `/az/applications/${applicationId}/runtime/capabilities/scheduling.appointments/slots?panelId=${panel.id}&providerMembershipId=${providerMembership.id}&date=${date}`,
+    { token: customerA.token },
+  );
+  assert(
+    slots.payload.data.slots.some(
+      (slot) => slot.startAt === startAt.toISOString(),
+    ),
+    'Generated slots omitted the expected provider slot',
+    slots.payload.data,
+  );
+  const outsideAvailability = new Date(startAt);
+  outsideAvailability.setUTCHours(8, 0, 0, 0);
+  const offSlot = await request('POST', bookingPath, {
+    token: customerA.token,
+    expected: [409],
+    body: {
+      providerMembershipId: providerMembership.id,
+      startAt: outsideAvailability.toISOString(),
+    },
+  });
+  assertCode(offSlot, 'APPOINTMENT_OUTSIDE_AVAILABILITY');
   const bookingBody = {
     providerMembershipId: providerMembership.id,
     startAt: startAt.toISOString(),
@@ -314,7 +405,15 @@ async function main() {
     })),
   );
   const winner = concurrent.find(({ status }) => status === 201);
+  const winnerIndex = concurrent.findIndex(({ status }) => status === 201);
+  const winningCustomer = [customerA, customerB][winnerIndex];
   const appointment = winner.payload.data.appointment;
+  assert(
+    !Object.hasOwn(appointment, 'patientProfileId') &&
+      !Object.hasOwn(appointment, 'practitionerProfileId'),
+    'Generic appointment response exposed retired vertical profile IDs',
+    appointment,
+  );
   assert(
     concurrent.find(({ status }) => status === 409)?.payload.code ===
       'APPOINTMENT_TIME_CONFLICT',
@@ -331,21 +430,128 @@ async function main() {
     'Provider should see exactly the winning appointment',
     providerAppointments.payload.data,
   );
+  const rescheduledStart = new Date(startAt);
+  rescheduledStart.setUTCHours(13, 0, 0, 0);
+  const rescheduled = await request(
+    'PATCH',
+    `${bookingPath.replace(/\?.*$/, '')}/${appointment.id}/reschedule?panelId=${panel.id}`,
+    {
+      token: winningCustomer.token,
+      body: {
+        version: appointment.version,
+        providerMembershipId: alternateProviderMembership.id,
+        startAt: rescheduledStart.toISOString(),
+        reason: 'Provider change audit',
+      },
+    },
+  );
+  assert(
+    rescheduled.payload.data.appointment.providerMembershipId ===
+      alternateProviderMembership.id &&
+      rescheduled.payload.data.appointment.status === 'PENDING',
+    'Reschedule did not change provider and reset confirmation',
+    rescheduled.payload.data,
+  );
+  const staleReschedule = await request(
+    'PATCH',
+    `${bookingPath.replace(/\?.*$/, '')}/${appointment.id}/reschedule?panelId=${panel.id}`,
+    {
+      token: winningCustomer.token,
+      expected: [409],
+      body: {
+        version: appointment.version,
+        providerMembershipId: alternateProviderMembership.id,
+        startAt: rescheduledStart.toISOString(),
+      },
+    },
+  );
+  assertCode(staleReschedule, 'APPOINTMENT_VERSION_CONFLICT');
+
+  const customerConfirm = await request(
+    'PATCH',
+    `${bookingPath.replace(/\?.*$/, '')}/${appointment.id}/status?panelId=${panel.id}`,
+    {
+      token: winningCustomer.token,
+      expected: [403],
+      body: {
+        action: 'CONFIRM',
+        version: rescheduled.payload.data.appointment.version,
+      },
+    },
+  );
+  assertCode(customerConfirm, 'APPOINTMENT_ACCESS_FORBIDDEN');
+  const invalidComplete = await request(
+    'PATCH',
+    `${bookingPath.replace(/\?.*$/, '')}/${appointment.id}/status?panelId=${panel.id}`,
+    {
+      token: alternateProvider.token,
+      expected: [409],
+      body: {
+        action: 'COMPLETE',
+        version: rescheduled.payload.data.appointment.version,
+      },
+    },
+  );
+  assertCode(invalidComplete, 'APPOINTMENT_TRANSITION_INVALID');
+
   const confirmed = await request(
     'PATCH',
-    `/az/applications/${applicationId}/runtime/capabilities/scheduling.appointments/appointments/${appointment.id}/status?panelId=${panel.id}`,
+    `${bookingPath.replace(/\?.*$/, '')}/${appointment.id}/status?panelId=${panel.id}`,
     {
-      token: provider.token,
-      body: { action: 'CONFIRM', version: appointment.version },
+      token: alternateProvider.token,
+      body: {
+        action: 'CONFIRM',
+        version: rescheduled.payload.data.appointment.version,
+      },
     },
   );
   assert(
     confirmed.payload.data.appointment.status === 'CONFIRMED',
     'Provider could not confirm the appointment',
   );
+  const earlyCheckIn = await request(
+    'PATCH',
+    `${bookingPath.replace(/\?.*$/, '')}/${appointment.id}/status?panelId=${panel.id}`,
+    {
+      token: alternateProvider.token,
+      expected: [409],
+      body: {
+        action: 'CHECK_IN',
+        version: confirmed.payload.data.appointment.version,
+      },
+    },
+  );
+  assertCode(earlyCheckIn, 'APPOINTMENT_CHECK_IN_WINDOW_CLOSED');
+  const lateCancellation = await request(
+    'PATCH',
+    `${bookingPath.replace(/\?.*$/, '')}/${appointment.id}/status?panelId=${panel.id}`,
+    {
+      token: winningCustomer.token,
+      expected: [409],
+      body: {
+        action: 'CANCEL',
+        version: confirmed.payload.data.appointment.version,
+      },
+    },
+  );
+  assertCode(lateCancellation, 'APPOINTMENT_CANCELLATION_WINDOW_CLOSED');
+
+  await request(
+    'POST',
+    `/az/applications/${applicationId}/capabilities/${installation.id}/suspend`,
+    {
+      token: owner.token,
+      body: { version: activated.payload.data.capability.version },
+    },
+  );
+  await request(
+    'GET',
+    `/az/applications/${applicationId}/runtime/capabilities/scheduling.appointments/providers?panelId=${panel.id}`,
+    { token: provider.token, expected: [404] },
+  );
 
   console.log(
-    `Appointment capability API audit passed: ${checks} HTTP checks with serialized booking concurrency.`,
+    `Appointment capability API audit passed: ${checks} HTTP checks across authorization, slots, concurrency, rescheduling, transitions and lifecycle revocation.`,
   );
 }
 

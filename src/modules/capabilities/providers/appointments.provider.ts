@@ -57,15 +57,6 @@ export class AppointmentsProvider implements CapabilityProvider, OnModuleInit {
         code: 'CAPABILITY_APPOINTMENT_CHECK_IN_LATE_INVALID',
         message: 'checkInLateMinutes must be an integer between 0 and 1440.',
       });
-    if (
-      config.requireCareRelationship !== undefined &&
-      typeof config.requireCareRelationship !== 'boolean'
-    )
-      issues.push({
-        path: 'config.requireCareRelationship',
-        code: 'CAPABILITY_APPOINTMENT_CARE_RELATIONSHIP_INVALID',
-        message: 'requireCareRelationship must be a boolean.',
-      });
     return issues;
   }
 
@@ -116,7 +107,6 @@ export class AppointmentsProvider implements CapabilityProvider, OnModuleInit {
       ),
       checkInEarlyMinutes: this.number(context.config.checkInEarlyMinutes, 30),
       checkInLateMinutes: this.number(context.config.checkInLateMinutes, 30),
-      requireCareRelationship: context.config.requireCareRelationship === true,
       supportsAvailability: true,
       preventsParticipantOverlap: true,
       endpoints: {

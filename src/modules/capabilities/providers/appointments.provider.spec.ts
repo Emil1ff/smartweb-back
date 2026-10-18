@@ -31,34 +31,6 @@ describe('AppointmentsProvider', () => {
     ]);
   });
 
-  it('accepts only an explicit boolean care-relationship opt-in', () => {
-    const validConfig = {
-      timezone: 'UTC',
-      slotMinutes: 30,
-      cancellationWindowMinutes: 120,
-    };
-    expect(
-      provider.validateConfig({
-        ...validConfig,
-        requireCareRelationship: true,
-      }),
-    ).toEqual([]);
-    expect(
-      provider.validateConfig({
-        ...validConfig,
-        requireCareRelationship: false,
-      }),
-    ).toEqual([]);
-    expect(
-      provider
-        .validateConfig({
-          ...validConfig,
-          requireCareRelationship: 'true',
-        })
-        .map(({ code }) => code),
-    ).toContain('CAPABILITY_APPOINTMENT_CARE_RELATIONSHIP_INVALID');
-  });
-
   it('requires separate provider and customer role scopes', () => {
     expect(
       provider.validateEligibility({
@@ -87,48 +59,29 @@ describe('AppointmentsProvider', () => {
   });
 
   it('exposes only non-secret native runtime metadata', () => {
-    expect(
-      provider.manifest({
-        applicationId: 'app-id',
-        installationId: 'installation-id',
-        actorId: 'actor-id',
-        config: {
-          timezone: 'Asia/Baku',
-          slotMinutes: 45,
-          cancellationWindowMinutes: 180,
-          checkInEarlyMinutes: 20,
-          checkInLateMinutes: 45,
-        },
-      }),
-    ).toMatchObject({
+    const manifest = provider.manifest({
+      applicationId: 'app-id',
+      installationId: 'installation-id',
+      actorId: 'actor-id',
+      config: {
+        timezone: 'Asia/Baku',
+        slotMinutes: 45,
+        cancellationWindowMinutes: 180,
+        checkInEarlyMinutes: 20,
+        checkInLateMinutes: 45,
+        requireCareRelationship: true,
+      },
+    });
+
+    expect(manifest).toMatchObject({
       provider: 'smartweb.native.appointments',
       timezone: 'Asia/Baku',
       slotMinutes: 45,
       cancellationWindowMinutes: 180,
       checkInEarlyMinutes: 20,
       checkInLateMinutes: 45,
-      requireCareRelationship: false,
       preventsParticipantOverlap: true,
     });
-  });
-
-  it('publishes strict care authorization only when explicitly enabled', () => {
-    expect(
-      provider.manifest({
-        applicationId: 'app-id',
-        installationId: 'installation-id',
-        actorId: 'actor-id',
-        config: { requireCareRelationship: true },
-      }),
-    ).toMatchObject({ requireCareRelationship: true });
-
-    expect(
-      provider.manifest({
-        applicationId: 'app-id',
-        installationId: 'installation-id',
-        actorId: 'actor-id',
-        config: { requireCareRelationship: 1 },
-      }),
-    ).toMatchObject({ requireCareRelationship: false });
+    expect(manifest).not.toHaveProperty('requireCareRelationship');
   });
 });

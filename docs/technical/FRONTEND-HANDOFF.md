@@ -168,33 +168,27 @@ state-ni yenidən yükləməlidir.
 Ətraflı kontrakt:
 [APPLICATION-CAPABILITIES.md](APPLICATION-CAPABILITIES.md).
 
-## Optional SmartCare capability: identity və klinik appointment axını
+## Generic appointment və vertical sərhədi
 
-SmartCare generic app-builder-in core runtime-ı deyil. Aşağıdakı contract yalnız
-capability quraşdırılıb uyğun strict rejim aktivləşdirildikdə tətbiq olunur.
+Frontend yalnız generic `scheduling.appointments` contract-ını istifadə edir:
 
-- Klinik şəxsiyyət generic member metadata-sından çıxarılmamalıdır. Bütün yollar
-  `/api/{lang}` altındadır: cari member üçün
-  `GET /applications/{applicationId}/smartcare/me`, Owner/Root idarəsi üçün
-  `directory`, `patients`, `practitioners` və `care-team` endpoint-ləri istifadə
-  olunur.
-- SmartCare command-ləri optimistic `version` tələb edir. `409` cavabında client
-  local form-u kor-koranə təkrar göndərməməli, server state-ni yenidən oxumalıdır.
-- Appointment installation config-də yalnız boolean
-  `requireCareRelationship: true` strict klinik rejimi aktiv edir. Bu rejimdə
-  provider/slot/booking/reschedule və lifecycle command-ləri aktiv native
-  profillər və appointment vaxtındakı care-team relationship olmadan fail-closed
-  davranır.
-- Lifecycle `PENDING -> CONFIRMED -> CHECKED_IN -> COMPLETED` ardıcıllığıdır.
-  `NO_SHOW` yalnız başlamış `CONFIRMED` appointment üçün, reschedule isə yalnız
-  `PENDING`/`CONFIRMED`, gələcək server-generated slot və cari `version` ilə
-  mümkündür; reschedule statusu yenidən `PENDING` edir.
-- Generic appointment response MRN, practitioner/licence nömrəsi kimi klinik
-  identifikatorları qaytarmır. UI göstərmək üçün yalnız endpoint-in verdiyi
-  minimum display sahələrindən istifadə etməlidir.
+- provider/customer/moderator role binding-ləri və panel access-i;
+- timezone, slot müddəti, cancellation və check-in pəncərələri;
+- availability, provider və server-generated slot siyahısı;
+- booking, reschedule, confirm, check-in, complete, no-show və cancel;
+- optimistic `version`, published manifest alignment və live refresh.
 
-Tam authority və error kontraktı
-[SMARTCARE-IDENTITY.md](SMARTCARE-IDENTITY.md)-dədir.
+Lifecycle `PENDING -> CONFIRMED -> CHECKED_IN -> COMPLETED` ardıcıllığıdır.
+`NO_SHOW` yalnız başlamış `CONFIRMED` appointment üçün, reschedule isə yalnız
+`PENDING`/`CONFIRMED`, gələcək server-generated slot və cari `version` ilə
+mümkündür; uğurlu reschedule statusu yenidən `PENDING` edir.
+
+SmartCare current runtime deyil. Frontend `/smartcare/*` yolu çağırmamalı,
+`requireCareRelationship` göndərməməli və klinik profil/care-team UI-si
+göstərməməlidir. Gələcək vertical UI yalnız ayrıca package manifest-i və
+documented extension contract-ı olduqda inteqrasiya edilə bilər; core frontend
+heç bir vertical package-dan asılı ola bilməz. Bax:
+[ADR-0001](../adr/0001-vertical-agnostic-core.md).
 
 ## Frontend implementasiya sırası
 

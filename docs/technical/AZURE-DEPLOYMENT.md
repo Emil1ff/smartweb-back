@@ -261,12 +261,126 @@ On a future hash-key rotation, increment the version and retain the exact old
 key in `EMAIL_DELIVERY_HASH_PREVIOUS_KEYS` until all rows using it expire. The
 full rotation procedure is in [EMAIL-DELIVERY.md](EMAIL-DELIVERY.md).
 
+### Retired SmartCare phase-1 preflight
+
+Before deploying a build that contains the vertical-agnostic appointment
+provider, count legacy config and retained storage without printing full config
+or business rows:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T postgres sh -c \
+  'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<'SQL'
+WITH appointment_installations AS (
+  SELECT
+    status,
+    COALESCE(config ? 'requireCareRelationship', false) AS has_legacy_key,
+    config -> 'requireCareRelationship' AS legacy_value
+  FROM "ApplicationCapability"
+  WHERE "capabilityKey" = 'scheduling.appointments'
+)
+SELECT
+  status,
+  count(*) AS total,
+  count(*) FILTER (WHERE has_legacy_key) AS with_legacy_key,
+  count(*) FILTER (WHERE legacy_value = 'false'::jsonb) AS safe_false,
+  count(*) FILTER (WHERE legacy_value = 'true'::jsonb) AS blocked_true,
+  count(*) FILTER (
+    WHERE has_legacy_key
+      AND legacy_value IS DISTINCT FROM 'false'::jsonb
+      AND legacy_value IS DISTINCT FROM 'true'::jsonb
+  ) AS blocked_malformed
+FROM appointment_installations
+GROUP BY status
+ORDER BY status;
+
+WITH current_release_capabilities AS (
+  SELECT
+    application.id AS application_id,
+    application."publishedVersion" AS published_version,
+    capability -> 'config' AS config
+  FROM "Application" AS application
+  JOIN "PublishedVersion" AS release
+    ON release."applicationId" = application.id
+   AND release.version = application."publishedVersion"
+  CROSS JOIN LATERAL jsonb_array_elements(
+    CASE
+      WHEN jsonb_typeof(release."capabilityManifest" -> 'capabilities') = 'array'
+        THEN release."capabilityManifest" -> 'capabilities'
+      ELSE '[]'::jsonb
+    END
+  ) AS manifest_entry(capability)
+  WHERE application."publishedVersion" > 0
+    AND capability ->> 'key' = 'scheduling.appointments'
+)
+SELECT
+  count(*) AS current_release_appointments,
+  count(*) FILTER (
+    WHERE COALESCE(config ? 'requireCareRelationship', false)
+  ) AS with_legacy_key,
+  count(*) FILTER (
+    WHERE config -> 'requireCareRelationship' = 'false'::jsonb
+  ) AS safe_false,
+  count(*) FILTER (
+    WHERE config -> 'requireCareRelationship' = 'true'::jsonb
+  ) AS blocked_true,
+  count(*) FILTER (
+    WHERE COALESCE(config ? 'requireCareRelationship', false)
+      AND config -> 'requireCareRelationship' IS DISTINCT FROM 'false'::jsonb
+      AND config -> 'requireCareRelationship' IS DISTINCT FROM 'true'::jsonb
+  ) AS blocked_malformed
+FROM current_release_capabilities;
+
+SELECT
+  (SELECT count(*) FROM "PatientProfile") AS patient_profiles,
+  (SELECT count(*) FROM "PractitionerProfile") AS practitioner_profiles,
+  (SELECT count(*) FROM "CareTeamAssignment") AS care_team_assignments,
+  (
+    SELECT count(*)
+    FROM "CapabilityAppointment"
+    WHERE "patientProfileId" IS NOT NULL
+       OR "practitionerProfileId" IS NOT NULL
+  ) AS linked_appointments;
+SQL
+```
+
+Record these counts with the release evidence. `blocked_true` and
+`blocked_malformed` must be zero in both current installation state and current
+published manifests before generic appointment runtime is accepted. If either is
+non-zero, use the normal versioned API: suspend the active installation, PATCH a
+complete replacement config that **omits** `requireCareRelationship`, reactivate,
+publish a new immutable release, and rerun the query plus an appointment smoke
+test. The retired key is not accepted by new update input; an existing exact
+`false` value may run temporarily but must be omitted at the next config change.
+There is no remediation UI and direct SQL update is forbidden.
+
+Non-zero profile/assignment/link counts are not permission to delete or null the
+rows. Preserve phase-1 storage, export tenant-scoped data, measure impact, verify
+a restore drill, and obtain explicit approval for a separate forward-only
+migration. Until then, a legacy-linked appointment fails reschedule with
+`APPOINTMENT_LEGACY_LINK_MIGRATION_REQUIRED`; a published `true`/malformed legacy
+config fails all appointment runtime access with
+`APPOINTMENT_LEGACY_CONFIG_MIGRATION_REQUIRED`.
+
+The production read-only phase-1 preflight run on 2026-10-18 returned
+`0|0|0|0|0|0`: installations containing the legacy key `0`, strict `true`
+installations `0`, patient profiles `0`, practitioner profiles `0`, care-team
+assignments `0`, and legacy-linked appointments `0`. This is evidence for that
+snapshot only; every deployment must collect fresh counts, including the current
+published-manifest query above.
+
 ### No-old-binary migration window
 
-The release migration chain `20261018130000` through `20261018210000` includes
-the platform-billing and email-delivery contracts, immutable release protection,
-SmartCare clinical identity/care-team tables and a forward-only Prisma drift
-reconciliation.
+The historical release migration chain `20261018130000` through
+`20261018210000` includes the platform-billing and email-delivery contracts,
+immutable release protection, the now-retired SmartCare prototype's clinical
+identity/care-team tables, and a forward-only Prisma drift reconciliation. The
+SmartCare tables remain in phase-1 inert retention only: the current runtime does
+not expose their routes, create/mutate rows, use them as business authority, or
+return their identifiers. It may read minimal legacy config/reference metadata
+only to enforce the fail-closed migration guards described above. Do not rewrite
+or delete the applied migration history. Physical cleanup requires a separate
+forward-only migration after tenant-scoped export and a verified backup/restore
+drill.
 It must be applied while the old app binary is stopped. After these migrations,
 an old image is not a safe application-only rollback; recovery requires the
 verified pre-deploy database dump together with the old source and environment.
@@ -345,8 +459,10 @@ webhook lifecycle or mailbox receipt is claimed. GitHub Actions also stopped at
 startup because the account billing lock prevents workflow execution, so the
 remote run is not a green release signal. Standard origin port `443` TLS (or an
 equivalent private/authenticated managed-TLS path) remains an open
-transport-hardening gate. SmartCare remains an optional capability and is not
-the identity of the generic SmartWeb platform or this release.
+transport-hardening gate. SmartCare was present in that release as an optional
+prototype, but it is retired from the current runtime; its retained phase-1
+database storage is not an active capability. SmartWeb remains a
+vertical-agnostic no-code application builder.
 
 ### Post-deploy verification
 

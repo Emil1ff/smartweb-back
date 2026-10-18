@@ -51,7 +51,6 @@
     "audit:landing": "node scripts/landing-page-api-audit.mjs",
     "audit:capabilities": "node scripts/capability-center-api-audit.mjs",
     "audit:appointments": "node scripts/appointment-capability-api-audit.mjs",
-    "audit:smartcare": "node scripts/smartcare-api-audit.mjs",
     "audit:platform-dashboard": "node scripts/platform-dashboard-api-audit.mjs",
     "audit:commercial-core": "node scripts/commercial-core-api-audit.mjs",
     "audit:account-billing": "node scripts/platform-account-billing-api-audit.mjs",

@@ -74,7 +74,7 @@ describe('ResendWebhookService', () => {
       created_at: occurredAt,
       data: {
         email_id: 'email_123',
-        from: 'SmartCare <noreply@smartcare.example>',
+        from: 'Acme <noreply@acme.example>',
         to: ['patient@example.com'],
         subject: 'Private appointment details',
       },

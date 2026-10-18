@@ -328,11 +328,5 @@
   "billing.dunning.ran": "Ödəniş gecikmə (dunning) işi uğurla tamamlandı.",
   "billing.dunning.processed": "Ödəniş gecikmə (dunning) işi uğurla tamamlandı.",
   "platform.marketing.retrieved": "SmartWeb tanıtım səhifəsi uğurla əldə edildi.",
-  "platform.marketing.updated": "SmartWeb tanıtım səhifəsi uğurla yeniləndi.",
-  "smartCare.me.retrieved": "SmartCare kimliyiniz və qayğı komandanız uğurla əldə edildi.",
-  "smartCare.directory.retrieved": "SmartCare kimlik siyahısı uğurla əldə edildi.",
-  "smartCare.patient.saved": "Pasiyent kimliyi uğurla saxlanıldı.",
-  "smartCare.practitioner.saved": "Həkim kimliyi uğurla saxlanıldı.",
-  "smartCare.assignment.created": "Qayğı komandası təyinatı uğurla yaradıldı.",
-  "smartCare.assignment.ended": "Qayğı komandası təyinatı uğurla bitirildi."
+  "platform.marketing.updated": "SmartWeb tanıtım səhifəsi uğurla yeniləndi."
 }

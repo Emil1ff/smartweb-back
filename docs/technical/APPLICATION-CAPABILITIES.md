@@ -4,6 +4,12 @@
 
 Funksiya Mərkəzi SmartWeb-də yaradılmış tətbiqə əlavə imkanların qoşulması üçün application-native idarəetmə qatıdır. Video görüş, real vaxt söhbəti, randevu, ödəniş və xarici API kimi imkanlar ayrıca layihə və ya ayrıca `Application` deyil. Onlar mövcud canonical tətbiqin daxilində quraşdırılan capability installation-lardır.
 
+SmartWeb vertical-agnostic-dir. Core generic capability-lər təqdim edir;
+hospital, klinika və başqa sabit domain modeli capability core-a tikilə bilməz.
+Gələcək vertical paket core-un sənədləşdirilmiş extension port-larından asılı ola
+bilər, core isə vertical paketdən asılı ola bilməz. Bax:
+[ADR-0001](../adr/0001-vertical-agnostic-core.md).
+
 Əsas iyerarxiya dəyişmir:
 
 ```text
@@ -77,7 +83,8 @@ Məhdudiyyətlər:
 - qalan 9 `PLANNED` maddə görünür, amma real provider tamamlanana qədər quraşdırılmır;
 - video görüş, chat, ödəniş və digər planlaşdırılmış funksiyaların biznes runtime-ı hələ mövcud deyil;
 - managed credential vault/reference storage hələ qurulmayıb;
-- doctor–patient kimi record-level relationship authorization hələ capability runtime-a inteqrasiya edilməyib.
+- arbitrary business-record relationship authorization hələ capability runtime-a
+  generic extension kimi inteqrasiya edilməyib.
 
 Bu məhdudiyyət qəsdən tətbiq olunub. Swagger-də endpoint-in görünməsi funksiyanın hazır olduğu mənasına gəlmir. Kataloq `availability`, `providerRegistered` və `installable` sahələri ilə həqiqi vəziyyəti açıq göstərir.
 
@@ -169,13 +176,55 @@ advisory görünüşüdür; slot oxuma əməliyyatı ayrıca hold yaratmır. Cli
 4. `PENDING`, `CONFIRMED` və `CHECKED_IN` appointment-lər provider/customer üçün
    üst-üstə düşən başqa rezervasiyanı bloklayır.
 
-Klinik application `requireCareRelationship=true` config-i ilə əlavə native
-SmartCare sərhədini aktiv edə bilər. Bu halda role binding kifayət etmir:
-aktiv patient/practitioner profil və slot vaxtında aktiv care-team assignment
-booking/reschedule transaction-ında yenidən yoxlanır. Appointment həmin profil
-ID-lərini saxlayır. Owner/Moderator assignment yoxlamasını bypass edə bilər,
-amma aktiv native profillərdən bypass yoxdur. Tam kontrakt
-[SMARTCARE-IDENTITY.md](SMARTCARE-IDENTITY.md)-dədir.
+Generic appointment provider-i heç bir vertical profil və ya domain-specific
+relationship tələb etmir. Authority application membership-i, panel/rol
+binding-i, availability, provider/customer overlap lock-u və lifecycle policy-si
+ilə müəyyən edilir. Domain-specific əlavə qayda yalnız gələcək ayrıca package və
+generic extension contract-ı vasitəsilə qoşula bilər; appointment core həmin
+package-ı import etmir.
+
+#### Retired config və legacy-link keçid qoruyucuları
+
+`requireCareRelationship` artıq public catalog-un `configKeys` siyahısında,
+quraşdırma UI-sində və yeni update input contract-ında yoxdur. Registry yeni və
+replacement config-də bu açarı `CAPABILITY_CONFIG_KEY_UNSUPPORTED` ilə rədd edir.
+Əvvəldən saxlanmış current/published config isə audit və təhlükəsiz replacement
+üçün oxuna bilir; bu, aktiv SmartCare funksiyası demək deyil.
+
+Appointment runtime pinned published manifest-dəki config-i hər request-də
+fail-closed yoxlayır:
+
+- açar yoxdursa və ya exact boolean `false`-dursa generic scheduling davam edir;
+- legacy `false` işlək compatibility halıdır, amma növbəti config dəyişikliyində
+  açar replacement payload-dan çıxarılmalıdır;
+- exact boolean `true` və ya başqa/malformed dəyər olduqda bütün appointment
+  runtime yolu `409 APPOINTMENT_LEGACY_CONFIG_MIGRATION_REQUIRED` qaytarır;
+- sistem həmin halda səssizcə role-only qaydaya keçmir, çünki bu əvvəlki
+  authorization sərhədini genişləndirə bilər.
+
+Aktiv installation üçün canonical remediation ardıcıllığı budur:
+
+1. current installation və current published release-də legacy açarı read-only
+   audit et;
+2. versioned capability API ilə installation-u `SUSPENDED` et;
+3. son server `version`-u ilə `PATCH .../capabilities/{capabilityId}` çağırıb tam
+   safe config-i legacy açar olmadan əvəz et;
+4. eligibility-ni yenidən hesabla və installation-u `ACTIVE` et;
+5. yeni immutable application release-i publish et və current release manifest-
+   ində açarın olmadığını təsdiqlə;
+6. generic appointment smoke testini yenidən işlə.
+
+`DRAFT` və artıq `SUSPENDED` installation birinci mutation addımını keçmir. Bu
+keçid üçün frontend UI yoxdur; operator/Owner normal versioned API-dən istifadə
+etməlidir. Direct SQL update audit, optimistic version və draft/publish
+invariant-lərini pozduğu üçün qəbul edilmir.
+
+Tarixi appointment-də `patientProfileId` və ya `practitionerProfileId` qalıbsa
+bu ID-lər response-a çıxmır və yeni command onları biznes authority-si kimi
+istifadə etmir. Lakin reschedule həmin sətirdə səssizcə linkləri atmaq əvəzinə
+`409 APPOINTMENT_LEGACY_LINK_MIGRATION_REQUIRED` qaytarır. Belə sətir yalnız
+tenant-scoped export/impact review və ayrıca təsdiqlənmiş migration-dan sonra
+generic formaya keçirilə bilər. Yeni booking bu retired reference-ləri yazmır.
 
 Slot-un local başlanğıcı və sonu capability timezone-da tam
 `slotMinutes` sərhədinə uyğun olmalıdır. DST gap/fold-dan keçən, real müddəti doğru
@@ -515,17 +564,17 @@ Publish zamanı capability üçün yalnız aşağıdakı təhlükəsiz descripto
   "config": {
     "slotMinutes": 30
   },
-  "panelIds": ["doctor-panel-uuid", "patient-panel-uuid"],
+  "panelIds": ["provider-panel-uuid", "customer-panel-uuid"],
   "roleBindings": [
     {
-      "roleId": "doctor-role-uuid",
+      "roleId": "provider-role-uuid",
       "scope": "INITIATOR"
     }
   ]
 }
 ```
 
-Release manifest-ə yalnız registry validator-dan keçmiş, raw secret qəbul etməyən provider config-i daxil edilir. Bu config provider-ə server daxilində verilir, runtime response-a birbaşa əlavə edilmir.
+Release manifest-ə yalnız registry validator-dan keçmiş, raw secret qəbul etməyən provider config-i daxil edilir. Bu config provider-ə server daxilində verilir, runtime response-a birbaşa əlavə edilmir. Legacy `requireCareRelationship` açarı canonical yeni config-in hissəsi deyil. Tarixi published release-də exact `false` kimi qalıbsa compatibility rejimində işləyə bilər və növbəti replacement/publish-də çıxarılmalıdır; `true` və malformed dəyər yuxarıdakı migration guard ilə runtime-ı bloklayır.
 
 Snapshot-a daxil edilmir:
 
@@ -674,66 +723,54 @@ Uninstall iki addımlıdır:
 
 Impact dəyişibsə köhnə token qəbul edilmir və yeni preview tələb olunur.
 
-## 13. Hospital: həkim–pasiyent video görüş nümunəsi
+## 13. Vertical/Plugin SDK sərhədi
 
-### 13.1. Bu gün real qurula bilən hissə
+### 13.1. Core-un verdiyi generic quruluş
 
-Hazırkı CORE imkanlarla bir Hospital application daxilində bunlar qurula bilər:
+Hazırkı core imkanları ilə müxtəlif biznes application-ları eyni primitive-lərlə
+qurula bilər:
 
-- `Admin`, `Həkim`, `Pasiyent` dashboard panelləri;
-- `Admin`, `Doctor`, `Patient` application role-ları;
-- panel audience role binding-ləri;
-- həkim, pasiyent, randevu, resept və dərman data modelləri;
-- həmin modellər arasında relation-lar;
-- owner/assigned record scope-ları;
+- istənilən adlı dashboard panel və application role-ları;
+- panel audience və capability role binding-ləri;
+- domain-neutral data model və relation-lar;
+- owner/assigned/team record scope-ları;
 - form, table, detail və statistic səhifələri;
-- application auth, bildiriş, fayl, audit və publish axını.
+- auth, bildiriş, fayl, audit və immutable publish/runtime axını;
+- provider/customer/moderator modeli ilə generic appointments.
 
-### 13.2. Video capability üçün nəzərdə tutulan binding
+Bu çeviklik konkret domain-i core-a çevirmir. Builder-də yaradılan model və rol
+adı platform dependency-si deyil.
 
-Provider hazır olduqdan sonra nəzərdə tutulan quruluş:
+### 13.2. Gələcək package contract-ı
 
-```text
-Panel binding:
-  Doctor panel
-  Patient panel
-
-Role binding:
-  Doctor  → ACCESS
-  Doctor  → INITIATOR
-  Patient → ACCESS
-  Patient → PARTICIPANT
-```
-
-`communication.video-calls` üçün kataloqda nəzərdə tutulan config açarları:
+Vertical package yalnız aşağıdakı contract-la qoşula bilər:
 
 ```text
-allowAudioOnly
-callTimeoutSeconds
-relationshipPolicy
+Domain package
+  -> versioned package manifest
+  -> declared generic capability dependencies
+  -> namespaced permissions/routes/events
+  -> registered extension ports
+  -> guarded install/upgrade/export/retire lifecycle
 ```
 
-### 13.3. Niyə bu hələ “yalnız öz pasiyenti” demək deyil
+Core package kodunu birbaşa import etmir. Extension port yoxdursa vertical qayda
+generic provider-ə əlavə edilmir. Package söndürüldükdə və ya mövcud olmadıqda
+core-un build, boot, migration və runtime-ı dəyişmədən işləyir.
 
-Panel və rol binding yalnız bunları sübut edir:
+### 13.3. Relationship authorization
 
-- actor Doctor və ya Patient rolundadır;
-- actor uyğun panelə girə bilir;
-- actor capability auditoriyasındadır.
+Panel və rol binding actor-un uyğun application auditoriyasında olduğunu sübut
+edir, iki biznes record-u arasındakı əlaqəni yox. Belə qayda lazım olan package:
 
-Bu binding doctor A-nın patient B ilə biznes əlaqəsi olduğunu sübut etmir. “Həkim yalnız öz pasiyentinə zəng edə bilər” qaydası üçün əlavə relationship eligibility resolver lazımdır.
+1. actor və bütün resource-ları eyni application scope-da yenidən yoxlamalı;
+2. principal-to-record mapping-i explicit saxlamalı;
+3. relationship-i hər command zamanı authoritative source-dan oxumalı;
+4. optimistic concurrency, audit və outbox contract-larını tətbiq etməli;
+5. core-a domain modeli və ya terminologiyası sızdırmamalıdır.
 
-Gələcək resolver hər call yaradılarkən ən az bunları yoxlamalıdır:
-
-1. Həkim və pasiyent eyni application-ın aktiv member-ləridir.
-2. Actor-un application role scope-u çağırış əməliyyatına uyğundur.
-3. Doctor və Patient record-ları eyni application-a məxsusdur.
-4. Konfiqurasiyada göstərilən `DataRelation` həqiqətən bu iki model arasında mövcuddur.
-5. Cari doctor record-u və patient record-u arasında aktiv `RecordRelation` var.
-6. Record principal mapping actor-u doğru doctor/patient record-u ilə bağlayır.
-7. Hər call zamanı bu əlaqə yenidən yoxlanır; yalnız installation vaxtında yoxlama kifayət deyil.
-
-Bu resolver, WebRTC signaling, STUN/TURN, call session storage və qısaömürlü room token-lər hazır olmayana qədər video capability `PLANNED` qalmalıdır.
+Generic relationship extension port-u, package loader və isolation testləri hazır
+olmadan heç bir vertical runtime capability-si `BETA` və ya `AVAILABLE` edilmir.
 
 ## 14. Provider graduation gate-ləri
 
@@ -798,7 +835,7 @@ Bu mərhələ video, chat və randevu üçün ortaq prerequisite-dir.
 - STUN/TURN credential axını;
 - call session və participant modelləri;
 - qısaömürlü room token;
-- doctor–own-patient authorization;
+- initiator–participant relationship authorization;
 - reconnect, timeout, reject, end və audit axını;
 - concurrency/security E2E testləri.
 

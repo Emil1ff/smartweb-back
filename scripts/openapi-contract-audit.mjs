@@ -44,8 +44,8 @@ async function main() {
   const schemas = Object.keys(document.components?.schemas ?? {});
 
   assert(document.openapi === '3.0.0', 'Unexpected OpenAPI version.');
-  assert(operations.length === 319, 'OpenAPI operation count drifted.');
-  assert(schemas.length === 151, 'OpenAPI schema count drifted.');
+  assert(operations.length === 313, 'OpenAPI operation count drifted.');
+  assert(schemas.length === 147, 'OpenAPI schema count drifted.');
   assert(
     operations.every((value) => value.operationId && value.tags?.length),
     'Every operation must have operationId and at least one tag.',
@@ -156,50 +156,6 @@ async function main() {
     'Appointment-reschedule path contract drifted.',
   );
 
-  const smartCareMe = operation(
-    document,
-    'get',
-    '/api/{lang}/applications/{applicationId}/smartcare/me',
-  );
-  const smartCareDirectory = operation(
-    document,
-    'get',
-    '/api/{lang}/applications/{applicationId}/smartcare/directory',
-  );
-  const smartCarePatient = operation(
-    document,
-    'put',
-    '/api/{lang}/applications/{applicationId}/smartcare/patients/{membershipId}',
-  );
-  const smartCarePractitioner = operation(
-    document,
-    'put',
-    '/api/{lang}/applications/{applicationId}/smartcare/practitioners/{membershipId}',
-  );
-  const smartCareAssignment = operation(
-    document,
-    'post',
-    '/api/{lang}/applications/{applicationId}/smartcare/care-team',
-  );
-  const smartCareAssignmentEnd = operation(
-    document,
-    'patch',
-    '/api/{lang}/applications/{applicationId}/smartcare/care-team/{assignmentId}/end',
-  );
-  const smartCareOperations = [
-    smartCareMe,
-    smartCareDirectory,
-    smartCarePatient,
-    smartCarePractitioner,
-    smartCareAssignment,
-    smartCareAssignmentEnd,
-  ];
-  assert(
-    smartCareOperations.every((value) =>
-      isBearerRequirement(resolvedSecurity(document, value)),
-    ),
-    'Every SmartCare endpoint must require bearer authentication.',
-  );
   const requestRef = (value) =>
     value.requestBody?.content?.['application/json']?.schema?.$ref;
   assert(
@@ -207,32 +163,8 @@ async function main() {
       '#/components/schemas/RescheduleAppointmentDto',
     'Appointment-reschedule request contract is missing.',
   );
-  assert(
-    requestRef(smartCarePatient) ===
-      '#/components/schemas/UpsertPatientProfileDto',
-    'SmartCare patient request contract is missing.',
-  );
-  assert(
-    requestRef(smartCarePractitioner) ===
-      '#/components/schemas/UpsertPractitionerProfileDto',
-    'SmartCare practitioner request contract is missing.',
-  );
-  assert(
-    requestRef(smartCareAssignment) ===
-      '#/components/schemas/CreateCareTeamAssignmentDto',
-    'SmartCare assignment request contract is missing.',
-  );
-  assert(
-    requestRef(smartCareAssignmentEnd) ===
-      '#/components/schemas/EndCareTeamAssignmentDto',
-    'SmartCare assignment-end request contract is missing.',
-  );
-  const smartCareSchemas = document.components?.schemas ?? {};
-  const patientProfileDto = smartCareSchemas.UpsertPatientProfileDto;
-  const practitionerProfileDto = smartCareSchemas.UpsertPractitionerProfileDto;
-  const assignmentDto = smartCareSchemas.CreateCareTeamAssignmentDto;
-  const assignmentEndDto = smartCareSchemas.EndCareTeamAssignmentDto;
-  const rescheduleAppointmentDto = smartCareSchemas.RescheduleAppointmentDto;
+  const rescheduleAppointmentDto =
+    document.components?.schemas?.RescheduleAppointmentDto;
   assert(
     rescheduleAppointmentDto?.required?.includes('version') &&
       rescheduleAppointmentDto.required.includes('startAt') &&
@@ -243,37 +175,18 @@ async function main() {
       rescheduleAppointmentDto.properties?.reason?.maxLength === 500,
     'Appointment-reschedule DTO constraints drifted.',
   );
+  const retiredSmartCarePaths = [
+    '/api/{lang}/applications/{applicationId}/smartcare/me',
+    '/api/{lang}/applications/{applicationId}/smartcare/directory',
+    '/api/{lang}/applications/{applicationId}/smartcare/patients/{membershipId}',
+    '/api/{lang}/applications/{applicationId}/smartcare/practitioners/{membershipId}',
+    '/api/{lang}/applications/{applicationId}/smartcare/care-team',
+    '/api/{lang}/applications/{applicationId}/smartcare/care-team/{assignmentId}/end',
+  ];
   assert(
-    patientProfileDto?.required?.includes('version') &&
-      patientProfileDto.properties?.version?.minimum === 0 &&
-      patientProfileDto.properties?.medicalRecordNumber?.minLength === 2 &&
-      patientProfileDto.properties?.medicalRecordNumber?.maxLength === 64,
-    'SmartCare patient DTO constraints drifted.',
+    retiredSmartCarePaths.every((path) => document.paths?.[path] === undefined),
+    'Retired SmartCare paths must not be present in the OpenAPI contract.',
   );
-  assert(
-    practitionerProfileDto?.required?.includes('version') &&
-      practitionerProfileDto.properties?.version?.minimum === 0 &&
-      practitionerProfileDto.properties?.specialty?.minLength === 2 &&
-      practitionerProfileDto.properties?.specialty?.maxLength === 120,
-    'SmartCare practitioner DTO constraints drifted.',
-  );
-  assert(
-    assignmentDto?.required?.includes('patientProfileId') &&
-      assignmentDto.required.includes('practitionerProfileId') &&
-      assignmentDto.properties?.patientProfileId?.format === 'uuid' &&
-      assignmentDto.properties?.practitionerProfileId?.format === 'uuid' &&
-      assignmentDto.properties?.startsAt?.format === 'date-time',
-    'SmartCare care-team DTO constraints drifted.',
-  );
-  assert(
-    assignmentEndDto?.required?.includes('version') &&
-      assignmentEndDto.properties?.version?.minimum === 1 &&
-      assignmentEndDto.properties?.endedAt?.format === 'date-time' &&
-      assignmentEndDto.properties?.reason?.minLength === 2 &&
-      assignmentEndDto.properties?.reason?.maxLength === 500,
-    'SmartCare assignment-end DTO constraints drifted.',
-  );
-
   const register = operation(document, 'post', '/api/{lang}/auth/register');
   assert(register.security?.length === 0, 'Register must be public.');
   const checkoutProviders = operation(

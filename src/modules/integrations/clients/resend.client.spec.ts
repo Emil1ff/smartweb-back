@@ -7,12 +7,12 @@ import {
 describe('ResendClient', () => {
   const originalFetch = global.fetch;
   const request: ResendEmailRequest = {
-    from: 'SmartCare <noreply@smartcare.example>',
+    from: 'Acme <noreply@acme.example>',
     to: ['patient@example.com'],
     subject: 'Appointment confirmed',
     text: 'Your appointment is confirmed.',
     html: '<p>Your appointment is confirmed.</p>',
-    reply_to: 'support@smartcare.example',
+    reply_to: 'support@acme.example',
   };
 
   afterEach(() => {

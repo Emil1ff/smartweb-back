@@ -9,7 +9,7 @@ Backend yalnız aşağıdakı şərtlərin hamısı ödənəndə frontend üçü
 - 63 Prisma migration boş database-ə uğurla tətbiq olunur;
 - catalog seed və ROOT bootstrap uğurla tamamlanır;
 - PostgreSQL və Redis readiness yoxlamaları `up` qaytarır;
-- `npm run audit:mvp` daxilindəki 28 suite ardıcıl keçir;
+- `npm run audit:mvp` daxilindəki 27 suite ardıcıl keçir;
 - unit test, ESLint, TypeScript build və Prisma schema drift yoxlamaları təmizdir.
 - `npm run audit:openapi` auth metadata-sı daxil olmaqla frontend kontraktını təsdiqləyir.
 
@@ -48,11 +48,23 @@ Audit aşağıdakı ardıcıllıqla işləyir:
     mənfi quraşdırma ssenariləri.
 18. Landing template, single/multi-page, preview/publish, submission və analytics
     lifecycle-ı.
-19. Appointment capability, panel/role sərhədi və paralel slot rezervasiyası.
-20. SmartCare patient/practitioner identity, care-team authority, tenant
-    isolation, optimistic version və strict clinical appointment relationship-i.
+19. Generic appointment capability, panel/role sərhədi və paralel slot
+    rezervasiyası.
 
-Hər suite gözlənən uğurlu cavablarla yanaşı `400`, `401`, `403`, `404`, `409` və `410` mənfi ssenarilərini, DB state dəyişikliklərini və uyğun concurrency invariant-lərini də yoxlayır.
+Runner hazırda 27 icra mərhələsi saxlayır; yuxarıdakı siyahı əlaqəli mərhələləri
+mövzu üzrə birləşdirir. Retired SmartCare prototipi üçün ayrıca runtime/API audit
+mərhələsi yoxdur. Generic appointment auditi heç bir klinik profil, care-team və
+ya `requireCareRelationship` config-inə bağlı deyil.
+
+Mənfi status və DB/concurrency coverage-i hər suite-in öz contract-ına görə
+dəyişir; hər statusun hər suite-də yoxlandığı iddia edilmir. Cari generic
+appointment HTTP auditi unauthenticated `401`, rol üzrə `403`, publish-dən əvvəl
+və suspend-dən sonra `404`, slot/cancellation/check-in/lifecycle `409` halları,
+paralel rezervasiyanın tək qalibi, provider-change reschedule, stale version və
+retired ID-lərin response-a çıxmamasını yoxlayır. Ayrıca cross-application
+resource-ID cəhdi və explicit retired/uninstalled `410` ssenarisi həmin script-də
+hələ yoxdur; lazım olan endpoint contract-ı üçün bunlar açıq coverage gate-i kimi
+qalır. Unit testlər HTTP coverage-in əvəzi sayılmır.
 
 ## İcra
 
@@ -116,7 +128,7 @@ npm run audit:mvp
 prosesi üçündür; production environment-də bu flag `false` saxlanmalıdır.
 
 Auditor ilk uğursuz suite-də dayanır və non-zero exit code qaytarır. Bütün
-mərhələlər keçəndə `Backend MVP audit passed (28/28 suites)` nəticəsi buraxılış
+mərhələlər keçəndə `Backend MVP audit passed (27/27 suites)` nəticəsi buraxılış
 sübutudur. Matris panel-auditoriya sərhədini və OpenAPI drift yoxlamasını da
 öz daxilində icra edir.
 
@@ -203,7 +215,13 @@ Tamamilə yeni əsas və retention database-lərində:
   seed-i saxlayır; Jest, ESLint, Nest CLI və `ts-node` final image-ə daxil edilmir.
   TypeScript yalnız Prisma CLI/client dependency-si kimi qalır.
 
-## 2026-10-18 SmartCare buraxılış qapısı
+## 2026-10-18 tarixi SmartCare prototip buraxılış qapısı
+
+> Bu bölmə həmin tarixdəki release evidence-dir, current runtime contract deyil.
+> SmartCare route/service/config səthləri sonradan core-dan çıxarılıb, ayrıca
+> `audit:smartcare` mərhələsi retired edilib və tarixi DB obyektləri phase 1-də
+> yalnız non-destructive, inert storage kimi saxlanılır. Cari qərar üçün
+> [ADR-0001](../adr/0001-vertical-agnostic-core.md)-ə baxın.
 
 - Tamamilə yeni əsas və retention audit database-lərinə `62/62` migration
   tətbiq edildi; catalog seed, lokal ROOT bootstrap və schema status keçdi.
@@ -228,8 +246,9 @@ Tamamilə yeni əsas və retention database-lərində:
 ## 2026-10-18 generic Workspace invitation buraxılış qapısı
 
 - SmartWeb generic multi-tenant application builder olaraq qalır; bu qapı
-  Workspace/team authority qatına aiddir, SmartCare isə ayrıca optional
-  capability-dir.
+  Workspace/team authority qatına aiddir. Həmin release zamanı SmartCare ayrıca
+  optional capability kimi təqdim edilmişdi; cari source-da prototip retired
+  edilib və runtime deyil.
 - `npm run check` Prisma generate/validate, ESLint, `95` suite daxilində
   `620/620` unit test və production build-i uğurla tamamladı. Auth-mail və
   workspace invitation üçün `4` fokuslu suite-də `50/50` test ayrıca keçdi.

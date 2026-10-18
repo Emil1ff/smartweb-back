@@ -7,6 +7,13 @@ backend-i. Repository auth/IAM, workspace və çoxpanelli tətbiq qurucusu,
 məlumat modeli, record runtime, önizləmə/yayım, bildiriş və audit imkanlarını
 vahid API daxilində saxlayır.
 
+SmartWeb vertical-agnostic multi-tenant application builder-dir; hospital,
+klinika və ya başqa sabit biznes sahəsi onun core məhsul kimliyi deyil. Core
+generic primitive və capability-lər təqdim edir. Gələcək vertical paketlər
+yalnız sənədləşdirilmiş extension contract-ları ilə core-dan asılı ola bilər;
+core vertical paketdən asılı ola bilməz. Normativ qərar:
+[ADR-0001](docs/adr/0001-vertical-agnostic-core.md).
+
 ## Sənədlər
 
 - [Auth və IAM arxitekturası](docs/AUTH-IAM.md)

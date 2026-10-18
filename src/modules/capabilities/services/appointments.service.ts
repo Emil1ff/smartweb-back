@@ -11,7 +11,6 @@ import {
   AppointmentStatus,
   CapabilityAudienceScope,
   Prisma,
-  SmartCareProfileStatus,
 } from '@prisma/client';
 import {
   buildLocalizedResponse,
@@ -31,7 +30,6 @@ import {
   UpdateAppointmentAvailabilityDto,
 } from '@/modules/capabilities/dto/appointment-capability.dto';
 import { CapabilityRuntimeService } from '@/modules/capabilities/services/capability-runtime.service';
-import { CareRelationshipPolicyService } from '@/modules/smart-care/policies/care-relationship-policy.service';
 
 const memberSummary = {
   id: true,
@@ -45,16 +43,28 @@ const memberSummary = {
   },
 } satisfies Prisma.ApplicationMembershipSelect;
 
-const appointmentInclude = {
+const appointmentSelect = {
+  id: true,
+  applicationId: true,
+  capabilityId: true,
+  providerMembershipId: true,
+  customerMembershipId: true,
+  startAt: true,
+  endAt: true,
+  timezone: true,
+  status: true,
+  reason: true,
+  notes: true,
+  cancellationReason: true,
+  cancelledBy: true,
+  cancelledAt: true,
+  version: true,
+  createdBy: true,
+  createdAt: true,
+  updatedAt: true,
   provider: { select: memberSummary },
   customer: { select: memberSummary },
-  practitionerProfile: {
-    select: { id: true, specialty: true, status: true },
-  },
-  patientProfile: {
-    select: { id: true, status: true },
-  },
-} satisfies Prisma.CapabilityAppointmentInclude;
+} satisfies Prisma.CapabilityAppointmentSelect;
 
 type RuntimeInstallation = Awaited<
   ReturnType<CapabilityRuntimeService['requireActive']>
@@ -76,7 +86,6 @@ export class AppointmentsService {
     private readonly prisma: PrismaService,
     private readonly runtime: CapabilityRuntimeService,
     private readonly mutations: ApplicationMutationService,
-    private readonly careRelationships: CareRelationshipPolicyService,
   ) {}
 
   async providers(
@@ -90,19 +99,6 @@ export class AppointmentsService {
       access.installation,
       CapabilityAudienceScope.INITIATOR,
     );
-    const careRequired = this.careRelationships.required(
-      access.installation.config,
-    );
-    const assignedProviderMembershipIds =
-      careRequired &&
-      !this.canModerate(access) &&
-      access.membershipId &&
-      access.scopes.has(CapabilityAudienceScope.PARTICIPANT)
-        ? await this.careRelationships.currentOrFuturePractitionerMembershipIdsForPatient(
-            applicationId,
-            access.membershipId,
-          )
-        : undefined;
     const providers = await this.prisma.applicationMembership.findMany({
       where: {
         applicationId,
@@ -110,29 +106,9 @@ export class AppointmentsService {
         deletedAt: null,
         user: { isActive: true, deletedAt: null },
         roles: { some: { roleId: { in: providerRoleIds } } },
-        ...(assignedProviderMembershipIds
-          ? { id: { in: assignedProviderMembershipIds } }
-          : {}),
-        ...(careRequired
-          ? {
-              practitionerProfile: {
-                is: { status: SmartCareProfileStatus.ACTIVE },
-              },
-            }
-          : {}),
       },
       select: {
         ...memberSummary,
-        ...(careRequired
-          ? {
-              practitionerProfile: {
-                select: {
-                  id: true,
-                  specialty: true,
-                },
-              },
-            }
-          : {}),
         appointmentAvailability: {
           where: {
             capabilityId: access.installation.id,
@@ -176,13 +152,6 @@ export class AppointmentsService {
     const config = this.config(access.installation.config);
     const availability = await this.prisma.$transaction(
       async (tx) => {
-        if (this.careRelationships.required(access.installation.config))
-          await this.careRelationships.requirePractitioner(
-            applicationId,
-            providerMembershipId,
-            tx,
-            true,
-          );
         await this.lockAvailability(
           tx,
           access.installation.id,
@@ -350,41 +319,9 @@ export class AppointmentsService {
       }
     }
 
-    let orderedCandidates = [...candidates.values()].sort(
+    const orderedCandidates = [...candidates.values()].sort(
       (left, right) => left.startAt.getTime() - right.startAt.getTime(),
     );
-    if (
-      customerMembershipId &&
-      this.careRelationships.required(access.installation.config)
-    ) {
-      if (this.canModerate(access))
-        await this.careRelationships.requireProfiles(
-          applicationId,
-          customerMembershipId,
-          dto.providerMembershipId,
-        );
-      else if (orderedCandidates.length) {
-        const relationships =
-          await this.careRelationships.requireRelationshipsAt(
-            applicationId,
-            customerMembershipId,
-            dto.providerMembershipId,
-            orderedCandidates.map(({ startAt }) => startAt),
-          );
-        orderedCandidates = orderedCandidates.filter(({ startAt }) =>
-          relationships.has(startAt.getTime()),
-        );
-      } else
-        await this.careRelationships.requireProfiles(
-          applicationId,
-          customerMembershipId,
-          dto.providerMembershipId,
-        );
-    } else if (this.careRelationships.required(access.installation.config))
-      await this.careRelationships.requirePractitioner(
-        applicationId,
-        dto.providerMembershipId,
-      );
     const first = orderedCandidates[0];
     const last = orderedCandidates.at(-1);
     const conflicts =
@@ -462,13 +399,6 @@ export class AppointmentsService {
     this.assertRange(startMinute, endMinute);
     const availability = await this.prisma.$transaction(
       async (tx) => {
-        if (this.careRelationships.required(access.installation.config))
-          await this.careRelationships.requirePractitioner(
-            applicationId,
-            current.providerMembershipId,
-            tx,
-            true,
-          );
         await this.lockAvailability(
           tx,
           access.installation.id,
@@ -558,14 +488,6 @@ export class AppointmentsService {
           dto.providerMembershipId,
           access.membershipId!,
         );
-        const careProfiles = await this.resolveCareProfiles(
-          tx,
-          access,
-          applicationId,
-          access.membershipId!,
-          dto.providerMembershipId,
-          startAt,
-        );
         await this.assertAvailability(
           tx,
           access.installation.id,
@@ -589,14 +511,13 @@ export class AppointmentsService {
             capabilityId: access.installation.id,
             providerMembershipId: dto.providerMembershipId,
             customerMembershipId: access.membershipId!,
-            ...careProfiles,
             startAt,
             endAt,
             timezone,
             reason: dto.reason?.trim() || null,
             createdBy: actor.id,
           },
-          include: appointmentInclude,
+          select: appointmentSelect,
         });
         await this.recordAppointmentCommand(tx, {
           actorId: actor.id,
@@ -618,7 +539,9 @@ export class AppointmentsService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
     );
-    return this.response(lang, 'appointment.requested', { appointment });
+    return this.response(lang, 'appointment.requested', {
+      appointment: this.publicAppointment(appointment),
+    });
   }
 
   async reschedule(
@@ -649,6 +572,12 @@ export class AppointmentsService {
       throw new ConflictException({
         code: 'APPOINTMENT_RESCHEDULE_INVALID_STATE',
         message: `Appointment cannot be rescheduled from ${current.status}.`,
+      });
+    if (current.patientProfileId || current.practitionerProfileId)
+      throw new ConflictException({
+        code: 'APPOINTMENT_LEGACY_LINK_MIGRATION_REQUIRED',
+        message:
+          'This appointment contains retired vertical links and must be migrated before it can be rescheduled.',
       });
 
     const providerMembershipId =
@@ -685,21 +614,6 @@ export class AppointmentsService {
           providerMembershipId,
           current.customerMembershipId,
         );
-        const careProfiles = this.careRelationships.required(
-          access.installation.config,
-        )
-          ? await this.resolveCareProfiles(
-              tx,
-              access,
-              applicationId,
-              current.customerMembershipId,
-              providerMembershipId,
-              startAt,
-            )
-          : {
-              patientProfileId: null,
-              practitionerProfileId: null,
-            };
         await this.assertAvailability(
           tx,
           access.installation.id,
@@ -728,7 +642,6 @@ export class AppointmentsService {
           },
           data: {
             providerMembershipId,
-            ...careProfiles,
             startAt,
             endAt,
             timezone,
@@ -739,7 +652,7 @@ export class AppointmentsService {
         if (updated.count !== 1) this.versionConflict();
         const result = await tx.capabilityAppointment.findUniqueOrThrow({
           where: { id: current.id },
-          include: appointmentInclude,
+          select: appointmentSelect,
         });
         await this.recordAppointmentCommand(tx, {
           actorId: actor.id,
@@ -766,7 +679,9 @@ export class AppointmentsService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
     );
-    return this.response(lang, 'appointment.rescheduled', { appointment });
+    return this.response(lang, 'appointment.rescheduled', {
+      appointment: this.publicAppointment(appointment),
+    });
   }
 
   async list(
@@ -807,11 +722,15 @@ export class AppointmentsService {
             }
           : {}),
       },
-      include: appointmentInclude,
+      select: appointmentSelect,
       orderBy: [{ startAt: 'asc' }, { id: 'asc' }],
       take: dto.limit,
     });
-    return this.response(lang, 'appointments.listed', { appointments });
+    return this.response(lang, 'appointments.listed', {
+      appointments: appointments.map((appointment) =>
+        this.publicAppointment(appointment),
+      ),
+    });
   }
 
   async transition(
@@ -915,16 +834,13 @@ export class AppointmentsService {
       });
     const result = await this.prisma.$transaction(
       async (tx) => {
-        const clinicalTransition = [
+        const participantSensitiveTransition = [
           AppointmentTransitionAction.CONFIRM,
           AppointmentTransitionAction.CHECK_IN,
           AppointmentTransitionAction.COMPLETE,
           AppointmentTransitionAction.NO_SHOW,
         ].includes(dto.action);
-        if (
-          clinicalTransition &&
-          this.careRelationships.required(access.installation.config)
-        ) {
+        if (participantSensitiveTransition) {
           await this.lockAppointmentParticipants(tx, applicationId, [
             appointment.providerMembershipId,
             appointment.customerMembershipId,
@@ -937,16 +853,6 @@ export class AppointmentsService {
             appointment.customerMembershipId,
           );
         }
-        const careProfiles = clinicalTransition
-          ? await this.resolveCareProfiles(
-              tx,
-              access,
-              applicationId,
-              appointment.customerMembershipId,
-              appointment.providerMembershipId,
-              appointment.startAt,
-            )
-          : {};
         const updated = await tx.capabilityAppointment.updateMany({
           where: {
             id: appointment.id,
@@ -957,7 +863,6 @@ export class AppointmentsService {
           },
           data: {
             status: next,
-            ...careProfiles,
             notes: dto.notes?.trim() || appointment.notes,
             ...(next === AppointmentStatus.CANCELLED
               ? {
@@ -972,7 +877,7 @@ export class AppointmentsService {
         if (updated.count !== 1) this.versionConflict();
         const transitioned = await tx.capabilityAppointment.findUniqueOrThrow({
           where: { id: appointment.id },
-          include: appointmentInclude,
+          select: appointmentSelect,
         });
         await this.recordAppointmentCommand(tx, {
           actorId: actor.id,
@@ -994,7 +899,9 @@ export class AppointmentsService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted },
     );
-    return this.response(lang, 'appointment.updated', { appointment: result });
+    return this.response(lang, 'appointment.updated', {
+      appointment: this.publicAppointment(result),
+    });
   }
 
   private async recordAppointmentCommand(
@@ -1042,8 +949,6 @@ export class AppointmentsService {
     id: string;
     providerMembershipId: string;
     customerMembershipId: string;
-    practitionerProfileId: string | null;
-    patientProfileId: string | null;
     startAt: Date;
     endAt: Date;
     timezone: string;
@@ -1059,8 +964,6 @@ export class AppointmentsService {
       id: appointment.id,
       providerMembershipId: appointment.providerMembershipId,
       customerMembershipId: appointment.customerMembershipId,
-      practitionerProfileId: appointment.practitionerProfileId,
-      patientProfileId: appointment.patientProfileId,
       startAt: appointment.startAt.toISOString(),
       endAt: appointment.endAt.toISOString(),
       timezone: appointment.timezone,
@@ -1072,6 +975,13 @@ export class AppointmentsService {
       cancelledAt: appointment.cancelledAt?.toISOString() ?? null,
       version: appointment.version,
     };
+  }
+
+  private publicAppointment<T extends object>(appointment: T) {
+    const safe = { ...appointment } as Record<string, unknown>;
+    delete safe.patientProfileId;
+    delete safe.practitionerProfileId;
+    return safe;
   }
 
   private async emit(
@@ -1098,6 +1008,19 @@ export class AppointmentsService {
     });
   }
 
+  private assertLegacyConfigurationRetired(config: Prisma.JsonValue): void {
+    const record = this.config(config);
+    if (
+      Object.prototype.hasOwnProperty.call(record, 'requireCareRelationship') &&
+      record.requireCareRelationship !== false
+    )
+      throw new ConflictException({
+        code: 'APPOINTMENT_LEGACY_CONFIG_MIGRATION_REQUIRED',
+        message:
+          'This published appointment configuration uses a retired vertical policy. Suspend the capability, remove the retired config key, activate it, and publish a new release.',
+      });
+  }
+
   private async access(
     actor: AuthenticatedUser,
     applicationId: string,
@@ -1109,6 +1032,7 @@ export class AppointmentsService {
       this.capabilityKey,
       { panelId },
     );
+    this.assertLegacyConfigurationRetired(installation.config);
     const [membership, application] = await Promise.all([
       this.prisma.applicationMembership.findFirst({
         where: {
@@ -1167,46 +1091,6 @@ export class AppointmentsService {
       },
     });
     if (count !== 1) this.invalidProvider();
-  }
-
-  private async resolveCareProfiles(
-    client: Prisma.TransactionClient | PrismaService,
-    access: AppointmentAccess,
-    applicationId: string,
-    patientMembershipId: string,
-    practitionerMembershipId: string,
-    effectiveAt: Date,
-  ): Promise<{
-    patientProfileId?: string;
-    practitionerProfileId?: string;
-  }> {
-    if (!this.careRelationships.required(access.installation.config)) return {};
-    if (this.canModerate(access)) {
-      const { patient, practitioner } =
-        await this.careRelationships.requireProfiles(
-          applicationId,
-          patientMembershipId,
-          practitionerMembershipId,
-          client,
-          true,
-        );
-      return {
-        patientProfileId: patient.id,
-        practitionerProfileId: practitioner.id,
-      };
-    }
-    const relationship = await this.careRelationships.requireRelationship(
-      applicationId,
-      patientMembershipId,
-      practitionerMembershipId,
-      effectiveAt,
-      client,
-      true,
-    );
-    return {
-      patientProfileId: relationship.patientProfileId,
-      practitionerProfileId: relationship.practitionerProfileId,
-    };
   }
 
   private invalidProvider(): never {

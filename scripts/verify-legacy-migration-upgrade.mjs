@@ -213,11 +213,11 @@ async function insertLegacyFixture(databaseUrl) {
   };
   const snapshot = {
     formatVersion: 1,
-    title: 'Legacy SmartCare release',
+    title: 'Legacy service-booking release',
     pages: [{ key: 'appointments', title: 'Appointments' }],
-    models: [{ id: 'legacy-patient', key: 'patients', fields: [] }],
+    models: [{ id: 'legacy-customer', key: 'customers', fields: [] }],
     relations: [
-      { id: 'legacy-relation', source: 'patients', target: 'visits' },
+      { id: 'legacy-relation', source: 'customers', target: 'bookings' },
     ],
     capabilities: [
       {

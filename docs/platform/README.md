@@ -6,6 +6,12 @@ Bu qovluq SmartWeb no-code application builder platformasının məhsul və texn
 
 SmartWeb istifadəçiyə kod yazmadan dashboard application yaratmağa imkan verir. İstifadəçi template seçir, panel və səhifələr yaradır, məlumat modelləri və relation-lar qurur, table/form/chart komponentləri yerləşdirir, preview edir və immutable versiya kimi publish edir.
 
+SmartWeb vertical-agnostic multi-tenant application builder-dir. Hospital,
+klinika, məktəb, CRM və digər biznes sahələri core məhsul deyil; onlar gələcəkdə
+ayrıca domain package kimi qurula bilər. Core yalnız generic primitive və
+capability-lər saxlayır və heç bir vertical package-dan asılı ola bilməz. Bu
+sərhəd [ADR-0001](../adr/0001-vertical-agnostic-core.md)-də normativdir.
+
 ```text
 Platform
 └── Workspace
@@ -37,6 +43,7 @@ Platform
 | Custom domain, branded login/register və OAuth routing | [DOMAINS-AUTH.md](DOMAINS-AUTH.md) |
 | Paket, entitlement, usage və limitlər | [BILLING-LIMITS.md](BILLING-LIMITS.md) |
 | Mərhələli implementasiya planı | [ROADMAP.md](ROADMAP.md) |
+| Vertical-agnostic core dependency qərarı | [ADR-0001](../adr/0001-vertical-agnostic-core.md) |
 
 ## Məcburi sərhədlər
 
@@ -51,3 +58,5 @@ Platform
 - Application RBAC opsionaldır; platform və builder təhlükəsizliyi opsional deyil.
 - Audit yazılması söndürülmür.
 - Application data üçün istifadəçi modelinə görə runtime Prisma migration yaradılmır.
+- Core vertical package-dan import, route, schema və ya biznes terminologiyası
+  səviyyəsində asılı ola bilməz.

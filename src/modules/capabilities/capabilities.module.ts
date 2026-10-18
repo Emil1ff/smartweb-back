@@ -18,15 +18,9 @@ import { ApplicationSearchService } from '@/modules/capabilities/services/applic
 import { AppointmentsProvider } from '@/modules/capabilities/providers/appointments.provider';
 import { AppointmentsService } from '@/modules/capabilities/services/appointments.service';
 import { CommercePaymentsProvider } from '@/modules/capabilities/providers/commerce-payments.provider';
-import { SmartCareModule } from '@/modules/smart-care/smart-care.module';
 
 @Module({
-  imports: [
-    ApplicationsModule,
-    ApplicationAccessModule,
-    RecordsModule,
-    SmartCareModule,
-  ],
+  imports: [ApplicationsModule, ApplicationAccessModule, RecordsModule],
   controllers: [
     CapabilityCatalogController,
     ApplicationCapabilitiesController,

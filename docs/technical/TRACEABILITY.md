@@ -1,5 +1,9 @@
 # Traceability və implementasiya qapıları
 
+Bu xəritə yalnız current core runtime-ı göstərir. SmartWeb vertical-agnostic-dir;
+core-un vertical package-dan asılılığı qadağandır. Bax:
+[ADR-0001](../adr/0001-vertical-agnostic-core.md).
+
 ## Modul → əsas cədvəllər → API sənədi
 
 | Modul | Əsas cədvəllər | Endpoint mənbəyi |
@@ -15,7 +19,7 @@
 | Records | records, relation edges, index values, files | API-BUILDER-RUNTIME |
 | Builder | drafts, pages, components, navigation | API-BUILDER-RUNTIME |
 | Publish | versions, jobs, preview tokens | API-BUILDER-RUNTIME |
-| Optional SmartCare capability | patient/practitioner profiles, care-team assignments, appointments | SMARTCARE-IDENTITY |
+| Generic appointments | capability appointment availability və reservations | APPLICATION-CAPABILITIES |
 | Mail delivery | platform integrations, email deliveries/events | EMAIL-DELIVERY |
 | System | notifications, audit, outbox | bütün API sənədləri |
 
@@ -67,9 +71,14 @@
 13. Eyni mail job-un paralel/retry dispatch-i bir provider send-i yaradır;
     ambiguous SMTP nəticəsi auto-resend edilmir, Resend webhook signature/replay,
     erkən event reconciliation və terminal event ordering fail-closed yoxlanır.
-14. SmartCare profile və care-team mutation-ları application scope-dan çıxa
-    bilmir; strict appointment booking/reschedule/transition aktiv native profil,
-    vaxt-müvafiq relationship, optimistic version, audit və outbox ilə atomikdir.
+14. Generic appointment provider/customer membership-i, panel/rol scope-u,
+    availability, overlap lock-u və optimistic version booking, reschedule və
+    lifecycle transition-larında yenidən yoxlayır; vertical profil tələb etmir.
+15. Core vertical package olmadan build/boot etməli və generic appointment
+    suite-i keçməlidir. Cari `generic-platform-boundary.spec.ts` retired SmartCare
+    module/import/route marker-lərinin runtime source-a qayıtmasını static scan ilə
+    bloklayır. Gələcək bütün package namespace-lərini generic qayda ilə tanıyan
+    package-agnostic dependency linter isə Plugin SDK ilə birlikdə açıq gate-dir.
 
 ## CI və release sübutu
 

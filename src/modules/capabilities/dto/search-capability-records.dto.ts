@@ -24,7 +24,7 @@ export class SearchCapabilityRecordsDto {
     type: [String],
     description:
       'Optional model subset. It must be included in the installation allow-list.',
-    example: ['patients', 'appointments'],
+    example: ['customers', 'orders'],
   })
   @IsOptional()
   @IsArray()

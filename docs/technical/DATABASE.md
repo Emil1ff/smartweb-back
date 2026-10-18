@@ -68,31 +68,49 @@ deleted_at IS NULL` paralel ikinci canonical create-i bloklayır. Legacy
 - `application_member_roles`: composite membership+role, assigned metadata.
 - `application_record_policies`: id/application_id/role_id?/permission_code/scope ALL|OWN|ASSIGNED|TEAM|CUSTOM_FILTER/filter JSON/audit.
 
-### Optional SmartCare capability: klinik identity və care-team
+### Retired SmartCare storage — phase 1 inert retention
 
-Bu cədvəllər generic SmartWeb application builder nüvəsinin məcburi hissəsi
-deyil; SmartCare capability-si quraşdırılıb aktivləşdirildikdə istifadə olunan
-domain-specific əlavələrdir.
+`PatientProfile`, `PractitionerProfile`, `CareTeamAssignment`, əlaqəli enum-lar
+və `CapabilityAppointment.patientProfileId/practitionerProfileId` tarixi
+SmartCare prototipindən qalan fiziki schema obyektləridir. Onlar current
+SmartWeb runtime contract-ının, generic appointment provider-inin və ya yeni
+application quruluşunun hissəsi deyil.
 
-- `PatientProfile`: id/applicationId/membershipId/medicalRecordNumber/status
-  `ACTIVE|SUSPENDED`/version/createdBy/updatedBy/timestamps. Application daxilində
-  membership və MRN unikaldır.
-- `PractitionerProfile`: id/applicationId/membershipId/practitionerNumber/
-  optional licenseNumber/specialty/status/version/actor/timestamps. Application
-  daxilində membership, practitioner number və non-null licence unikaldır.
-- `CareTeamAssignment`: id/applicationId/patientProfileId/
-  practitionerProfileId/role `PRIMARY|CONSULTING|COVERING`/status
-  `ACTIVE|ENDED`/startsAt/endedAt/endReason/version/actor/timestamps. Aktiv sətirdə
-  `endedAt` null, bitmiş sətirdə non-null olmalıdır və interval `[startsAt,
-  endedAt)` semantikası daşıyır. Eyni patient/practitioner cütü üçün yalnız bir
-  aktiv assignment partial unique index ilə mümkündür.
-- Profil və assignment FK-ləri `applicationId`-ni membership/profile ID-si ilə
-  composite şəkildə bağlayır; cross-tenant ID qarışığı database səviyyəsində
-  rədd olunur. Application və membership silinməsi klinik sətirlərə cascade edir.
-- `CapabilityAppointment.patientProfileId` və `practitionerProfileId` nullable
-  saxlanır ki, generic scheduling geriyə uyğun qalsın. Dəyər olduqda üçlü
-  `applicationId + membershipId + profileId` FK-si appointment iştirakçısının
-  həmin native profilə aidliyini qoruyur.
+Phase 1 qaydası:
+
+- SmartCare route/service/config/UI yoxdur; tarixi obyektlər biznes authority-si
+  deyil, yeni sətir/link yaradılmır, mutation olunmur və response-a çıxmır;
+- runtime yalnız authorization widening və səssiz data itkisini önləyən minimal
+  migration guard üçün legacy config və nullable appointment-link metadata-sını
+  oxuya bilər;
+- tarixi migration dəyişdirilmir və cədvəllər mövcud məlumatı dağıdıcı şəkildə
+  itirməmək üçün müvəqqəti saxlanılır;
+- yeni SmartCare profili, assignment-ı və appointment profil link-i yaradılmır;
+- generic appointment authority-si `providerMembershipId` və
+  `customerMembershipId` üzərində qalır; availability və bütün lifecycle
+  funksiyaları klinik profil olmadan işləyir;
+- published appointment config-də `requireCareRelationship` exact `false` və ya
+  absent olduqda generic runtime işləyir; `true` və malformed dəyər
+  `APPOINTMENT_LEGACY_CONFIG_MIGRATION_REQUIRED` ilə fail-closed bloklanır;
+- legacy profile reference-i olan appointment response-da həmin ID-ləri göstərmir
+  və reschedule zamanı `APPOINTMENT_LEGACY_LINK_MIGRATION_REQUIRED` qaytarır.
+
+Phase 2 yalnız ayrıca owner/operator təsdiqi ilə icra olunur:
+
+1. Retained sətirlər tenant-scoped formatda export edilir, count/hash qeyd olunur.
+2. Production backup və restore drill uğurla yoxlanır.
+3. Aktiv appointment installation-ları versioned API ilə suspend → legacy
+   config-i tam safe config-lə əvəz et → activate → republish ardıcıllığında
+   neutralize edilir; UI yoxdur və direct SQL update qadağandır.
+4. Yeni forward-only migration yalnız bundan sonra qalan retired config açarını
+   təmizləyir və nullable appointment profil reference-lərini export-dan sonra
+   ayırır.
+5. Foreign key/index/sütunlar, sonra üç cədvəl və yalnız onlara aid enum-lar
+   drop edilir.
+6. Tətbiq olunmuş SmartCare migration faylları silinmir və yenidən yazılmır.
+
+Tarixi model kontraktı yalnız arxivdədir:
+[RETIRED SmartCare identity](../archive/verticals/smartcare/SMARTCARE-IDENTITY.md).
 
 ### Panel və settings
 

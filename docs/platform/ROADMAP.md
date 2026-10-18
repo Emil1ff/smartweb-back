@@ -6,6 +6,11 @@
 
 Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, localization, authorization, audit, Swagger və testlə birlikdə tamamlanır.
 
+SmartWeb-in məhsul sərhədi vertical-agnostic multi-tenant application
+builder-dir. Core yalnız generic platform primitive-ləri və capability-lər
+daşıyır; domain paketləri core-dan asılı ola bilər, core isə heç bir vertical-dan
+asılı ola bilməz. Bax: [ADR-0001](../adr/0001-vertical-agnostic-core.md).
+
 ## P0 — Platform foundation
 
 - [ ] platform module sərhədləri və request context

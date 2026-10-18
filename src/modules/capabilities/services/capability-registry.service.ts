@@ -258,9 +258,9 @@ const DEFINITIONS: readonly CapabilityDefinition[] = [
       'WebRTC-встречи между выбранными ролями и связанными пользователями.',
     ),
     feature: t(
-      'Həkim–pasiyent kimi əlaqə qaydaları',
-      'Relationship rules such as doctor–patient',
-      'Правила связей, например врач–пациент',
+      'Xidmət göstərən və müştəri kimi əlaqə qaydaları',
+      'Relationship rules such as provider–customer',
+      'Правила связей, например поставщик–клиент',
     ),
     requirement: t(
       'STUN/TURN və siqnallaşma provayderi hazırlanmalıdır.',
@@ -320,7 +320,6 @@ const DEFINITIONS: readonly CapabilityDefinition[] = [
         'cancellationWindowMinutes',
         'checkInEarlyMinutes',
         'checkInLateMinutes',
-        'requireCareRelationship',
       ],
     },
     'BETA',

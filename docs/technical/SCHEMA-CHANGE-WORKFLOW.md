@@ -5,9 +5,11 @@ record-ları olan field üçün release-safe constraint/index dəyişikliklərin
 authoritative backend kontraktıdır. Axın `DataModel`, `DataField`,
 `ApplicationRecord` və immutable application release-lərinə aiddir.
 
-SmartCare platformanın nüvəsi deyil; ayrıca quraşdırılan optional capability və
-domain paketidir. Onun appointment və klinik command-ləri bu generic field
-migration axınının əvəzi deyil.
+SmartWeb vertical-agnostic platformadır. Retired SmartCare prototipi current
+runtime deyil və onun inert saxlanılan tarixi cədvəlləri bu generic field
+migration axınının hissəsi deyil. Gələcək domain package öz migration lifecycle
+contract-ını daşımalı və core-un schema operatorundan birtərəfli asılı olmalıdır;
+core vertical package-dan asılı ola bilməz.
 
 > Cari status: backend release
 > `889df070feb789fc8b104805c78071f7da399329` və

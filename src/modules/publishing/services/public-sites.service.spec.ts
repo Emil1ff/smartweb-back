@@ -109,8 +109,8 @@ describe('PublicSitesService', () => {
         formatVersion: 1,
         content: {
           id: '077cd8c3-9e9e-4fa6-b90a-802092d42114',
-          name: 'SmartCare Hospital',
-          slug: 'smartcare-hospital',
+          name: 'Service Booking',
+          slug: 'service-booking',
           defaultLanguage: 'az',
           theme: {},
           panels: [],
@@ -122,7 +122,7 @@ describe('PublicSitesService', () => {
     await expect(
       service.resolveApplication('az', '077cd8c3-9e9e-4fa6-b90a-802092d42114'),
     ).resolves.toMatchObject({
-      data: { canonicalPath: '/sites/smartcare-hospital' },
+      data: { canonicalPath: '/sites/service-booking' },
     });
     expect(findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -149,7 +149,7 @@ describe('PublicSitesService', () => {
     ]);
 
     await expect(
-      service.resolve('az', 'smartcare-hospital'),
+      service.resolve('az', 'service-booking'),
     ).rejects.toMatchObject({
       response: { code: 'PUBLIC_SITE_NOT_FOUND' },
     });

@@ -133,4 +133,26 @@ describe('CapabilityRegistryService', () => {
       }),
     );
   });
+
+  it('does not advertise or accept the retired care-relationship config key', () => {
+    const definition = registry.definition('scheduling.appointments');
+    expect(definition).toBeDefined();
+    if (!definition)
+      throw new Error('Appointment capability definition is missing.');
+
+    expect(definition.configKeys).not.toContain('requireCareRelationship');
+    expect(
+      registry.validateConfig(definition, {
+        timezone: 'UTC',
+        slotMinutes: 30,
+        cancellationWindowMinutes: 120,
+        requireCareRelationship: true,
+      }),
+    ).toContainEqual(
+      expect.objectContaining({
+        path: 'config.requireCareRelationship',
+        code: 'CAPABILITY_CONFIG_KEY_UNSUPPORTED',
+      }),
+    );
+  });
 });

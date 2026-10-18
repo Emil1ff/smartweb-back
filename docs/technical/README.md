@@ -2,6 +2,12 @@
 
 Bu qovluq kod yazılmadan əvvəl sistemin icra kontraktıdır. Məhsul qərarları `docs/platform`, IAM qərarları `docs/AUTH-IAM.md`, bu sənədlər isə konkret database və API davranışının source of truth-udur.
 
+SmartWeb vertical-agnostic multi-tenant application builder-dir. Core generic
+primitive və capability-lər təqdim edir; sabit biznes sahəsi aktiv runtime və
+dependency graph-ına daxil edilmir. Retired prototipdən qalan fiziki DB obyektləri
+yalnız sənədləşdirilmiş phase-1 inert retention istisnasıdır. Normativ dependency
+qərarı [ADR-0001](../adr/0001-vertical-agnostic-core.md)-dədir.
+
 ## Sənəd xəritəsi
 
 | Sənəd                                                        | Əhatə                                                                           |
@@ -19,8 +25,9 @@ Bu qovluq kod yazılmadan əvvəl sistemin icra kontraktıdır. Məhsul qərarla
 | [EMAIL-DELIVERY.md](EMAIL-DELIVERY.md)                       | Resend rollout-u, hash rotation, dispatch uncertainty və webhook lifecycle-i    |
 | [AZURE-DEPLOYMENT.md](AZURE-DEPLOYMENT.md)                   | backup, no-old-binary migration, HTTPS və post-deploy production runbook-u      |
 | [APPLICATION-CAPABILITIES.md](APPLICATION-CAPABILITIES.md)   | application-native funksiya kataloqu, provider lifecycle, binding və runtime    |
-| [SMARTCARE-IDENTITY.md](SMARTCARE-IDENTITY.md)               | optional SmartCare capability-si üçün identity və strict appointment policy     |
-| [BACKEND-MVP-AUDIT.md](BACKEND-MVP-AUDIT.md)                 | təmiz database üzərində yekun 28-suite backend buraxılış qapısı                 |
+| [ADR-0001](../adr/0001-vertical-agnostic-core.md)             | vertical-agnostic core və birtərəfli domain-package dependency qərarı            |
+| [Retired SmartCare archive](../archive/verticals/smartcare/SMARTCARE-IDENTITY.md) | current runtime olmayan tarixi prototip kontraktı                  |
+| [BACKEND-MVP-AUDIT.md](BACKEND-MVP-AUDIT.md)                 | təmiz database üzərində yekun 27-suite backend buraxılış qapısı                 |
 | [FRONTEND-HANDOFF.md](FRONTEND-HANDOFF.md)                   | OpenAPI, auth, tenant scope, live socket və frontend inteqrasiya qaydaları      |
 
 Builder Studio və müstəqil application runtime məhsul/UX kontraktı texniki sənədlərlə birlikdə

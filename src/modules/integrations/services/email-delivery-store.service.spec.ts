@@ -42,7 +42,7 @@ describe('EmailDeliveryStoreService', () => {
     expect(persistedParameters).not.toContain('Patient@Example.com');
     expect(persistedParameters).not.toContain('patient@example.com');
     expect(persistedParameters).not.toContain('Private appointment body');
-    expect(persistedParameters).not.toContain('SUPPORT@smartcare.example');
+    expect(persistedParameters).not.toContain('SUPPORT@ACME.EXAMPLE');
   });
 
   it('inspects terminal work without resolving or supplying a provider', async () => {
@@ -520,12 +520,12 @@ function input() {
     idempotencyKey: 'appointment:123:confirmed',
     messageType: 'appointment.confirmed',
     payload: {
-      from: 'SmartCare <noreply@smartcare.example>',
+      from: 'Acme <noreply@acme.example>',
       to: 'Patient@Example.com',
       subject: 'Appointment confirmed',
       text: 'Private appointment body',
       html: '<p>Private appointment body</p>',
-      reply_to: 'SUPPORT@smartcare.example',
+      reply_to: 'SUPPORT@ACME.EXAMPLE',
     },
   };
 }

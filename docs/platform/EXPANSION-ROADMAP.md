@@ -3,11 +3,13 @@
 Son yenilənmə: 2026-10-18
 
 Bu sənəd SmartWeb-i demo səviyyəli no-code builder-dən production-səviyyəli,
-multi-tenant platformaya və onun üzərində optional capability kimi işləyən
-SmartCare tipli real biznes sistemlərinə aparan normativ icra planıdır. SmartCare
-generic platformanın core-u deyil. Köhnə roadmap-larda `done` görünən
-funksiya təhlükəsizlik, concurrency, migration və runtime contract gate-lərini
-keçməyibsə burada tamamlanmış hesab edilmir.
+vertical-agnostic multi-tenant application platformasına aparan normativ icra
+planıdır. Core generic primitive və capability-lər təqdim edir; ayrıca domain
+paketləri yalnız sənədləşdirilmiş extension contract-ları ilə core-dan asılı ola
+bilər, core isə heç bir vertical-dan asılı ola bilməz. Bax:
+[ADR-0001](../adr/0001-vertical-agnostic-core.md). Köhnə roadmap-larda `done`
+görünən funksiya təhlükəsizlik, concurrency, migration və runtime contract
+gate-lərini keçməyibsə burada tamamlanmış hesab edilmir.
 
 ## Məhsul sərhədi
 
@@ -19,7 +21,7 @@ Platform account / billing account
           ├─ Landing
           ├─ Dashboard panels
           ├─ Domain mappings
-          └─ Domain capabilities / commands
+          └─ Generic capabilities / commands
 ```
 
 SmartWeb platform billing-i ilə yaradılmış tətbiqin öz commerce axını eyni
@@ -44,8 +46,8 @@ Bir iş yalnız aşağıdakılar birlikdə hazır olduqda tamamlanır:
 - [x] Prisma schema validation.
 - [x] Bütün backend unit testlərini yaşıl et (77 suite / 311 test).
 - [x] Backend/frontend lint borcunu sıfırla.
-- [ ] Plaintext test credential-ları repository-dən çıxar və rotate et
-      (`hospital.txt` artıq root `.gitignore`-dadır; rotation ayrıca qalır).
+- [ ] Legacy plaintext test credential-larını repository-dən çıxar və rotate et
+      (lokal credential faylı artıq root `.gitignore`-dadır; rotation ayrıca qalır).
 - [x] Repository CI workflow-larında build, lint, unit, Prisma validate,
       database/E2E və release-audit job-ları tərif olunsun.
 - [ ] Remote GitHub run-ları və branch protection required-check policy-si exact
@@ -126,57 +128,45 @@ capability production-a çıxmır.
       contract-ı tələb etsin.
 - [ ] Relation cardinality, required relation və delete policy DB səviyyəsində qorunsun.
 
-## R4 — Optional SmartCare capability/domain paketi
+## R4 — Vertical/Plugin SDK və domain-package contract
 
-Bu paket yalnız capability quraşdırıldıqda tətbiq olunur və SmartWeb platform
-nüvəsini hospital sisteminə çevirmir. Paket daxilində generic CRUD yalnız
-reference/master data üçündür; klinik və maliyyə əməliyyatları explicit command
-handler-lərdən keçir.
+SmartWeb core-a sabit biznes sahəsi əlavə etmir. Yeni sahə yalnız ayrıca package
+olaraq, generic capability və extension port-larından istifadə etməklə qurulur.
+Package mövcud olmadıqda core build, boot, migration və runtime tam işləməlidir.
 
-### Identity və care relationship
+### Package manifest və lifecycle
 
-- [x] `PatientProfile`, `PractitionerProfile`, `ApplicationMembership` mapping.
-- [x] `CareTeamAssignment` və opt-in, fail-closed appointment relationship
-      authorization. Chat/video/clinical command-ləri bu reusable policy-yə
-      qoşulduqca ayrıca yoxlanmalıdır.
-- [ ] Minimum-necessary field access, consent və break-glass audit.
+- [ ] Stable package key/version, core compatibility və dependency manifest-i.
+- [ ] Explicit install, validate, activate, suspend, upgrade, export və retire
+      lifecycle-ı; gizli auto-install yoxdur.
+- [ ] Package-owned permission, route, event və config namespace-ləri.
+- [ ] Package data/migration ownership və uninstall üçün non-destructive impact
+      preview, export və backup-approved cleanup contract-ı.
+- [ ] Published release package manifest-ini immutable snapshot kimi saxlasın;
+      platform kill switch və installation statusu dərhal revocation versin.
 
-### Scheduling
+### Generic extension port-ları
+
+- [ ] Core package kodunu import etmədən provider registry contribution qəbul etsin.
+- [ ] Authorization, principal mapping, command policy və projection üçün
+      vertical-neutral extension interface-lər yaradılsın.
+- [ ] Extension failure fail-closed, tenant-scoped, observable və audit olunan olsun.
+- [ ] Static dependency rule core-dan vertical package importunu CI-də bloklasın.
+- [ ] Package-siz regression suite generic appointments daxil bütün core
+      workflow-ların müstəqil işlədiyini sübut etsin.
+
+### Generic scheduling
 
 - [x] Capability səviyyəsində appointment request, availability və generated slot API.
 - [x] Reserve/confirm/reschedule/check-in/complete/cancel/no-show commands.
-- [ ] Doctor, patient, room və resource overlap constraint-ləri.
-      Provider/patient overlap transaction lock-ları hazırdır; room/resource allocation
-      ayrıca domain modeli tələb edir və bu maddədə qalan hissədir.
+- [x] Provider/customer overlap transaction lock-ları.
+- [ ] Room/resource allocation üçün vertical-neutral resource reservation modeli.
 - [ ] Reminder job-ları və delivery statusu.
 
-### Clinical
-
-- [ ] Encounter lifecycle: `DRAFT -> IN_PROGRESS -> SIGNED -> AMENDED`.
-- [ ] Prescription/order/result üçün signer və immutable signed snapshot.
-- [ ] Lab collection/verification/release separation-of-duties.
-- [ ] Clinical history delete olunmur; correction amendment ilə yazılır.
-
-### Admission və resources
-
-- [ ] Admission, transfer və discharge commands.
-- [ ] Versioned `BedAllocation(from, to)` və eyni vaxtda bir active allocation.
-- [ ] Ward/room/bed status derived projection olsun, əl ilə truth saxlamasın.
-
-### Finance
-
-- [ ] InvoiceLine əsasında server-calculated subtotal/tax/discount/total.
-- [ ] Money integer minor-unit və ya database decimal ilə saxlanılsın.
-- [ ] Payment intent, idempotent capture, allocation, refund və reversal.
-- [ ] Issued invoice/payment append-only ledger olsun; delete əvəzinə void/reversal.
-
-SmartCare happy path:
-
-```text
-Request appointment -> reserve slot -> confirm -> check in
-  -> encounter -> clinical orders/results/prescription
-  -> issue invoice -> allocate payment -> close visit
-```
+Retired SmartCare prototipi current runtime və ya SDK nümunəsi deyil. Tarixi
+contract arxivdə saxlanılır; onun migration/cədvəlləri phase 1-də yalnız data
+itkisinin qarşısını almaq üçün inertdir və ayrıca export/backup təsdiqli
+forward-only migration-dan əvvəl silinmir.
 
 ## R5 — Builder və capability ekosistemi
 
@@ -210,8 +200,8 @@ Request appointment -> reserve slot -> confirm -> check in
 1. R0 test baseline və R1 release blocker-ləri.
 2. R2 billing/lifecycle və R3 immutable release.
 3. Generic release-safe schema operator/observability gate-ləri.
-4. Optional SmartCare scheduling + principal mapping.
-5. Optional clinical, admission və finance bounded context-ləri.
+4. Vertical/Plugin SDK, extension port-ları və domain-package lifecycle contract-ı.
+5. SDK-dan istifadə edən ayrıca, core-dan birtərəfli asılı domain paketləri.
 6. Capability ecosystem və production scale.
 
 Yeni feature bu ardıcıllığı yalnız ayrıca risk qərarı ilə qabaqlaya bilər.

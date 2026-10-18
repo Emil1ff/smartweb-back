@@ -328,11 +328,5 @@
   "billing.dunning.ran": "Процедура dunning по биллингу успешно выполнена.",
   "billing.dunning.processed": "Процедура dunning по биллингу успешно выполнена.",
   "platform.marketing.retrieved": "Страница SmartWeb успешно получена.",
-  "platform.marketing.updated": "Страница SmartWeb успешно обновлена.",
-  "smartCare.me.retrieved": "Ваш профиль SmartCare и команда лечения успешно получены.",
-  "smartCare.directory.retrieved": "Каталог профилей SmartCare успешно получен.",
-  "smartCare.patient.saved": "Профиль пациента успешно сохранён.",
-  "smartCare.practitioner.saved": "Профиль врача успешно сохранён.",
-  "smartCare.assignment.created": "Назначение в команду лечения успешно создано.",
-  "smartCare.assignment.ended": "Назначение в команду лечения успешно завершено."
+  "platform.marketing.updated": "Страница SmartWeb успешно обновлена."
 }

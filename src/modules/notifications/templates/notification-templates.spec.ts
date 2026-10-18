@@ -19,11 +19,11 @@ describe('notification templates', () => {
 
   it('renders storage variables and keeps the result bounded', () => {
     const rendered = renderNotificationTemplate('WORKSPACE_STORAGE_THRESHOLD', {
-      workspaceName: 'SmartCare',
+      workspaceName: 'Acme',
       usedMb: '1536',
     });
     expect(rendered.type).toBe(NotificationType.WARNING);
-    expect(rendered.title).toContain('SmartCare');
+    expect(rendered.title).toContain('Acme');
     expect(rendered.message).toContain('1536 MB');
     expect(rendered.title.length).toBeLessThanOrEqual(160);
     expect(rendered.message.length).toBeLessThanOrEqual(2000);

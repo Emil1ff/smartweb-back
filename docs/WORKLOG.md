@@ -1,10 +1,67 @@
 # Smart Back iş jurnalı
 
+## 2026-10-18 — Vertical-agnostic core və SmartCare prototipinin retirement-i
+
+- Məhsul sərhədi normativləşdirildi: SmartWeb hospital, klinika və ya başqa
+  sabit biznes sisteminə yönəlmir. O, müxtəlif istiqamətlər üçün kod yazmadan
+  tətbiq yaratmağa imkan verən vertical-agnostic, multi-tenant platformadır;
+  core yalnız generic builder, data, IAM, publish/runtime və capability
+  primitive-ləri daşıyır.
+- SmartCare controller, service, policy, DTO, module və API audit səthləri
+  core-dan çıxarıldı. Frontend də klinik profile/care-team UI və client-lərini
+  çağırmır. `scheduling.appointments` provider/customer modeli ilə generic
+  scheduling capability-si olaraq saxlanıldı və vertical profil/config
+  authority-sindən ayrıldı.
+- Dependency istiqaməti [ADR-0001](adr/0001-vertical-agnostic-core.md)-də
+  sabitləndi: gələcək vertical package sənədləşdirilmiş core extension
+  port-larından asılı ola bilər; core vertical package-dan asılı ola bilməz.
+- Tətbiq olunmuş migration tarixçəsi dəyişdirilmədi. `PatientProfile`,
+  `PractitionerProfile`, `CareTeamAssignment`, əlaqəli enum-lar və appointment
+  profil reference-ləri phase 1-də yalnız data itkisini önləyən inert storage
+  kimi saxlanılır. Current runtime onları biznes authority-si etmir, yeni
+  sətir/link yazmır, mutation etmir və response-a çıxarmır; yalnız fail-closed
+  migration guard üçün minimal legacy config/reference metadata-sını oxuyur.
+  Fiziki silinmə yalnız tenant-scoped export, təsdiqlənmiş backup/restore drill
+  və ayrıca forward-only migration ilə edilə bilər.
+- Retired SmartCare kontraktı tarixi sübut kimi
+  [arxivə](archive/verticals/smartcare/SMARTCARE-IDENTITY.md) daşındı. Əvvəlki
+  Worklog release qeydlərindəki SmartCare nəticələri tarixidir və cari məhsul
+  və ya runtime dəstəyi iddiası deyil.
+- SmartCare audit fazası çıxarıldığı üçün current `audit:mvp` runner-i `27`
+  mərhələ saxlayır. Cari OpenAPI baseline-ı `313 operation / 147 schema`-dır və
+  `/smartcare/*` yolu daşımır; aşağıdakı current release gate-i bunu runtime
+  auditi ilə yenidən təsdiqlədi.
+- Transition safety explicit fail-closed-dur: retired published config açarı
+  `true`/malformed olduqda `APPOINTMENT_LEGACY_CONFIG_MIGRATION_REQUIRED`, tarixi
+  profil link-i olan appointment reschedule ediləndə isə
+  `APPOINTMENT_LEGACY_LINK_MIGRATION_REQUIRED` qaytarılır. Config remediation
+  versioned API ilə suspend → safe config replacement → activate → republish-dir;
+  bu iş üçün UI və direct SQL shortcut yoxdur.
+- Production-a qarşı read-only phase-1 preflight `0|0|0|0|0|0` qaytardı:
+  legacy config açarı olan appointment installation `0`, strict `true` `0`,
+  `PatientProfile` `0`, `PractitionerProfile` `0`, `CareTeamAssignment` `0` və
+  legacy profil link-i olan appointment `0`. Bu ölçü həmin production snapshot-
+  ına aiddir; gələcək deploy hər dəfə fresh count çıxarmalıdır.
+
+Yoxlama:
+
+- `npm run check` — Prisma generate/validate, ESLint, `93/93` suite daxilində
+  `586/586` test və fresh production build uğurlu oldu. Rebuilt `dist`-də retired
+  modul/route yoxdur; yalnız persisted legacy config-i fail-closed saxlayan bir
+  `requireCareRelationship` guard-ı qalır.
+- Generic appointment HTTP auditi authorization, slot/off-slot, concurrency,
+  provider-change reschedule, optimistic conflict, transition vaxt pəncərələri
+  və capability revocation üzrə `47` request-i uğurla yoxladı. OpenAPI auditi
+  `313 operation / 147 schema` qaytardı və retired altı yolun olmadığını təsdiqlədi.
+- Legacy upgrade gate-i təmiz test DB-də `50` legacy + `13` upgrade migration-ını
+  tətbiq etdi. Backend AZ/EN/RU locale pariteti hər dildə `330` açar, production
+  dependency audit-i `0` vulnerability və `git diff --check` təmiz nəticə verdi.
+
 ## 2026-10-18 — Generic workspace komanda UX-i və dəvət məktubu
 
 - SmartWeb generic multi-tenant application builder olaraq saxlanıldı; bu iş
-  optional SmartCare paketinə yox, platformanın Workspace tenant/team authority
-  qatına aiddir.
+  heç bir vertical/domain paketinə yox, platformanın Workspace tenant/team
+  authority qatına aiddir.
 - Mövcud member/invitation/ownership endpoint-ləri frontend-də tam lifecycle-a
   qoşuldu: list, dəvət, revoke, optimistic rol dəyişikliyi, member removal və
   yalnız `COMPANY` Owner üçün recent-auth tələb edən ownership transfer.
@@ -49,8 +106,9 @@ Deployment statusu:
   `1871e434eec647b1be39fc9eb42ca729f3ce8118` backend `main` branch-inə
   push edildi və Azure VM-dəki təmiz `deploy-production` branch-i
   doğrulanmış Git bundle ilə exact həmin SHA-ya fast-forward olundu. Bu
-  buraxılış SmartWeb-in generic platform qatına aiddir; SmartCare ayrıca
-  quraşdırılan optional capability olaraq qalır.
+  buraxılış SmartWeb-in generic platform qatına aiddir. SmartCare həmin release
+  zamanı ayrıca optional capability kimi təqdim edilmişdi; cari source-da
+  prototip retired edilib və runtime deyil.
 - Dəyişiklik Prisma schema/migration, production env contract-ı,
   `Dockerfile` və production Compose manifest-inə toxunmadı. Pre-deploy
   backup-u
@@ -90,8 +148,9 @@ Deployment statusu:
 - SmartWeb-in generic multi-tenant application builder-i üçün field constraint/
   index dəyişiklikləri versiyaya bağlı plan axınına keçirildi:
   `PROPOSED → VALIDATED → BACKFILLING → READY → ACTIVE`, failure zamanı explicit
-  retry və ya non-destructive rollback. SmartCare bu platformanın core-u kimi
-  deyil, ayrıca optional capability/domain paketi kimi saxlanılır.
+  retry və ya non-destructive rollback. SmartCare həmin release zamanı ayrıca
+  optional capability/domain paketi kimi təqdim edilmişdi; sonrakı
+  vertical-agnostic qərarla prototip core runtime-dan retired edildi.
 - Plan source published version, draft revision, model version və field version-
   ını immutable snapshot kimi saxlayır. PostgreSQL composite tenant foreign key-
   ləri, bir model üçün bir unresolved plan partial unique index-i, status/
@@ -184,7 +243,11 @@ Deployment statusu:
   yolu qurulmayana qədər sistem transport-hardened və tam production-ready kimi
   təqdim edilmir.
 
-## 2026-10-18 — SmartCare identity və klinik appointment buraxılış hazırlığı
+## 2026-10-18 — Tarixi SmartCare prototip buraxılış hazırlığı
+
+> Aşağıdakı məlumat həmin release-in dəyişməz tarixi sübutudur, current runtime
+> contract deyil. SmartCare sonradan core-dan retired edilib; tətbiq olunmuş
+> migration-lar yenidən yazılmadan cədvəllər phase 1 inert storage kimi saxlanılır.
 
 - Application-scoped `PatientProfile`, `PractitionerProfile` və tarixçəsi
   silinməyən `CareTeamAssignment` aggregate-ləri əlavə edildi. Composite/triple
