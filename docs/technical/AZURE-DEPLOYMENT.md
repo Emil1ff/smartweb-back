@@ -317,6 +317,37 @@ not a reusable preflight result: every later deployment must record its own exac
 target commit, current/target migration status, backup paths and fresh checksums
 instead of copying these values.
 
+The later generic Workspace invitation release
+`1871e434eec647b1be39fc9eb42ca729f3ce8118` was deployed to the same VM on
+2026-10-18 through a verified Git bundle. It contained no Prisma schema or
+migration, production environment-contract, Dockerfile, or production Compose
+change. Its verified pre-deploy backup is
+`/home/azureuser/backups/smart-back-20261018T175022Z-889df07-to-1871e43`;
+the custom-format database dump is `1,484,549` bytes with SHA-256
+`56aef809e8e054bbad3650af951eae89554e4c28b03da26ed23a91e574891429`, the
+environment copy retained mode `600`, and the rollback image tag is
+`smart-back-rollback:889df07-before-1871e43`. The deployed app image ID is
+`sha256:45e57f52a4e062ea33cb85baa9a3c0080338dc3374f190e5bb8fd4afe63d49b9`.
+
+Post-deploy database evidence showed `63` finished migrations, `0` unresolved
+migrations, and one separate historical rolled-back migration row. App,
+PostgreSQL, and Redis were healthy, Nginx was running, and every container had a
+zero restart count. Origin and Netlify-edge live, ready, and OpenAPI probes
+returned `200`; an unauthenticated origin request to
+`POST /api/az/workspace-invitations/accept` returned the expected `401`, and the
+compiled container contained the `WORKSPACE_INVITATION` path. These checks prove
+the code and queue route rollout only. A metadata-only production audit found no
+SMTP/RESEND integration row, no active `MAIL_DELIVERY` slot, no delivery-ledger
+row, and an environment fallback with `SMTP_ENABLED=false` plus no configured
+SMTP host/user/password. Real invitation delivery is therefore unavailable
+until the separate operator activation sequence below is completed; no signed
+webhook lifecycle or mailbox receipt is claimed. GitHub Actions also stopped at
+startup because the account billing lock prevents workflow execution, so the
+remote run is not a green release signal. Standard origin port `443` TLS (or an
+equivalent private/authenticated managed-TLS path) remains an open
+transport-hardening gate. SmartCare remains an optional capability and is not
+the identity of the generic SmartWeb platform or this release.
+
 ### Post-deploy verification
 
 Replace the host below with the real public API domain:

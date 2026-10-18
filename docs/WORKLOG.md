@@ -43,6 +43,48 @@ Yoxlama:
   release üçün non-blocking məlum riskdir; encrypted transactional delivery
   outbox və operator resend/status işi roadmap-də açıq saxlanıldı.
 
+Deployment statusu:
+
+- Generic Workspace/team buraxılışının code commit-i
+  `1871e434eec647b1be39fc9eb42ca729f3ce8118` backend `main` branch-inə
+  push edildi və Azure VM-dəki təmiz `deploy-production` branch-i
+  doğrulanmış Git bundle ilə exact həmin SHA-ya fast-forward olundu. Bu
+  buraxılış SmartWeb-in generic platform qatına aiddir; SmartCare ayrıca
+  quraşdırılan optional capability olaraq qalır.
+- Dəyişiklik Prisma schema/migration, production env contract-ı,
+  `Dockerfile` və production Compose manifest-inə toxunmadı. Pre-deploy
+  backup-u
+  `/home/azureuser/backups/smart-back-20261018T175022Z-889df07-to-1871e43`
+  yolunda saxlanıldı; custom-format database dump-u `1,484,549` byte-dır və
+  SHA-256 hash-ı
+  `56aef809e8e054bbad3650af951eae89554e4c28b03da26ed23a91e574891429`-dur.
+  Env backup-u mode `600` ilə saxlanıldı, rollback image-i
+  `smart-back-rollback:889df07-before-1871e43` kimi tag olundu.
+- Yeni app image-i
+  `sha256:45e57f52a4e062ea33cb85baa9a3c0080338dc3374f190e5bb8fd4afe63d49b9`
+  olaraq build edildi. Image-local Prisma statusu database-i aktual göstərdi;
+  production sorğusu `63` finished, `0` unresolved migration və ayrıca `1`
+  tarixi rolled-back migration row-u qaytardı.
+- App, PostgreSQL və Redis healthy, Nginx running, bütün container restart
+  count-ları `0` oldu. Origin-də `/api/health/live`,
+  `/api/health/ready`, `/docs-json`; Netlify HTTPS edge-də isə uyğun
+  live/ready/docs-json probe-ları `200` qaytardı. Token-siz
+  `POST /api/az/workspace-invitations/accept` origin-də gözlənildiyi kimi
+  `401` ilə fail-closed oldu və compiled container-də
+  `WORKSPACE_INVITATION` kod yolu ayrıca təsdiqləndi.
+- Bu deploy yalnız kod/queue route rollout-unu təsdiqləyir. Production metadata
+  auditində SMTP/RESEND integration row-u, `MAIL_DELIVERY` active slot-u və
+  `EmailDelivery` ledger qeydi yoxdur; env fallback-da `SMTP_ENABLED=false`,
+  SMTP host/user/password da konfiqurasiya edilməyib. Buna görə hazırda real
+  invitation məktubu göndərilə bilməz və faktiki çatdırılma, signed webhook
+  lifecycle-ı və ya Resend activation tamamlanmış kimi qeyd edilmir.
+- GitHub Actions bu release commit-ində account billing lock səbəbilə
+  startup-dan əvvəl dayandı. Remote CI yaşıl kimi təqdim edilmir; release sübutu
+  lokal tam gate, exact-SHA VM rollout-u və production probe-larıdır.
+- Netlify edge HTTPS olsa da edge-to-origin hop hələ HTTP-dir. Standart
+  `443` origin TLS və ya ekvivalent private/authenticated managed TLS yolu
+  qurulmayana qədər transport-hardening blocker-i açıq qalır.
+
 ## 2026-10-18 — Generic release-safe schema-change workflow-u
 
 - SmartWeb-in generic multi-tenant application builder-i üçün field constraint/

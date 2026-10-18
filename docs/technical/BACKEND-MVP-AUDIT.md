@@ -6,7 +6,7 @@ Bu sənəd backend MVP-nin frontend inteqrasiyasına buraxılmadan əvvəl keçm
 
 Backend yalnız aşağıdakı şərtlərin hamısı ödənəndə frontend üçün hazır sayılır:
 
-- 62 Prisma migration boş database-ə uğurla tətbiq olunur;
+- 63 Prisma migration boş database-ə uğurla tətbiq olunur;
 - catalog seed və ROOT bootstrap uğurla tamamlanır;
 - PostgreSQL və Redis readiness yoxlamaları `up` qaytarır;
 - `npm run audit:mvp` daxilindəki 28 suite ardıcıl keçir;
@@ -224,3 +224,32 @@ Tamamilə yeni əsas və retention database-lərində:
   simulyasiya edilmiş PRO checkout-u; immutable-release auditi published slug,
   draft gizliliyi, birbaşa silinmə qadağası və parent cascade davranışını ayrıca
   təsdiqlədi.
+
+## 2026-10-18 generic Workspace invitation buraxılış qapısı
+
+- SmartWeb generic multi-tenant application builder olaraq qalır; bu qapı
+  Workspace/team authority qatına aiddir, SmartCare isə ayrıca optional
+  capability-dir.
+- `npm run check` Prisma generate/validate, ESLint, `95` suite daxilində
+  `620/620` unit test və production build-i uğurla tamamladı. Auth-mail və
+  workspace invitation üçün `4` fokuslu suite-də `50/50` test ayrıca keçdi.
+- Legacy upgrade gate-i `50` köhnə + `13` yeni migration zəncirini izolə
+  edilmiş database-də tətbiq etdi. Buraxılış yeni migration daşımır;
+  production-da `63` finished, `0` unresolved və ayrıca `1` tarixi
+  rolled-back migration row-u təsdiqləndi.
+- Production dependency audit-i `0` vulnerability qaytardı; AZ/EN/RU backend
+  locale pariteti hər dildə `336` açar, `git diff --check` isə təmiz oldu.
+- Azure rollout-u exact
+  `1871e434eec647b1be39fc9eb42ca729f3ce8118` code SHA-sı, sağlam app/
+  PostgreSQL/Redis, işlək Nginx, sıfır restart count və origin/edge
+  live-ready-OpenAPI `200` probe-ları ilə təsdiqləndi. Token-siz invitation
+  accept sorğusu `401` ilə fail-closed oldu.
+- Production metadata auditində SMTP/RESEND integration row-u,
+  `MAIL_DELIVERY` active slot-u və delivery ledger qeydi yoxdur;
+  `SMTP_ENABLED=false`, host/user/password da konfiqurasiya edilməyib. Buna görə
+  real mailbox delivery hazırda mümkün deyil və ayrıca provider activation,
+  explicit operator recipient-i, signed webhook lifecycle və inbox yoxlaması
+  tələb olunur.
+- GitHub Actions account billing lock səbəbilə release commit-ində startup-dan
+  əvvəl dayandı; remote CI green sayılmır. Origin `443` TLS və ya ekvivalent
+  qorunan yol da açıq production hardening gate-i olaraq qalır.
