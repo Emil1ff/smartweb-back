@@ -59,14 +59,45 @@
 
 Deployment statusu:
 
-- `20261018230000_release_safe_schema_change_plans` migration-u və cari kod bu
-  qeydin yazıldığı anda yalnız repository source state-dir; production deploy
-  təsdiqlənməyib.
-- Remote CI run-u, branch protection, push, Azure/hosting rollout və live probe
-  bu sənədləşmə işinin tərkibində edilməyib.
-- Production migration sayı, target release SHA-sı və backup hash-ləri növbəti
-  faktiki deploydan əvvəl/sonra operator tərəfindən ölçülüb ayrıca yazılmalıdır;
-  bu qeyddə əvvəlcədən təxmin edilmir.
+- Release code commit-i `889df070feb789fc8b104805c78071f7da399329`
+  backend `main` branch-inə push edildi və Azure VM-dəki təmiz
+  `deploy-production` branch-i doğrulanmış Git bundle ilə həmin SHA-ya
+  fast-forward olundu. Serverdə Git credential saxlanılmadı.
+- Migration-dan əvvəl
+  `/home/azureuser/backups/smart-back-20261018T163657Z-889df07` altında əvvəlki
+  release SHA-sı, mode-u `600` saxlanılmış env backup-u və iki custom-format
+  PostgreSQL dump yaradıldı. Hər iki dump `pg_restore --list` və SHA-256 ilə
+  yoxlanıldı: live preflight dump
+  `339a00274384063495dfe1cc5fb77b30e0e91c4ea90359b1bc694500424644d4`,
+  app/Nginx dayandırıldıqdan sonrakı final dump isə
+  `60c04c6e2831940836063d4383bb3fce459ed5b0d85681d3c1a0b0bc42cedca2`
+  hash-ına malikdir.
+- Yeni image köhnə app işləyərkən build edildi. Sonra yalnız app və Nginx
+  dayandırıldı, PostgreSQL/Redis və volume-lar saxlanıldı,
+  `20261018230000_release_safe_schema_change_plans` tətbiq olundu və production
+  `62`-dən `63/63` migration-a çatdı. `SchemaChangePlan` cədvəli, unresolved-plan
+  partial unique index-i və update guard trigger-i database-dən ayrıca
+  təsdiqləndi.
+- App/PostgreSQL/Redis healthy, Nginx running və bütün container restart count-
+  ları `0` qaldı. Origin və Netlify HTTPS edge üzərindən live/ready/docs-json
+  probe-ları `200`, canlı OpenAPI `319 operation / 151 schema` və `7` schema-
+  change yolu qaytardı. Schema-plan list endpoint-i token-siz həm origin, həm
+  edge-də gözlənildiyi kimi `401` ilə fail-closed oldu.
+- Production env bootstrap Root credential daşımadığı üçün yanlış credential və
+  account lockout riski yaradılmadan authenticated read-only smoke dayandırıldı;
+  production data üzərində READY-to-ACTIVE sınaq planı yaradılmadı. Buna görə
+  migration/API rollout-u təsdiqlənsə də real operator lifecycle smoke-u ayrıca
+  açıq yoxlama kimi qalır.
+- İlk GitHub Actions backend run-u `39145711233` job başlamazdan əvvəl job-level
+  `${{ runner.temp }}` context istifadəsinə görə workflow validation xətası verdi;
+  workflow cari source-da sabit `/tmp/smart-back-mvp-files` yolu ilə düzəldildi.
+  GitHub hesabının billing-i hazırda locked olduğuna görə remote CI job-ları yenə
+  başlaya bilmir; bu buraxılışın icra sübutu lokal/isolated gate-lər və canlı
+  probe-lardır.
+- Netlify edge HTTPS olsa da edge-to-origin hop hələ `http://20.204.252.231`
+  üzərindən gedir. Standart `443` origin TLS və ya ekvivalent private/managed TLS
+  yolu qurulmayana qədər sistem transport-hardened və tam production-ready kimi
+  təqdim edilmir.
 
 ## 2026-10-18 — SmartCare identity və klinik appointment buraxılış hazırlığı
 

@@ -306,15 +306,16 @@ with `npm ci --omit=dev`; test/build tools are not shipped. Do not use `npx` wit
 an unpinned download, do not use `prisma db push` in production, and do not
 restart an old image after the new migration chain has been applied.
 
-The repository now also contains the later
-`20261018230000_release_safe_schema_change_plans` migration. It is not claimed as
-applied to production by this document. Before the next deployment, the Root
-operator must record the exact target commit, current/target migration status
-and fresh backup checksums; migration counts and hashes must be measured rather
-than copied from an older Worklog entry. Deploy the migration and the backend
-that understands its DB guards as one controlled release, then verify the
-schema-plan table, trigger and partial unresolved-plan index before enabling the
-frontend workflow.
+The later `20261018230000_release_safe_schema_change_plans` migration was applied
+to the current demo production VM on 2026-10-18 together with backend release
+`889df070feb789fc8b104805c78071f7da399329`. Production moved from 62 to 63
+finished migrations; the schema-plan table, update guard trigger and partial
+unresolved-plan index were verified before the matching frontend was enabled.
+The release-specific backup directory and measured dump hashes are recorded in
+[the Worklog](../WORKLOG.md). This is historical evidence for that one release,
+not a reusable preflight result: every later deployment must record its own exact
+target commit, current/target migration status, backup paths and fresh checksums
+instead of copying these values.
 
 ### Post-deploy verification
 
