@@ -6,10 +6,10 @@ Bu sənəd backend MVP-nin frontend inteqrasiyasına buraxılmadan əvvəl keçm
 
 Backend yalnız aşağıdakı şərtlərin hamısı ödənəndə frontend üçün hazır sayılır:
 
-- 38 Prisma migration boş database-ə uğurla tətbiq olunur;
+- 60 Prisma migration boş database-ə uğurla tətbiq olunur;
 - catalog seed və ROOT bootstrap uğurla tamamlanır;
 - PostgreSQL və Redis readiness yoxlamaları `up` qaytarır;
-- `npm run audit:mvp` daxilindəki 26 suite ardıcıl keçir;
+- `npm run audit:mvp` daxilindəki 27 suite ardıcıl keçir;
 - unit test, ESLint, TypeScript build və Prisma schema drift yoxlamaları təmizdir.
 - `npm run audit:openapi` auth metadata-sı daxil olmaqla frontend kontraktını təsdiqləyir.
 
@@ -70,6 +70,7 @@ npm run dev:create-root
 
 $env:DATABASE_URL = $retentionDatabaseUrl
 npx prisma migrate deploy
+npm run prisma:seed
 $env:DATABASE_URL = $mainDatabaseUrl
 ```
 
@@ -84,6 +85,7 @@ $env:FILE_STORAGE_ROOT = '.storage/mvp-audit-run'
 $env:FILE_APPLICATION_QUOTA_BYTES = '10485760'
 $env:PLATFORM_BASE_DOMAIN = 'smartweb.test'
 $env:GOOGLE_OAUTH_ENABLED = 'false'
+$env:PLATFORM_ACCOUNT_SIMULATED_CHECKOUT_ENABLED = 'true'
 $env:REDIS_HOST = '127.0.0.1'
 $env:REDIS_PORT = '6380'
 $env:LOCAL_ROOT_EMAIL = 'root@smartweb.local'
@@ -91,8 +93,11 @@ $env:LOCAL_ROOT_PASSWORD = 'SmartWebRoot123!'
 npm run audit:mvp
 ```
 
+`PLATFORM_ACCOUNT_SIMULATED_CHECKOUT_ENABLED=true` yalnız izolə olunmuş audit
+prosesi üçündür; production environment-də bu flag `false` saxlanmalıdır.
+
 Auditor ilk uğursuz suite-də dayanır və non-zero exit code qaytarır. Bütün
-mərhələlər keçəndə `Backend MVP audit passed (26/26 suites)` nəticəsi buraxılış
+mərhələlər keçəndə `Backend MVP audit passed (27/27 suites)` nəticəsi buraxılış
 sübutudur. Matris panel-auditoriya sərhədini və OpenAPI drift yoxlamasını da
 öz daxilində icra edir.
 
@@ -154,3 +159,27 @@ Tamamilə yeni əsas və retention database-lərində:
   build yoxlamaları uğurlu oldu;
 - Prisma CLI, client və PostgreSQL adapter versiyaları `7.9.1` səviyyəsində
   eyniləşdirildi; backend dependency auditində `0` zəiflik qaldı.
+
+## 2026-10-18 buraxılış nəticəsi
+
+- tamamilə yeni əsas və retention audit bazalarının hər birinə `60/60`
+  migration tətbiq edildi, hər iki bazada catalog seed tamamlandı və əsas bazada
+  lokal ROOT bootstrap edildi;
+- production build üzərində dependency yeniləməsindən sonrakı yekun `audit:mvp`
+  matrisi `27/27` suite nəticəsi ilə `167` saniyədə keçdi;
+- auth `28/28`, platform IAM və sistem API `105/105`, builder `53/53`, component
+  registry `40/40`, landing lifecycle `93/93`, appointment capability `28` və
+  production foundation `36/36` yoxlama ilə keçdi;
+- capability kataloqu `22` maddə (`10 CORE`, `8 PLANNED`, `4 BETA`) və filter
+  kontraktı ilə yoxlanıldı;
+- OpenAPI kontraktı `306 operation / 143 schema` olaraq donduruldu;
+- ayrıca account-billing auditi FREE auto-assignment, `402` plan sərhədi və
+  simulyasiya edilmiş PRO checkout axınını; immutable-release DB auditi isə
+  published slug resolution, draft gizliliyi və release tarixçəsinin silinmə
+  qorumasını təsdiqlədi.
+- Prisma CLI/client/PostgreSQL adapteri `7.10.1` səviyyəsində eyniləşdirildi;
+  Nest Express adapteri, Multer və Nodemailer təhlükəsiz versiyalara qaldırıldı.
+  Production-only dependency auditi `381` dependency üzrə `0` zəifliklə keçdi.
+  Runtime container yalnız production dependency-lərini və compiled Prisma
+  seed-i saxlayır; Jest, ESLint, Nest CLI və `ts-node` final image-ə daxil edilmir.
+  TypeScript yalnız Prisma CLI/client dependency-si kimi qalır.

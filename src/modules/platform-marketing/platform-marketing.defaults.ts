@@ -50,8 +50,7 @@ export const DEFAULT_PLATFORM_MARKETING_CONTENT = {
       activityTitle: 'Layihə aktivliyi · Son 7 gün',
       assistantTitle: 'Canlı AI köməkçisi',
       assistantPrompt: 'Bu gün layihəmdə nə dəyişib?',
-      assistantAnswer:
-        '12 səhifə, 8 cədvəl və 4 avtomatlaşdırma aktivdir.',
+      assistantAnswer: '12 səhifə, 8 cədvəl və 4 avtomatlaşdırma aktivdir.',
     },
     proof: {
       metrics: [
@@ -122,8 +121,7 @@ export const DEFAULT_PLATFORM_MARKETING_CONTENT = {
         {
           icon: 'users',
           title: 'Rol və icazələr',
-          description:
-            'Hər panel və səhifəni auditoriya roluna görə qoruyun.',
+          description: 'Hər panel və səhifəni auditoriya roluna görə qoruyun.',
           badge: 'RBAC',
         },
         {
@@ -174,8 +172,7 @@ export const DEFAULT_PLATFORM_MARKETING_CONTENT = {
     pricing: {
       eyebrow: 'Planlar',
       title: 'Sadə və şəffaf qiymətlər',
-      description:
-        'Pulsuz başlayın, layihəniz böyüdükcə planınızı artırın.',
+      description: 'Pulsuz başlayın, layihəniz böyüdükcə planınızı artırın.',
       monthlyLabel: 'Aylıq',
       yearlyLabel: 'İllik',
       plans: [
@@ -240,8 +237,7 @@ export const DEFAULT_PLATFORM_MARKETING_CONTENT = {
           role: 'Texniki direktor',
         },
         {
-          quote:
-            'Müştəriyə önizləmə göstərib eyni gün dəyişiklik edə bilirik.',
+          quote: 'Müştəriyə önizləmə göstərib eyni gün dəyişiklik edə bilirik.',
           name: 'Nigar Həsənli',
           role: 'Agentlik təsisçisi',
         },
@@ -275,8 +271,7 @@ export const DEFAULT_PLATFORM_MARKETING_CONTENT = {
     },
     cta: {
       title: 'İdeyanızı bu gün işlək sistemə çevirin',
-      description:
-        'Kart tələb olunmur. İlk workspace və landing pulsuzdur.',
+      description: 'Kart tələb olunmur. İlk workspace və landing pulsuzdur.',
       primaryLabel: 'Pulsuz hesab yaradın',
       secondaryLabel: 'Daxil olun',
     },

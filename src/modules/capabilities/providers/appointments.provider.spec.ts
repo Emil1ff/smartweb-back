@@ -18,12 +18,16 @@ describe('AppointmentsProvider', () => {
           timezone: 'Invalid/Timezone',
           slotMinutes: 5,
           cancellationWindowMinutes: -1,
+          checkInEarlyMinutes: -1,
+          checkInLateMinutes: 1441,
         })
         .map(({ code }) => code),
     ).toEqual([
       'CAPABILITY_APPOINTMENT_TIMEZONE_INVALID',
       'CAPABILITY_APPOINTMENT_SLOT_INVALID',
       'CAPABILITY_APPOINTMENT_CANCELLATION_WINDOW_INVALID',
+      'CAPABILITY_APPOINTMENT_CHECK_IN_EARLY_INVALID',
+      'CAPABILITY_APPOINTMENT_CHECK_IN_LATE_INVALID',
     ]);
   });
 
@@ -64,6 +68,8 @@ describe('AppointmentsProvider', () => {
           timezone: 'Asia/Baku',
           slotMinutes: 45,
           cancellationWindowMinutes: 180,
+          checkInEarlyMinutes: 20,
+          checkInLateMinutes: 45,
         },
       }),
     ).toMatchObject({
@@ -71,6 +77,8 @@ describe('AppointmentsProvider', () => {
       timezone: 'Asia/Baku',
       slotMinutes: 45,
       cancellationWindowMinutes: 180,
+      checkInEarlyMinutes: 20,
+      checkInLateMinutes: 45,
       preventsParticipantOverlap: true,
     });
   });

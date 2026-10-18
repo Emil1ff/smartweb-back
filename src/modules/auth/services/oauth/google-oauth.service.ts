@@ -27,6 +27,7 @@ import {
   PlatformIntegrationsService,
   type GoogleOAuthRuntimeConfig,
 } from '@/modules/integrations/services/platform-integrations.service';
+import { personalBillingAccountKey } from '@/modules/billing/platform-billing-account-key';
 
 type OAuthChallenge = {
   language: LanguageCode;
@@ -359,7 +360,15 @@ export class GoogleOAuthService implements OnModuleDestroy {
             roles: { create: { roleId: defaultRole.id } },
             settings: { create: { languageId: language?.id } },
             notificationPreferences: { create: {} },
-            platformSubscription: {
+          },
+        });
+        await tx.platformBillingAccount.create({
+          data: {
+            key: personalBillingAccountKey(user.id),
+            type: 'PERSONAL',
+            name: `${user.username} personal`,
+            ownerUserId: user.id,
+            subscription: {
               create: {
                 planId: freePlan.id,
                 status: 'ACTIVE',

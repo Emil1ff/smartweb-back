@@ -9,7 +9,7 @@ import {
   ApplicationPanelMode,
   ApplicationPanelSurfaceType,
   ApplicationStatus,
-  Prisma,
+  PlatformCapabilityPolicyStatus,
 } from '@prisma/client';
 import {
   buildLocalizedResponse,
@@ -21,33 +21,30 @@ import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-
 import { ApplicationRuntimePolicyService } from '@/modules/application-access/policies/application-runtime-policy.service';
 import { CapabilityRuntimeQueryDto } from '@/modules/capabilities/dto/application-capability.dto';
 import { CapabilityRegistryService } from '@/modules/capabilities/services/capability-registry.service';
-
-const runtimeInclude = {
-  panelBindings: {
-    include: {
-      panel: {
-        include: {
-          audienceRoles: {
-            select: { roleId: true },
-          },
-        },
-      },
-    },
-  },
-  roleBindings: {
-    select: {
-      roleId: true,
-      scope: true,
-    },
-  },
-} as const;
+import type {
+  PublishedCapabilityManifest,
+  PublishedSnapshot,
+  PublishedUiSnapshot,
+} from '@/modules/publishing/services/publishing-compiler.service';
+import {
+  publishedCapabilityManifest,
+  publishedUiSnapshot,
+} from '@/modules/publishing/services/published-release';
 
 type RuntimeScope = Awaited<
   ReturnType<ApplicationRuntimePolicyService['resolve']>
 >;
-type RuntimeCapability = Prisma.ApplicationCapabilityGetPayload<{
-  include: typeof runtimeInclude;
-}>;
+type ReleasedCapability =
+  PublishedCapabilityManifest['capabilities'][number] & {
+    capabilityKey: string;
+    manifestVersion: number;
+  };
+type ReleasedPanel = PublishedUiSnapshot['content']['panels'][number];
+export type PinnedCapabilityRelease = {
+  version: number;
+  capabilities: PublishedSnapshot['capabilities'];
+  panels: PublishedSnapshot['panels'];
+};
 
 @Injectable()
 export class CapabilityRuntimeService {
@@ -77,14 +74,23 @@ export class CapabilityRuntimeService {
     actor: AuthenticatedUser,
     applicationId: string,
     query: CapabilityRuntimeQueryDto,
+    pinnedRelease?: PinnedCapabilityRelease,
   ) {
     const scope = await this.scope(actor, applicationId);
-    const capabilities = await this.effective(scope, applicationId, query);
+    const capabilities = await this.effective(
+      scope,
+      applicationId,
+      query,
+      pinnedRelease,
+    );
     const manifests = await Promise.all(
       capabilities.map(async (capability) => {
         const definition = this.registry.definition(capability.capabilityKey);
         if (!definition || !definition.providerRegistered) return undefined;
-        const presentedDefinition = this.registry.present(definition, lang);
+        const presentedDefinition = this.registry.present(
+          { ...definition, platformEnabled: true },
+          lang,
+        );
         const provider = this.registry.provider(capability.capabilityKey);
         const providerManifest = provider?.manifest
           ? await provider.manifest({
@@ -111,7 +117,7 @@ export class CapabilityRuntimeService {
                 .map(({ scope: audience }) => audience),
             ),
           ],
-          panelIds: capability.panelBindings.map(({ panelId }) => panelId),
+          panelIds: capability.panelIds,
           manifest: providerManifest,
         };
       }),
@@ -155,7 +161,10 @@ export class CapabilityRuntimeService {
       panelId: query.panelId,
       config: this.record(capability.config),
     });
-    const presentedDefinition = this.registry.present(definition, lang);
+    const presentedDefinition = this.registry.present(
+      { ...definition, platformEnabled: true },
+      lang,
+    );
     return this.response(lang, 'capabilities.runtime.bootstrap.retrieved', {
       capability: {
         id: capability.id,
@@ -200,29 +209,82 @@ export class CapabilityRuntimeService {
     scope: RuntimeScope,
     applicationId: string,
     query: CapabilityRuntimeQueryDto,
+    pinnedRelease?: PinnedCapabilityRelease,
   ) {
-    const capabilities = await this.prisma.applicationCapability.findMany({
-      where: {
-        applicationId,
-        status: ApplicationCapabilityStatus.ACTIVE,
-      },
-      include: runtimeInclude,
-      orderBy: [{ installedAt: 'asc' }, { id: 'asc' }],
-    });
-    return capabilities.filter(
-      (capability) =>
-        this.panelAllows(scope, capability, query.panelId) &&
-        this.roleAllows(scope, capability),
+    // The release manifest is immutable application configuration. Platform
+    // policy remains an authoritative request-time kill switch and is never
+    // taken from the release or an in-memory catalog projection.
+    const [release, activeInstallations, disabledPolicies] = await Promise.all([
+      pinnedRelease
+        ? Promise.resolve(pinnedRelease)
+        : this.release(applicationId, scope.application.publishedVersion),
+      this.prisma.applicationCapability.findMany({
+        where: {
+          applicationId,
+          status: ApplicationCapabilityStatus.ACTIVE,
+        },
+        select: { id: true, capabilityKey: true },
+      }),
+      this.prisma.platformCapabilityPolicy.findMany({
+        where: { status: PlatformCapabilityPolicyStatus.DISABLED },
+        select: { capabilityKey: true },
+      }),
+    ]);
+    const disabledKeys = new Set(
+      disabledPolicies.map(({ capabilityKey }) => capabilityKey),
     );
+    const activeKeys = new Set(
+      activeInstallations.map(({ id, capabilityKey }) =>
+        this.installationKey(id, capabilityKey),
+      ),
+    );
+    return release.capabilities
+      .map((capability) => ({
+        ...capability,
+        capabilityKey: capability.key,
+        manifestVersion: capability.version,
+      }))
+      .filter(
+        (capability) =>
+          activeKeys.has(
+            this.installationKey(capability.id, capability.capabilityKey),
+          ) &&
+          !disabledKeys.has(capability.capabilityKey) &&
+          this.panelAllows(scope, capability, release.panels, query.panelId) &&
+          this.roleAllows(scope, capability),
+      );
+  }
+
+  private async release(
+    applicationId: string,
+    version: number,
+  ): Promise<PinnedCapabilityRelease> {
+    const release = await this.prisma.publishedVersion.findUnique({
+      where: {
+        applicationId_version: { applicationId, version },
+      },
+      select: { capabilityManifest: true, uiSnapshot: true },
+    });
+    const manifest = publishedCapabilityManifest(release?.capabilityManifest);
+    const ui = publishedUiSnapshot(release?.uiSnapshot);
+    if (!manifest || !ui) this.missing();
+    return {
+      version,
+      capabilities: manifest.capabilities,
+      panels: ui.content.panels,
+    };
   }
 
   private panelAllows(
     scope: RuntimeScope,
-    capability: RuntimeCapability,
+    capability: ReleasedCapability,
+    panels: ReleasedPanel[],
     panelId: string | undefined,
   ) {
-    return capability.panelBindings.some(({ panel }) => {
+    return capability.panelIds.some((publishedPanelId) => {
+      const panel = panels.find(({ id }) => id === publishedPanelId);
       if (
+        !panel ||
         !panel.isActive ||
         panel.surfaceType !== ApplicationPanelSurfaceType.DASHBOARD ||
         (panelId && panel.id !== panelId)
@@ -235,11 +297,13 @@ export class CapabilityRuntimeService {
       )
         return true;
       const roleIds = new Set(scope.roleIds);
-      return panel.audienceRoles.some(({ roleId }) => roleIds.has(roleId));
+      return (panel.audienceRoles ?? []).some(({ roleId }) =>
+        roleIds.has(roleId),
+      );
     });
   }
 
-  private roleAllows(scope: RuntimeScope, capability: RuntimeCapability) {
+  private roleAllows(scope: RuntimeScope, capability: ReleasedCapability) {
     if (scope.isOwner) return true;
     if (scope.application.accessMode !== ApplicationAccessMode.RBAC)
       return true;
@@ -247,10 +311,14 @@ export class CapabilityRuntimeService {
     return capability.roleBindings.some(({ roleId }) => roleIds.has(roleId));
   }
 
-  private record(value: Prisma.JsonValue): Record<string, unknown> {
+  private record(value: unknown): Record<string, unknown> {
     return value && typeof value === 'object' && !Array.isArray(value)
-      ? value
+      ? (value as Record<string, unknown>)
       : {};
+  }
+
+  private installationKey(id: string, capabilityKey: string) {
+    return `${id}:${capabilityKey}`;
   }
 
   private missing(): never {

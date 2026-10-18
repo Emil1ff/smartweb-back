@@ -113,6 +113,29 @@ deleted_at IS NULL` paralel ikinci canonical create-i bloklayır. Legacy
 - `idempotency_keys`: id/scope/actor/route/key/request_hash/status/response JSON/expires; unique scope+actor+route+key.
 - `background_jobs`: id/type/scope/status/payload_ref/progress/attempt/error/timestamps.
 
+### Platform integrations və transactional e-poçt
+
+- `PlatformIntegration`: `id`, unique `kind`, nullable unique `activeSlot`,
+  display/status/public config, AES-GCM credential ciphertext/IV/auth tag,
+  credential fingerprint/mask/version, material `configurationVersion`,
+  optimistic `version`, validation/error və actor/timestamp sahələri. Yalnız bir
+  integration `MAIL_DELIVERY` slot-una sahib ola bilər; master key DB-də
+  saxlanmır.
+- `EmailDelivery`: provider/status, unique logical `idempotencyKey`, versioned
+  HMAC `payloadHash` və `recipientHash`, message type, pinned
+  `configurationVersion`, provider message ID, attempt/DB-time lease,
+  dispatch/idempotency-window/uncertainty/block və lifecycle timestamp-ləri,
+  safe error code/redacted metadata. Raw recipient, subject, body, auth token və
+  provider secret bu ledger-də saxlanmır.
+- `EmailDeliveryEvent`: optional delivery FK, provider event/message ID,
+  normalized event/status, versioni metadata-da göstərilən HMAC payload hash,
+  occurred/received/processed timestamp-ləri və redacted metadata. Provider event
+  ID unikaldır; delivery silinəndə event relation-u `SET NULL` olur ki, müstəqil
+  retention pəncərəsi qorunsun.
+
+Status, constraint, hash rotation, dispatch uncertainty və webhook
+reconciliation kontraktı [EMAIL-DELIVERY.md](EMAIL-DELIVERY.md)-dədir.
+
 ## Silinmə və retention
 
 - Identity/workspace/application/model/page/record/file soft-delete.
@@ -120,4 +143,7 @@ deleted_at IS NULL` paralel ikinci canonical create-i bloklayır. Legacy
 - Published version immutable və retention planına tabedir.
 - Audit/outbox normal user CRUD ilə silinmir.
 - Expired token/challenge/idempotency/preview background cleanup ilə purge olunur.
+- E-poçt delivery ledger-i və provider event-ləri ayrıca, environment ilə idarə
+  olunan retention pəncərələrindən sonra silinir; raw mail məzmunu ümumiyyətlə
+  persist edilmir.
 - Application purge scope üzrə record, relation, page, version, file və cache cleanup job-ları yaradır.

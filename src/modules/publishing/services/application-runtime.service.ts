@@ -16,7 +16,11 @@ import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-
 import { ApplicationRuntimePolicyService } from '@/modules/application-access/policies/application-runtime-policy.service';
 import { ApplicationUiPolicyService } from '@/modules/application-access/policies/application-ui-policy.service';
 import { CapabilityRuntimeService } from '@/modules/capabilities/services/capability-runtime.service';
-import type { PublishingSnapshot } from '@/modules/publishing/services/publishing-compiler.service';
+import type {
+  PublishedSnapshot,
+  PublishingSnapshot,
+} from '@/modules/publishing/services/publishing-compiler.service';
+import { hydratePublishedRelease } from '@/modules/publishing/services/published-release';
 import { selectRuntimeSchema } from '@/modules/publishing/services/runtime-schema-selection';
 
 @Injectable()
@@ -81,6 +85,11 @@ export class ApplicationRuntimeService {
             actor,
             applicationId,
             {},
+            {
+              version: publishedVersion,
+              capabilities: snapshot.capabilities,
+              panels: snapshot.panels,
+            },
           )
         ).capabilities
       : [];
@@ -126,7 +135,6 @@ export class ApplicationRuntimeService {
           (item) =>
             item.panelId === panel.id &&
             item.slug === pageSlug &&
-            item.status !== BuilderPageStatus.DRAFT &&
             this.uiPolicy.allows(scope, item.accessPolicy),
         )
       : undefined;
@@ -217,18 +225,24 @@ export class ApplicationRuntimeService {
           version: scope.application.publishedVersion,
         },
       },
-      select: { snapshot: true, version: true },
+      select: {
+        uiSnapshot: true,
+        schemaSnapshot: true,
+        capabilityManifest: true,
+        version: true,
+      },
     });
-    if (!version) this.missing();
+    const snapshot = version ? hydratePublishedRelease(version) : undefined;
+    if (!version || !snapshot) this.missing();
     return {
       scope,
-      snapshot: version.snapshot as unknown as PublishingSnapshot,
+      snapshot,
       publishedVersion: version.version,
     };
   }
 
   private application(
-    snapshot: PublishingSnapshot,
+    snapshot: PublishedSnapshot,
     publishedVersion: number,
     runtimeApplication: Pick<
       Awaited<
@@ -260,7 +274,7 @@ export class ApplicationRuntimeService {
 
   private panelAllows(
     scope: Awaited<ReturnType<ApplicationRuntimePolicyService['resolve']>>,
-    panel: PublishingSnapshot['panels'][number],
+    panel: PublishedSnapshot['panels'][number],
   ) {
     if (scope.isOwner) return true;
     if (scope.application.accessMode !== ApplicationAccessMode.RBAC)
@@ -276,7 +290,7 @@ export class ApplicationRuntimeService {
 
   private componentBindingAllows(
     scope: Awaited<ReturnType<ApplicationRuntimePolicyService['resolve']>>,
-    snapshot: PublishingSnapshot,
+    snapshot: PublishedSnapshot,
     bindingValue: Prisma.JsonValue,
   ) {
     const binding = this.object(bindingValue);

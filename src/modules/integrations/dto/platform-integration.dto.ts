@@ -1,10 +1,12 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PlatformIntegrationKind } from '@prisma/client';
 import {
+  IsEmail,
   IsInt,
   IsObject,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -14,6 +16,7 @@ export class UpsertPlatformIntegrationDto {
   @ApiProperty({ maxLength: 120 })
   @IsString()
   @MaxLength(120)
+  @Matches(/\S/, { message: 'displayName must not be blank' })
   displayName!: string;
 
   @ApiPropertyOptional({
@@ -61,6 +64,17 @@ export class PlatformIntegrationTestDto extends PlatformIntegrationVersionDto {
   @IsString()
   @MaxLength(120)
   model?: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Explicit recipient required for a RESEND delivery test. Other providers ignore this field.',
+    example: 'operator@example.com',
+    maxLength: 254,
+  })
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(254)
+  recipient?: string;
 
   @ApiPropertyOptional({ minimum: 1000, maximum: 30000, default: 10000 })
   @IsOptional()

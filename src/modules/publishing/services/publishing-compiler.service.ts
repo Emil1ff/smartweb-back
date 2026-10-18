@@ -40,6 +40,7 @@ export class PublishingCompilerService {
       where: {
         id: applicationId,
         deletedAt: null,
+        workspace: { deletedAt: null },
         status: {
           in: [
             ApplicationStatus.DRAFT_ONLY,
@@ -105,6 +106,7 @@ export class PublishingCompilerService {
             capabilityKey: true,
             manifestVersion: true,
             displayName: true,
+            config: true,
             panelBindings: {
               orderBy: [{ panelId: 'asc' }],
               select: {
@@ -163,12 +165,33 @@ export class PublishingCompilerService {
         key: capability.capabilityKey,
         version: capability.manifestVersion,
         displayName: capability.displayName,
+        config: capability.config,
         panelIds: capability.panelBindings.map(({ panelId }) => panelId),
         roleBindings: capability.roleBindings.map(({ roleId, scope }) => ({
           roleId,
           scope,
         })),
       })),
+    };
+  }
+
+  releaseArtifacts(snapshot: PublishedSnapshot) {
+    const { models, relations, capabilities, ...ui } = snapshot;
+    return {
+      snapshot,
+      uiSnapshot: {
+        formatVersion: 1 as const,
+        content: ui,
+      },
+      schemaSnapshot: {
+        formatVersion: 1 as const,
+        models,
+        relations,
+      },
+      capabilityManifest: {
+        formatVersion: 1 as const,
+        capabilities,
+      },
     };
   }
 
@@ -657,3 +680,14 @@ export class PublishingCompilerService {
 export type PublishingSnapshot = Awaited<
   ReturnType<PublishingCompilerService['snapshot']>
 >;
+export type PublishedSnapshot = ReturnType<
+  PublishingCompilerService['materializeForPublish']
+>;
+export type PublishedReleaseArtifacts = ReturnType<
+  PublishingCompilerService['releaseArtifacts']
+>;
+export type PublishedUiSnapshot = PublishedReleaseArtifacts['uiSnapshot'];
+export type PublishedSchemaSnapshot =
+  PublishedReleaseArtifacts['schemaSnapshot'];
+export type PublishedCapabilityManifest =
+  PublishedReleaseArtifacts['capabilityManifest'];

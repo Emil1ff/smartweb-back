@@ -56,7 +56,7 @@ Access JWT DB-də saxlanmır; `sid`, `sub`, `ver`, `sst`, issuer/audience/type d
 | Endpoint | Cədvəllər | Davranış |
 |---|---|---|
 | `POST /verify-email/request` | users, email_verification_tokens, audit, outbox | həmişə generic `202`; əvvəlki token supersede; rate limit |
-| `POST /verify-email/confirm` | L token+user; W token.used, user.verified, audit/outbox | purpose/expiry/replay yoxla; atomik verify |
+| `POST /verify-email/confirm` | L token+user+pending membership/application/workspace/published release/roles; W token.used, user.verified, membership status, audit/outbox | purpose/expiry/replay yoxla; pending registration eligibility-ni row lock altında yenidən yoxla; uyğunsuz membership-i görünən `SUSPENDED` vəziyyətdə saxla; atomik verify |
 | `POST /forgot-password` | users, password_reset_tokens, audit, outbox | generic `202`; account/provider status sızmır |
 | `POST /reset-password` | L token+user; W user hash/stamp/version, all sessions/tokens, audit/outbox | token use + password + global revoke atomik |
 | `POST /change-password` | user/session/tokens/audit/outbox | current password/recent auth; stamp/version; other sessions revoke; current token pair rotate |
@@ -108,7 +108,7 @@ Access JWT DB-də saxlanmır; `sid`, `sub`, `ver`, `sst`, issuer/audience/type d
 | `POST /roles/{id}/activate` | `Roles.Activate` | status + cache invalidation |
 | `POST /roles/{id}/deactivate` | `Roles.Deactivate` | default/Root block; status + affected users invalidation |
 | `GET /roles/{id}/permissions` | `Roles.View` | Root → `[*]`, normal role join |
-| `PUT /roles/{id}/permissions` | `Roles.AssignPermissions` | L role; validate active permission set; diff joins; version+audit+outbox+cache |
+| `PUT /roles/{id}/permissions` | `Roles.AssignPermissions` | L role; active permission set və actor-un authoritative effective grant ceiling-i; Root bypass; Root/system/security-role protection; diff joins; version+audit+outbox+cache |
 | `GET /roles/{id}/users` | `Roles.ViewUsers` | user_roles/users cursor, sensitive mapper |
 
 Root mutasiyası `409 ROLE_ROOT_IMMUTABLE`; yalnız bootstrap migration Root yaradır. Role-permission set Root üçün heç vaxt row yaratmır.

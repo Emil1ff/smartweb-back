@@ -124,7 +124,7 @@ async function main(): Promise<void> {
     });
   }
 
-  await prisma.billingPlan.upsert({
+  const freePlan = await prisma.billingPlan.upsert({
     where: { code: 'FREE' },
     update: {
       name: 'Free',
@@ -239,6 +239,33 @@ async function main(): Promise<void> {
       },
     },
   });
+
+  const users = await prisma.user.findMany({
+    select: { id: true, username: true },
+    orderBy: { createdAt: 'asc' },
+  });
+  for (const user of users) {
+    const account = await prisma.platformBillingAccount.upsert({
+      where: { key: `personal:${user.id}` },
+      update: { type: 'PERSONAL', ownerUserId: user.id },
+      create: {
+        key: `personal:${user.id}`,
+        type: 'PERSONAL',
+        name: `${user.username} personal`,
+        ownerUserId: user.id,
+      },
+    });
+    await prisma.platformAccountSubscription.upsert({
+      where: { billingAccountId: account.id },
+      update: {},
+      create: {
+        billingAccountId: account.id,
+        planId: freePlan.id,
+        status: 'ACTIVE',
+        currentPeriodStart: new Date(),
+      },
+    });
+  }
 }
 
 main()

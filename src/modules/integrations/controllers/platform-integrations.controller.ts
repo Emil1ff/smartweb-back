@@ -10,6 +10,7 @@ import {
 import { ApiBearerAuth, ApiParam, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { Permissions } from '@/common/decorators/permissions.decorator';
+import { RootOnly } from '@/common/decorators/root-only.decorator';
 import { SupportedLanguagePipe } from '@/common/pipes/supported-language.pipe';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
@@ -22,6 +23,7 @@ import { PlatformIntegrationsService } from '@/modules/integrations/services/pla
 @ApiTags('Platform integrations')
 @ApiBearerAuth()
 @ApiParam({ name: 'lang', enum: ['az', 'en', 'ru'] })
+@RootOnly()
 @Controller(':lang/platform/integrations')
 export class PlatformIntegrationsController {
   constructor(private readonly integrations: PlatformIntegrationsService) {}

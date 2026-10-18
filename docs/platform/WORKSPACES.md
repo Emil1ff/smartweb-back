@@ -42,6 +42,9 @@ Bu rollar yaradılan application-ın custom RBAC sistemi deyil və application s
 - Üzv yalnız öz rolundan aşağı builder rolunu verə bilər; Owner istisnadır.
 - PERSONAL workspace ownership-i user identity-sinə bağlıdır və transfer edilmir.
 - COMPANY ownership transfer-i workspace row lock altında aparılır; paralel transferlərdən yalnız biri qalib gəlir.
+- Workspace member remove/deactivate ediləndə həmin user-in workspace altındakı bütün `ACTIVE` və
+  `PENDING_VERIFICATION` application membership-ləri eyni transaction-da `SUSPENDED` edilir. Cascade
+  soft-delete etmir; aggregate say/ID-lər və hər membership dəyişikliyi audit/outbox-a yazılır.
 
 ## Əsas əməliyyatlar
 

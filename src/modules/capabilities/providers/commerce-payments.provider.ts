@@ -6,6 +6,10 @@ import type {
 } from '@/modules/capabilities/interfaces/capability-provider.interface';
 import { CapabilityRegistryService } from '@/modules/capabilities/services/capability-registry.service';
 
+function configString(value: unknown, fallback: string): string {
+  return typeof value === 'string' ? value : fallback;
+}
+
 @Injectable()
 export class CommercePaymentsProvider
   implements CapabilityProvider, OnModuleInit
@@ -33,7 +37,8 @@ export class CommercePaymentsProvider
       });
     if (
       config.paymentMode !== undefined &&
-      !['TEST', 'LIVE'].includes(String(config.paymentMode).toUpperCase())
+      (typeof config.paymentMode !== 'string' ||
+        !['TEST', 'LIVE'].includes(config.paymentMode.toUpperCase()))
     )
       issues.push({
         path: 'config.paymentMode',
@@ -53,11 +58,11 @@ export class CommercePaymentsProvider
   }
 
   manifest(context: CapabilityProviderContext) {
-    const mode = String(context.config.paymentMode ?? 'TEST').toUpperCase();
+    const mode = configString(context.config.paymentMode, 'TEST').toUpperCase();
     return {
       provider: 'smartweb.native.commerce-payments',
-      currency: String(context.config.currency ?? 'AZN').toUpperCase(),
-      paymentProvider: String(context.config.paymentProvider ?? 'MANUAL'),
+      currency: configString(context.config.currency, 'AZN').toUpperCase(),
+      paymentProvider: configString(context.config.paymentProvider, 'MANUAL'),
       mode,
       simulated: mode === 'TEST',
       collectBillingAddress: context.config.collectBillingAddress === true,

@@ -73,9 +73,7 @@ export class ApplicationsService {
     const applications = await this.prisma.application.findMany({
       where: {
         workspaceId,
-        ...(deletedOnly
-          ? { deletedAt: { not: null } }
-          : { deletedAt: null }),
+        ...(deletedOnly ? { deletedAt: { not: null } } : { deletedAt: null }),
       },
       orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
       include: {
@@ -146,10 +144,7 @@ export class ApplicationsService {
   }
 
   async getBySlug(lang: string, actor: AuthenticatedUser, slug: string) {
-    const { application, role } = await this.policy.requireBySlug(
-      actor,
-      slug,
-    );
+    const { application, role } = await this.policy.requireBySlug(actor, slug);
     return this.response(lang, 'applications.detail.retrieved', {
       application,
       membershipRole: role,

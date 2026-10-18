@@ -8,12 +8,24 @@ import {
 import { ComponentRegistryService } from '@/modules/builder/services/component-registry.service';
 import type { PublishingSnapshot } from '@/modules/publishing/services/publishing-compiler.service';
 
+type LandingPresentationSnapshot = Pick<
+  PublishingSnapshot,
+  | 'id'
+  | 'name'
+  | 'slug'
+  | 'defaultLanguage'
+  | 'theme'
+  | 'landingSite'
+  | 'panels'
+  | 'pages'
+>;
+
 @Injectable()
 export class LandingRuntimePresenter {
   constructor(private readonly registry: ComponentRegistryService) {}
 
   bootstrap(
-    snapshot: PublishingSnapshot,
+    snapshot: LandingPresentationSnapshot,
     options: {
       requireEnabled: boolean;
       publishedVersion?: number;
@@ -32,7 +44,7 @@ export class LandingRuntimePresenter {
   }
 
   page(
-    snapshot: PublishingSnapshot,
+    snapshot: LandingPresentationSnapshot,
     pageSlug: string,
     options: {
       requireEnabled: boolean;
@@ -71,7 +83,10 @@ export class LandingRuntimePresenter {
     };
   }
 
-  private resolve(snapshot: PublishingSnapshot, requireEnabled: boolean) {
+  private resolve(
+    snapshot: LandingPresentationSnapshot,
+    requireEnabled: boolean,
+  ) {
     const landing = snapshot.landingSite;
     if (!landing || (requireEnabled && !landing.enabled)) this.missing();
     const panel = snapshot.panels.find(
@@ -96,7 +111,7 @@ export class LandingRuntimePresenter {
   }
 
   private isPresentational(
-    component: PublishingSnapshot['pages'][number]['components'][number],
+    component: LandingPresentationSnapshot['pages'][number]['components'][number],
   ) {
     try {
       return (
@@ -108,7 +123,10 @@ export class LandingRuntimePresenter {
     }
   }
 
-  private application(snapshot: PublishingSnapshot, publishedVersion?: number) {
+  private application(
+    snapshot: LandingPresentationSnapshot,
+    publishedVersion?: number,
+  ) {
     return {
       id: snapshot.id,
       name: snapshot.name,
@@ -120,7 +138,7 @@ export class LandingRuntimePresenter {
   }
 
   private landing(
-    landing: NonNullable<PublishingSnapshot['landingSite']>,
+    landing: NonNullable<LandingPresentationSnapshot['landingSite']>,
     visibility: ApplicationVisibility,
   ) {
     return {
@@ -134,7 +152,7 @@ export class LandingRuntimePresenter {
     };
   }
 
-  private pageSummary(page: PublishingSnapshot['pages'][number]) {
+  private pageSummary(page: LandingPresentationSnapshot['pages'][number]) {
     return {
       id: page.id,
       key: page.key,

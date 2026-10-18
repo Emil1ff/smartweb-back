@@ -1,9 +1,10 @@
 import type { PublishingSnapshot } from '@/modules/publishing/services/publishing-compiler.service';
 
 type RuntimeModel = PublishingSnapshot['models'][number];
+type RuntimeSchemaSnapshot = Pick<PublishingSnapshot, 'models' | 'relations'>;
 
 export function selectRuntimeSchema(
-  snapshot: PublishingSnapshot,
+  snapshot: RuntimeSchemaSnapshot,
   boundModelIds: Iterable<string>,
   allowsModel: (model: RuntimeModel) => boolean = () => true,
 ) {

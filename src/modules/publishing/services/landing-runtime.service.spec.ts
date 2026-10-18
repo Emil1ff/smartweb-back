@@ -61,16 +61,15 @@ describe('LandingRuntimeService access', () => {
       (callback: (client: typeof prisma) => unknown) => callback(prisma),
     );
     landingMetricUpsert.mockResolvedValue({});
-    prisma.publishedVersion.findUnique.mockResolvedValue({
-      snapshot: {
+    prisma.publishedVersion.findUnique.mockResolvedValue(
+      release({
         id: 'application-id',
         landingSite: {
           enabled: true,
           visibility: ApplicationVisibility.PUBLIC,
         },
-      },
-      version: 3,
-    });
+      }),
+    );
   });
 
   it('allows anonymous access to an enabled PUBLIC landing', async () => {
@@ -78,6 +77,15 @@ describe('LandingRuntimeService access', () => {
 
     await service.bootstrap('az', undefined, 'application-id');
 
+    expect(prisma.application.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          id: 'application-id',
+          deletedAt: null,
+          workspace: { deletedAt: null },
+        },
+      }),
+    );
     expect(presenter.bootstrap).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'application-id' }),
       {
@@ -90,8 +98,8 @@ describe('LandingRuntimeService access', () => {
 
   it('stores only fields declared by a published contact component', async () => {
     prisma.application.findFirst.mockResolvedValue(application([]));
-    prisma.publishedVersion.findUnique.mockResolvedValue({
-      snapshot: {
+    prisma.publishedVersion.findUnique.mockResolvedValue(
+      release({
         id: 'application-id',
         landingSite: {
           id: 'landing-id',
@@ -120,9 +128,8 @@ describe('LandingRuntimeService access', () => {
             ],
           },
         ],
-      },
-      version: 3,
-    });
+      }),
+    );
     landingSubmissionCreate.mockResolvedValue({
       id: 'submission-id',
       status: 'NEW',
@@ -151,10 +158,9 @@ describe('LandingRuntimeService access', () => {
 
   it('records page views without visitor-identifying data', async () => {
     prisma.application.findFirst.mockResolvedValue(application([]));
-    prisma.publishedVersion.findUnique.mockResolvedValue({
-      snapshot: publishedLanding(),
-      version: 3,
-    });
+    prisma.publishedVersion.findUnique.mockResolvedValue(
+      release(publishedLanding()),
+    );
 
     await service.track('az', undefined, 'application-id', 'home', {
       eventType: PublicLandingEventType.PAGE_VIEW,
@@ -172,10 +178,9 @@ describe('LandingRuntimeService access', () => {
 
   it('rejects CTA events not present in the published component', async () => {
     prisma.application.findFirst.mockResolvedValue(application([]));
-    prisma.publishedVersion.findUnique.mockResolvedValue({
-      snapshot: publishedLanding(),
-      version: 3,
-    });
+    prisma.publishedVersion.findUnique.mockResolvedValue(
+      release(publishedLanding()),
+    );
 
     await expect(
       service.track('az', undefined, 'application-id', 'home', {
@@ -189,16 +194,15 @@ describe('LandingRuntimeService access', () => {
 
   it('hides a PRIVATE landing from anonymous visitors', async () => {
     prisma.application.findFirst.mockResolvedValue(application([]));
-    prisma.publishedVersion.findUnique.mockResolvedValue({
-      snapshot: {
+    prisma.publishedVersion.findUnique.mockResolvedValue(
+      release({
         id: 'application-id',
         landingSite: {
           enabled: true,
           visibility: ApplicationVisibility.PRIVATE,
         },
-      },
-      version: 3,
-    });
+      }),
+    );
 
     await expect(
       service.bootstrap('az', undefined, 'application-id'),
@@ -212,16 +216,15 @@ describe('LandingRuntimeService access', () => {
     prisma.application.findFirst.mockResolvedValue(
       application([{ id: 'membership-id' }]),
     );
-    prisma.publishedVersion.findUnique.mockResolvedValue({
-      snapshot: {
+    prisma.publishedVersion.findUnique.mockResolvedValue(
+      release({
         id: 'application-id',
         landingSite: {
           enabled: true,
           visibility: ApplicationVisibility.PRIVATE,
         },
-      },
-      version: 3,
-    });
+      }),
+    );
 
     await service.page('az', actor, 'application-id', 'home');
 
@@ -237,16 +240,15 @@ describe('LandingRuntimeService access', () => {
 
   it('allows a platform Root to open a PRIVATE landing without membership', async () => {
     prisma.application.findFirst.mockResolvedValue(application([]));
-    prisma.publishedVersion.findUnique.mockResolvedValue({
-      snapshot: {
+    prisma.publishedVersion.findUnique.mockResolvedValue(
+      release({
         id: 'application-id',
         landingSite: {
           enabled: true,
           visibility: ApplicationVisibility.PRIVATE,
         },
-      },
-      version: 3,
-    });
+      }),
+    );
 
     await service.bootstrap('az', { ...actor, isRoot: true }, 'application-id');
 
@@ -255,16 +257,15 @@ describe('LandingRuntimeService access', () => {
 
   it('treats an unknown published visibility as PRIVATE and normalizes it', async () => {
     prisma.application.findFirst.mockResolvedValue(application([]));
-    prisma.publishedVersion.findUnique.mockResolvedValue({
-      snapshot: {
+    prisma.publishedVersion.findUnique.mockResolvedValue(
+      release({
         id: 'application-id',
         landingSite: {
           enabled: true,
           visibility: 'INVALID',
         },
-      },
-      version: 3,
-    });
+      }),
+    );
 
     await expect(
       service.bootstrap('az', undefined, 'application-id'),
@@ -289,6 +290,18 @@ describe('LandingRuntimeService access', () => {
       status: ApplicationStatus.ACTIVE,
       publishedVersion: 3,
       memberships,
+    };
+  }
+
+  function release(content: Record<string, unknown>, version = 3) {
+    return {
+      version,
+      uiSnapshot: {
+        formatVersion: 1,
+        content: { panels: [], pages: [], ...content },
+      },
+      schemaSnapshot: { formatVersion: 1, models: [], relations: [] },
+      capabilityManifest: { formatVersion: 1, capabilities: [] },
     };
   }
 

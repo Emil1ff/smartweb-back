@@ -9,6 +9,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import {
   DataFieldType,
+  DataModelStatus,
   FileAssetAccess,
   FileAssetStatus,
 } from '@prisma/client';
@@ -29,6 +30,7 @@ import { FileAccessTokenService } from '@/modules/files/services/file-access-tok
 import { FileSecurityService } from '@/modules/files/services/file-security.service';
 import { LocalObjectStorageService } from '@/modules/files/services/local-object-storage.service';
 import { WorkspaceEntitlementService } from '@/modules/billing/services/workspace-entitlement.service';
+import { publishedSchemaSnapshot } from '@/modules/publishing/services/published-release';
 
 @Injectable()
 export class FileAssetsService {
@@ -64,6 +66,7 @@ export class FileAssetsService {
         message: 'A multipart file is required.',
       });
     const scope = await this.runtime.resolve(actor, applicationId);
+    this.runtime.assertMutationAccess(scope);
     await this.authorizeUpload(scope, dto, file.mimetype);
     const scan = this.security.inspect(file, this.maxSize);
     const id = randomUUID();
@@ -71,30 +74,41 @@ export class FileAssetsService {
     const storageKey = `${applicationId}/${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, '0')}/${id}`;
     const checksum = createHash('sha256').update(file.buffer).digest('hex');
     await this.storage.put(storageKey, file.buffer);
-    const storageMb = await this.entitlements.limit(
-      scope.application.workspaceId,
-      'storage_mb.max',
-      Number(this.applicationQuota / (1024n * 1024n)),
-    );
-    const planQuota = BigInt(Math.max(0, storageMb)) * 1024n * 1024n;
-    const quota =
-      planQuota > 0n && planQuota < this.applicationQuota
-        ? planQuota
-        : this.applicationQuota;
     try {
       const asset = await this.prisma.$transaction(async (tx) => {
-        await tx.$queryRaw`SELECT id FROM "Application" WHERE id = ${applicationId}::uuid FOR UPDATE`;
+        const billingAccount = await this.entitlements.requireWorkspaceAccount(
+          scope.application.workspaceId,
+          tx,
+        );
+        await this.entitlements.lockBillingAccount(tx, billingAccount.id);
+        const storageLimit = await this.entitlements.scopedLimit(
+          scope.application.workspaceId,
+          'storage_mb.max',
+          Number(this.applicationQuota / (1024n * 1024n)),
+          tx,
+        );
+        const storageMb = storageLimit.maximum;
+        const planQuota = BigInt(Math.max(0, storageMb)) * 1024n * 1024n;
+        const quota =
+          planQuota > 0n && planQuota < this.applicationQuota
+            ? planQuota
+            : this.applicationQuota;
+        const maximumMb = Number(quota / (1024n * 1024n));
         const usage = await tx.fileAsset.aggregate({
-          where: { applicationId, deletedAt: null },
+          where: {
+            deletedAt: null,
+            workspace: { billingAccountId: billingAccount.id },
+          },
           _sum: { sizeBytes: true },
         });
         if ((usage._sum.sizeBytes ?? 0n) + BigInt(file.size) > quota)
           throw new ConflictException({
-            code: 'FILE_APPLICATION_QUOTA_EXCEEDED',
-            message: 'Application file storage quota would be exceeded.',
+            code: 'FILE_BILLING_ACCOUNT_QUOTA_EXCEEDED',
+            message: 'Billing account file storage quota would be exceeded.',
             checks: {
               key: 'storage_mb.max',
-              maximumMb: storageMb,
+              billingAccountId: billingAccount.id,
+              maximumMb,
             },
           });
         const created = await tx.fileAsset.create({
@@ -233,6 +247,7 @@ export class FileAssetsService {
     dto: DeleteFileAssetDto,
   ) {
     const scope = await this.runtime.resolve(actor, applicationId);
+    this.runtime.assertMutationAccess(scope);
     const asset = await this.asset(applicationId, assetId);
     if (!scope.isOwner && asset.createdBy !== actor.id)
       throw new ForbiddenException({
@@ -339,18 +354,25 @@ export class FileAssetsService {
         message: 'modelKey and fieldKey must be provided together.',
       });
     this.runtime.assertPermission(scope, `${dto.modelKey}.Create`);
-    const field = await this.prisma.dataField.findFirst({
+    const release = await this.prisma.publishedVersion.findUnique({
       where: {
-        key: dto.fieldKey,
-        isDeprecated: false,
-        model: {
+        applicationId_version: {
           applicationId: scope.application.id,
-          key: dto.modelKey,
-          deletedAt: null,
+          version: scope.application.publishedVersion,
         },
       },
-      select: { type: true },
+      select: { schemaSnapshot: true },
     });
+    const schema = publishedSchemaSnapshot(release?.schemaSnapshot);
+    const model = schema?.models.find(
+      (candidate) =>
+        candidate.key === dto.modelKey &&
+        candidate.status === DataModelStatus.ACTIVE &&
+        candidate.deletedAt === null,
+    );
+    const field = model?.fields.find(
+      (candidate) => candidate.key === dto.fieldKey && !candidate.isDeprecated,
+    );
     const fileFieldTypes = new Set<DataFieldType>([
       DataFieldType.FILE,
       DataFieldType.IMAGE,
@@ -375,6 +397,10 @@ export class FileAssetsService {
         applicationId,
         status: FileAssetStatus.READY,
         deletedAt: null,
+        application: {
+          deletedAt: null,
+          workspace: { deletedAt: null },
+        },
       },
       include: { _count: { select: { references: true } } },
     });

@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  ApplicationMembershipStatus,
   Prisma,
   WorkspaceInvitationStatus,
   WorkspaceMemberRole,
@@ -112,7 +113,7 @@ export class WorkspaceMembersService {
     workspaceId: string,
     dto: CreateWorkspaceInvitationDto,
   ) {
-    const { effectiveRole } = await this.policy.require(
+    const { workspace, effectiveRole } = await this.policy.require(
       lang,
       actor,
       workspaceId,
@@ -123,33 +124,16 @@ export class WorkspaceMembersService {
       dto.role !== WorkspaceMemberRole.MEMBER
     )
       this.forbidden(lang);
-    if (!actor.isRoot) {
-      const [memberCount, pendingInvites] = await Promise.all([
-        this.prisma.workspaceMembership.count({
-          where: { workspaceId, isActive: true },
-        }),
-        this.prisma.workspaceInvitation.count({
-          where: {
-            workspaceId,
-            status: WorkspaceInvitationStatus.PENDING,
-            expiresAt: { gt: new Date() },
-          },
-        }),
-      ]);
-      await this.entitlements.assertWithinLimit(
-        workspaceId,
-        'team_members.max',
-        memberCount + pendingInvites,
-        'TEAM_MEMBER_PLAN_LIMIT_REACHED',
-        'Plan limitinə çatdınız. Əlavə üzv dəvət etmək üçün planı yüksəldin.',
-      );
-    }
     const email = dto.email.trim().toLocaleLowerCase('en-US');
     const rawToken = randomBytes(32).toString('base64url');
     const expiresAt = new Date(
       Date.now() + dto.expiresInHours * 60 * 60 * 1000,
     );
     const invitation = await this.prisma.$transaction(async (tx) => {
+      await this.entitlements.lockBillingAccount(
+        tx,
+        workspace.billingAccountId,
+      );
       await this.lockWorkspace(tx, workspaceId);
       const existing = await tx.workspaceMembership.findFirst({
         where: { workspaceId, isActive: true, user: { email } },
@@ -171,6 +155,29 @@ export class WorkspaceMembersService {
           revokedAt: new Date(),
         },
       });
+      if (!actor.isRoot) {
+        const now = new Date();
+        const [memberCount, pendingInvites] = await Promise.all([
+          tx.workspaceMembership.count({
+            where: { workspaceId, isActive: true },
+          }),
+          tx.workspaceInvitation.count({
+            where: {
+              workspaceId,
+              status: WorkspaceInvitationStatus.PENDING,
+              expiresAt: { gt: now },
+            },
+          }),
+        ]);
+        await this.entitlements.assertWithinLimit(
+          workspaceId,
+          'team_members.max',
+          memberCount + pendingInvites,
+          'TEAM_MEMBER_PLAN_LIMIT_REACHED',
+          'Plan limitinə çatdınız. Əlavə üzv dəvət etmək üçün planı yüksəldin.',
+          tx,
+        );
+      }
       const created = await tx.workspaceInvitation.create({
         data: {
           workspaceId,
@@ -193,7 +200,9 @@ export class WorkspaceMembersService {
           email,
           role: dto.role,
           expiresAt: expiresAt.toISOString(),
+          quotaBypassed: actor.isRoot,
         },
+        true,
       );
       return created;
     });
@@ -213,13 +222,20 @@ export class WorkspaceMembersService {
     if (!/^[A-Za-z0-9_-]{43}$/.test(token)) this.invitationMissing(lang);
     const candidate = await this.prisma.workspaceInvitation.findUnique({
       where: { tokenHash: this.hash(token) },
-      select: { id: true },
+      select: {
+        id: true,
+        workspaceId: true,
+        workspace: { select: { billingAccountId: true } },
+      },
     });
     if (!candidate) this.invitationMissing(lang);
     const membershipId = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw(
-        Prisma.sql`SELECT "id" FROM "WorkspaceInvitation" WHERE "id" = ${candidate.id}::uuid FOR UPDATE`,
+      await this.entitlements.lockBillingAccount(
+        tx,
+        candidate.workspace.billingAccountId,
       );
+      await this.lockInvitationWorkspace(tx, candidate.workspaceId, lang);
+      await this.lockInvitation(tx, candidate.id, lang);
       const invitation = await tx.workspaceInvitation.findUnique({
         where: { id: candidate.id },
         include: { workspace: true },
@@ -256,6 +272,32 @@ export class WorkspaceMembersService {
           code: 'WORKSPACE_MEMBER_EXISTS',
           message: this.message(lang, 'workspaces.error.member_exists'),
         });
+      if (!actor.isRoot) {
+        const now = new Date();
+        const [memberCount, pendingInvitesExcludingCurrent] = await Promise.all(
+          [
+            tx.workspaceMembership.count({
+              where: { workspaceId: invitation.workspaceId, isActive: true },
+            }),
+            tx.workspaceInvitation.count({
+              where: {
+                workspaceId: invitation.workspaceId,
+                id: { not: invitation.id },
+                status: WorkspaceInvitationStatus.PENDING,
+                expiresAt: { gt: now },
+              },
+            }),
+          ],
+        );
+        await this.entitlements.assertWithinLimit(
+          invitation.workspaceId,
+          'team_members.max',
+          memberCount + pendingInvitesExcludingCurrent,
+          'TEAM_MEMBER_PLAN_LIMIT_REACHED',
+          'Plan limitinə çatdınız. Dəvəti qəbul etmək üçün planı yüksəldin və ya boş yer yaradın.',
+          tx,
+        );
+      }
       const membership = existing
         ? await tx.workspaceMembership.update({
             where: { id: existing.id },
@@ -295,7 +337,9 @@ export class WorkspaceMembersService {
           invitationId: invitation.id,
           userId: actor.id,
           role: invitation.role,
+          quotaBypassed: actor.isRoot,
         },
+        true,
       );
       return membership.id;
     });
@@ -441,6 +485,13 @@ export class WorkspaceMembersService {
         data: { isActive: false, version: { increment: 1 } },
       });
       if (result.count !== 1) this.versionConflict(lang);
+      const suspendedApplicationMemberships =
+        await this.suspendDescendantApplicationMemberships(
+          tx,
+          actor.id,
+          workspaceId,
+          current.userId,
+        );
       await this.auditAndEvent(
         tx,
         actor.id,
@@ -449,7 +500,14 @@ export class WorkspaceMembersService {
         'workspace.membership.removed.v1',
         'WorkspaceMembership',
         membershipId,
-        { userId: current.userId },
+        {
+          userId: current.userId,
+          suspendedApplicationMembershipCount:
+            suspendedApplicationMemberships.length,
+          suspendedApplicationMembershipIds:
+            suspendedApplicationMemberships.map(({ id }) => id),
+        },
+        true,
       );
     });
     return this.response(lang, 'workspaces.member.removed', { membershipId });
@@ -535,6 +593,34 @@ export class WorkspaceMembersService {
       throw new NotFoundException({ code: 'WORKSPACE_NOT_FOUND' });
   }
 
+  private async lockInvitationWorkspace(
+    tx: Prisma.TransactionClient,
+    workspaceId: string,
+    lang: string,
+  ) {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "Workspace"
+      WHERE "id" = ${workspaceId}::uuid AND "deletedAt" IS NULL
+      FOR UPDATE
+    `;
+    if (!rows.length) this.invitationMissing(lang);
+  }
+
+  private async lockInvitation(
+    tx: Prisma.TransactionClient,
+    invitationId: string,
+    lang: string,
+  ) {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id"
+      FROM "WorkspaceInvitation"
+      WHERE "id" = ${invitationId}::uuid
+      FOR UPDATE
+    `;
+    if (!rows.length) this.invitationMissing(lang);
+  }
+
   private async lockMember(
     tx: Prisma.TransactionClient,
     workspaceId: string,
@@ -549,6 +635,83 @@ export class WorkspaceMembersService {
     if (!membership)
       throw new NotFoundException({ code: 'WORKSPACE_MEMBER_NOT_FOUND' });
     return membership;
+  }
+
+  private async suspendDescendantApplicationMemberships(
+    tx: Prisma.TransactionClient,
+    actorId: string,
+    workspaceId: string,
+    userId: string,
+  ) {
+    const memberships = await tx.$queryRaw<
+      Array<{
+        id: string;
+        applicationId: string;
+        status: ApplicationMembershipStatus;
+      }>
+    >(Prisma.sql`
+      SELECT
+        membership."id",
+        membership."applicationId",
+        membership."status"
+      FROM "ApplicationMembership" membership
+      INNER JOIN "Application" application
+        ON application."id" = membership."applicationId"
+      WHERE application."workspaceId" = ${workspaceId}::uuid
+        AND membership."userId" = ${userId}::uuid
+        AND membership."deletedAt" IS NULL
+        AND membership."status" IN (
+          ${ApplicationMembershipStatus.ACTIVE}::"ApplicationMembershipStatus",
+          ${ApplicationMembershipStatus.PENDING_VERIFICATION}::"ApplicationMembershipStatus"
+        )
+      FOR UPDATE OF membership
+    `);
+    if (!memberships.length) return memberships;
+
+    const membershipIds = memberships.map(({ id }) => id);
+    const suspended = await tx.applicationMembership.updateMany({
+      where: {
+        id: { in: membershipIds },
+        userId,
+        deletedAt: null,
+        status: {
+          in: [
+            ApplicationMembershipStatus.ACTIVE,
+            ApplicationMembershipStatus.PENDING_VERIFICATION,
+          ],
+        },
+      },
+      data: {
+        status: ApplicationMembershipStatus.SUSPENDED,
+        version: { increment: 1 },
+      },
+    });
+    if (suspended.count !== memberships.length)
+      throw new ConflictException({
+        code: 'APPLICATION_MEMBERSHIP_CASCADE_CONFLICT',
+        message: 'Application access changed during workspace member removal.',
+      });
+
+    for (const membership of memberships)
+      await this.auditAndEvent(
+        tx,
+        actorId,
+        workspaceId,
+        'APPLICATION_MEMBERSHIP_SUSPENDED_BY_WORKSPACE',
+        'application.membership.suspended_by_workspace.v1',
+        'ApplicationMembership',
+        membership.id,
+        {
+          applicationId: membership.applicationId,
+          userId,
+          previousStatus: membership.status,
+          status: ApplicationMembershipStatus.SUSPENDED,
+          reason: 'WORKSPACE_MEMBERSHIP_REMOVED',
+        },
+        true,
+      );
+
+    return memberships;
   }
 
   private member(id: string) {
@@ -567,6 +730,7 @@ export class WorkspaceMembersService {
     resource: string,
     resourceId: string,
     payload: Prisma.InputJsonObject = {},
+    includePayloadInAudit = false,
   ) {
     return Promise.all([
       tx.auditLog.create({
@@ -576,6 +740,10 @@ export class WorkspaceMembersService {
           action,
           resource,
           resourceId,
+          newValue:
+            includePayloadInAudit && Object.keys(payload).length
+              ? payload
+              : undefined,
           ipAddress: this.context.get()?.ip,
           status: 'SUCCESS',
         },

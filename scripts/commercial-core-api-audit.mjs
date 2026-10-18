@@ -87,11 +87,12 @@ const workspaceResponse = await request('POST', '/az/workspaces', {
   },
 });
 const workspace = workspaceResponse.data.workspace;
-const checkout = await request(
+const legacyCheckout = await request(
   'POST',
   `/az/workspaces/${workspace.id}/billing/checkout`,
   {
     token,
+    expected: [410],
     body: {
       planCode: 'PRO',
       providerKey: 'MANUAL',
@@ -100,22 +101,20 @@ const checkout = await request(
   },
 );
 assert(
-  checkout.data.transaction.status === 'PENDING',
-  'Paid MANUAL checkout must wait for Root confirmation',
+  legacyCheckout.code === 'LEGACY_WORKSPACE_CHECKOUT_DEPRECATED' &&
+    legacyCheckout.checks?.replacement?.uiPath === '/studio/plans',
+  'Legacy workspace checkout did not fail closed with account-billing replacement',
+  legacyCheckout,
 );
-await request(
-  'POST',
-  `/az/platform/billing/transactions/${checkout.data.transaction.id}/confirm-manual`,
-  {
-    token,
-    body: { version: checkout.data.transaction.version },
+await request('POST', '/az/billing/me/checkout', {
+  token,
+  body: {
+    planCode: 'PRO',
+    providerKey: 'MANUAL',
+    idempotencyKey: randomUUID(),
   },
-);
-const overview = await request(
-  'GET',
-  `/az/workspaces/${workspace.id}/billing`,
-  { token },
-);
+});
+const overview = await request('GET', '/az/billing/me', { token });
 assert(
   overview.data.effectivePlan.code === 'PRO',
   'PRO entitlement did not activate',

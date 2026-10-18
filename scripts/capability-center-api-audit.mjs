@@ -90,15 +90,9 @@ async function main() {
     'Application-native landing capability is not represented honestly',
     landing,
   );
-  const video = items.find(
-    ({ key }) => key === 'communication.video-calls',
-  );
-  const reports = items.find(
-    ({ key }) => key === 'analytics.reports-export',
-  );
-  const search = items.find(
-    ({ key }) => key === 'search.application-search',
-  );
+  const video = items.find(({ key }) => key === 'communication.video-calls');
+  const reports = items.find(({ key }) => key === 'analytics.reports-export');
+  const search = items.find(({ key }) => key === 'search.application-search');
   const appointments = items.find(
     ({ key }) => key === 'scheduling.appointments',
   );
@@ -136,12 +130,29 @@ async function main() {
     '/en/capabilities/catalog?availability=PLANNED',
     { token },
   );
+  const expectedPlannedKeys = items
+    .filter((item) => item.availability === 'PLANNED')
+    .map((item) => item.key)
+    .sort();
+  const actualPlannedKeys = planned.data.items.map((item) => item.key).sort();
   assert(
-    planned.data.items.length === 9 &&
+    expectedPlannedKeys.length > 0 &&
+      planned.data.total === expectedPlannedKeys.length &&
+      planned.data.items.length === expectedPlannedKeys.length &&
+      JSON.stringify(actualPlannedKeys) ===
+        JSON.stringify(expectedPlannedKeys) &&
       planned.data.items.every(
-        (item) => item.availability === 'PLANNED' && !item.installable,
+        (item) =>
+          item.availability === 'PLANNED' &&
+          !item.installable &&
+          !item.providerRegistered,
       ),
-    'PLANNED catalog filter returned an invalid item',
+    'PLANNED catalog filter diverged from the full catalog',
+    {
+      expectedPlannedKeys,
+      actualPlannedKeys,
+      total: planned.data.total,
+    },
   );
   const communication = await request(
     'GET',

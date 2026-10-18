@@ -43,9 +43,24 @@ Təmizlənən məlumatlar:
 - vaxtı keçmiş və ya terminal vəziyyətdə olan workspace/application invitation-ları;
 - publish/dead-letter olunmuş köhnə outbox event-ləri;
 - retention müddətini keçmiş login history və audit log-ları;
+- `RETENTION_EMAIL_DELIVERY_DAYS` müddətini keçmiş privacy-minimized e-poçt
+  delivery ledger-i;
+- `RETENTION_EMAIL_EVENT_DAYS` müddətini keçmiş normalized provider webhook
+  event-ləri;
 - artıq reference-i olmayan soft-deleted file metadata-sı.
 
-Aktiv və müddəti bitməmiş məlumat heç vaxt cleanup predicate-inə düşmür. Müddətlər `.env.example` və `.env.production.example` daxilində ayrıca idarə edilir.
+Aktiv və müddəti bitməmiş auth/session/invitation məlumatı cleanup predicate-inə
+düşmür. Privacy ledger-i olan `EmailDelivery` və `EmailDeliveryEvent` isə
+statusdan asılı olmayaraq son yenilənmə/qəbul vaxtına görə ayrıca bounded
+retention tətbiq edir; queue retry pəncərələri bu müddətlərdən xeyli qısadır.
+Müddətlər `.env.example` və `.env.production.example` daxilində ayrıca idarə
+edilir.
+
+E-poçt ledger-i raw recipient/body saxlamır; HMAC key rotation və delivery/event
+retention pəncərələrinin birgə əməliyyat qaydası
+[EMAIL-DELIVERY.md](EMAIL-DELIVERY.md)-dədir. Historical hash açarı yalnız həmin
+versiyanı daşıyan bütün delivery və event sətrləri retention-dan çıxdıqdan sonra
+silinə bilər.
 
 ## Audit
 

@@ -83,9 +83,7 @@ export class PublishingService {
         message: 'Draft changed after the client loaded it.',
       });
     const publishSnapshot = this.compiler.materializeForPublish(snapshot);
-    const serializableSnapshot = JSON.parse(
-      JSON.stringify(publishSnapshot),
-    ) as Prisma.InputJsonValue;
+    const release = this.compiler.releaseArtifacts(publishSnapshot);
     const version = await this.prisma.$transaction(async (tx) => {
       const locked = await tx.applicationDraft.updateMany({
         where: { applicationId, revision: dto.expectedRevision },
@@ -107,18 +105,32 @@ export class PublishingService {
           applicationId,
           version: nextVersion,
           draftRevision: dto.expectedRevision,
-          snapshot: serializableSnapshot,
+          releaseFormatVersion: 1,
+          snapshot: this.json(release.snapshot),
+          uiSnapshot: this.json(release.uiSnapshot),
+          schemaSnapshot: this.json(release.schemaSnapshot),
+          capabilityManifest: this.json(release.capabilityManifest),
           publishedBy: actor.id,
         },
       });
-      await tx.application.update({
-        where: { id: applicationId },
+      const activated = await tx.application.updateMany({
+        where: {
+          id: applicationId,
+          publishedVersion: application.publishedVersion,
+          deletedAt: null,
+          workspace: { deletedAt: null },
+        },
         data: {
           publishedVersion: nextVersion,
           status: ApplicationStatus.ACTIVE,
           version: { increment: 1 },
         },
       });
+      if (!activated.count)
+        throw new ConflictException({
+          code: 'PUBLISH_VERSION_CONFLICT',
+          message: 'Application publication changed while publishing.',
+        });
       await tx.builderPage.updateMany({
         where: {
           applicationId,
@@ -145,6 +157,7 @@ export class PublishingService {
           applicationId,
           version: nextVersion,
           draftRevision: dto.expectedRevision,
+          releaseFormatVersion: 1,
         },
       });
       await this.mutation.event(
@@ -177,6 +190,7 @@ export class PublishingService {
         id: true,
         version: true,
         draftRevision: true,
+        releaseFormatVersion: true,
         publishedBy: true,
         publishedAt: true,
       },
@@ -195,5 +209,9 @@ export class PublishingService {
       data,
       domain: 'dashboard-builder',
     });
+  }
+
+  private json(value: unknown): Prisma.InputJsonValue {
+    return JSON.parse(JSON.stringify(value)) as Prisma.InputJsonValue;
   }
 }

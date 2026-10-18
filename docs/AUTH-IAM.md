@@ -143,7 +143,7 @@ Qaydalar: email lowercase edilir, username normalize olunur, parol hash-lənir, 
 }
 ```
 
-Uğurlu cavab `accessToken`, birdəfəlik göstərilən `refreshToken`, `expiresIn`, `sessionId` və user summary qaytarır. 2FA aktivdirsə token əvəzinə qısaömürlü `twoFactorTicket` və `requiresTwoFactor: true` qaytarılır.
+Uğurlu cavab `accessToken`, birdəfəlik göstərilən `refreshToken`, `expiresIn`, `sessionId` və user summary qaytarır. 2FA aktivdirsə token əvəzinə qısaömürlü `challengeToken` və `requiresTwoFactor: true` qaytarılır.
 
 ### `POST /api/{lang}/auth/refresh`
 
@@ -159,7 +159,7 @@ Google OAuth consent səhifəsinə redirect edir. Callback backend tərəfindən
 
 `GET /api/{lang}/auth/google/callback`
 
-Google hesabı mövcud local istifadəçi ilə yalnız verified email əsasında təhlükəsiz link edilir. OAuth login də normal login kimi session, refresh token, login history və audit yaradır.
+Google hesabı mövcud local istifadəçi ilə yalnız verified email əsasında təhlükəsiz link edilir. Callback nəticəsi frontend-ə qısaömürlü, birdəfəlik handoff ticket ilə ötürülür. 2FA aktivdirsə handoff exchange token/session əvəzinə password login ilə eyni `challengeToken` contract-ını qaytarır; session və login history yalnız uğurlu 2FA verification-dan sonra yaranır.
 
 ### `POST /api/{lang}/auth/verify-email/request`
 
@@ -233,7 +233,7 @@ Cari istifadəçinin öz auth hadisələrini pagination ilə qaytarır. Başqa i
 - `POST /api/{lang}/auth/2fa/setup` — encrypted TOTP secret, `otpauth` URI və QR qaytarır; hələ aktiv etmir.
 - `POST /api/{lang}/auth/2fa/enable` — TOTP kodunu yoxlayır, 2FA-nı aktiv edir və birdəfəlik recovery code-lar qaytarır.
 - `POST /api/{lang}/auth/2fa/disable` — parol + TOTP/recovery code tələb edir və mövcud recovery code-ları etibarsız edir.
-- `POST /api/{lang}/auth/2fa/login-verify` — login zamanı verilmiş `twoFactorTicket` ilə TOTP və ya recovery code yoxlayıb token/session yaradır.
+- `POST /api/{lang}/auth/2fa/login-verify` — login zamanı verilmiş `challengeToken` ilə TOTP və ya recovery code yoxlayıb token/session yaradır.
 
 Secret plain text saxlanmır; server encryption key ilə şifrələnir. Recovery code-lar yalnız hash formasında saxlanılır və hər biri bir dəfə işləyir.
 
@@ -280,6 +280,12 @@ PUT    /api/{lang}/users/{id}/roles
 ```
 
 `PUT` endpoint-ləri tam set qəbul edir və transaction ilə işləyir; duplicate assignment yaratmır. Rol silinməzdən əvvəl onun sistem/Root olmadığı yoxlanılır. İstifadəçiyə rol təyin edən operator özündə olmayan və ya öz prioritetindən yüksək rolu verə bilməz; Root bu qaydadan istisnadır.
+
+Role permission set-i dəyişdiriləndə eyni delegation qaydası permission səviyyəsində də tətbiq olunur:
+Root xaric actor yalnız aktiv rollarından gələn, permission-u və module-u aktiv olan permission-ları ötürə
+bilər. Root bu ceiling-dən explicit istisnadır. Root xaric actor system role-u və ya `Roles.*`,
+`Permissions.*`, `Modules.*`, `Users.AssignRole` permission-larından hər hansı birini daşıyan
+security-administration role-unu dəyişə bilməz.
 
 ## 7. Təhlükəsizlik tələbləri
 
@@ -558,19 +564,19 @@ Soft-deleted, disabled və permanently locked account login/refresh edə bilməz
 
 ## 15. Endpoint authorization matrisi
 
-| Endpoint qrupu | Public | Authenticated | Permission | Qeyd |
-|---|---:|---:|---|---|
-| Register/Login/Google | bəli | xeyr | yoxdur | rate limited |
-| Verify/Forgot/Reset | bəli | xeyr | yoxdur | generic response |
-| Refresh | token | xeyr | yoxdur | refresh credential tələb edir |
-| Logout/Logout-all/Me | xeyr | bəli | yoxdur | öz hesabı |
-| Öz session-ları | xeyr | bəli | yoxdur | ownership check |
-| Öz auth audit-i | xeyr | bəli | yoxdur | yalnız təhlükəsizlik hadisələri |
-| Users idarəsi | xeyr | bəli | `Users.*` | priority qaydası |
-| Roles idarəsi | xeyr | bəli | `Roles.*` | Root invariant-ləri |
-| Permissions idarəsi | xeyr | bəli | `Permissions.*` | system permission qorunur |
-| Global sessions | xeyr | bəli | `Sessions.*` | admin əməliyyatı |
-| Global audit | xeyr | bəli | `Audit.View` | sensitive field redaction |
+| Endpoint qrupu        | Public | Authenticated | Permission      | Qeyd                            |
+| --------------------- | -----: | ------------: | --------------- | ------------------------------- |
+| Register/Login/Google |   bəli |          xeyr | yoxdur          | rate limited                    |
+| Verify/Forgot/Reset   |   bəli |          xeyr | yoxdur          | generic response                |
+| Refresh               |  token |          xeyr | yoxdur          | refresh credential tələb edir   |
+| Logout/Logout-all/Me  |   xeyr |          bəli | yoxdur          | öz hesabı                       |
+| Öz session-ları       |   xeyr |          bəli | yoxdur          | ownership check                 |
+| Öz auth audit-i       |   xeyr |          bəli | yoxdur          | yalnız təhlükəsizlik hadisələri |
+| Users idarəsi         |   xeyr |          bəli | `Users.*`       | priority qaydası                |
+| Roles idarəsi         |   xeyr |          bəli | `Roles.*`       | Root invariant-ləri             |
+| Permissions idarəsi   |   xeyr |          bəli | `Permissions.*` | system permission qorunur       |
+| Global sessions       |   xeyr |          bəli | `Sessions.*`    | admin əməliyyatı                |
+| Global audit          |   xeyr |          bəli | `Audit.View`    | sensitive field redaction       |
 
 Ownership authorization permission guard-dan ayrıdır. Məsələn, user öz session-unu permission-sız silə bilər, başqa user-in session-u üçün isə `Sessions.Revoke` və ayrıca admin route lazımdır.
 
@@ -612,7 +618,10 @@ Default limit `20`, maksimum `100`-dür. Sort sahələri allow-list ilə məhdud
 - Logout, session revoke və verification request idempotent davranır.
 - Role permission və user role set-ləri `PUT` ilə tam əvəz edilir və transaction istifadə edir.
 - Kritik update-lərdə `updatedAt` və ya `version` optimistic concurrency üçün yoxlanılır.
-- Email queue job-larında deterministic `jobId` duplicate göndərişi azaldır.
+- Producer hər logical email queue job-u üçün bir dəfə UUID v4 `jobId` yaradır;
+  Bull retry-ləri həmin ID-ni stabil saxlayır və delivery ledger onu
+  deduplication sərhədi kimi istifadə edir. Provider retry və uncertainty
+  kontraktı [EMAIL-DELIVERY.md](technical/EMAIL-DELIVERY.md)-dədir.
 
 ## 17. DTO və validation kontraktı
 
@@ -793,12 +802,16 @@ DB dəyişikliyi və event publish arasında məlumat itirməmək üçün transa
 Mail queue job-ları:
 
 ```text
-mail.verify-email.v1
-mail.reset-password.v1
-mail.password-changed.v1
-mail.new-login.v1
-mail.2fa-changed.v1
+VERIFY_EMAIL
+RESET_PASSWORD
+PASSWORD_CHANGED
+APPLICATION_INVITATION
+PLATFORM_NOTIFICATION
 ```
+
+Queue payload-ları durable və potensial untrusted input sayılır: worker exact
+field set, email/header, URL, locale və ISO date contract-larını runtime-da
+validate etmədən template və provider-ə ötürmür.
 
 ## 22. Cache və invalidation
 
@@ -815,21 +828,21 @@ UserRole, RolePermission, role status, permission status və user active/locked 
 
 ## 23. Security threat modeli
 
-| Təhlükə | Qarşı tədbir |
-|---|---|
-| User enumeration | generic login/forgot/verify cavabı və yaxın response timing |
-| Credential stuffing | IP + identifier rate limit, progressive delay, risk notification |
-| Refresh token theft | hash storage, rotation, family reuse detection, session revoke |
-| JWT theft | qısa TTL, session/securityStamp check, TLS, secure storage |
-| CSRF | bearer header və ya cookie rejimində CSRF token + SameSite |
-| XSS token theft | refresh token HttpOnly cookie; CSP/frontend sanitization |
-| Privilege escalation | server-side guard, priority rule, Root invariant, audit |
-| IDOR | ownership check və admin route ayrılığı |
-| OAuth account takeover | state/nonce/PKCE, verified email, exact redirect URI |
-| 2FA brute force | ticket-bound rate limit, short TTL, attempt counter |
-| Secret leakage | config validation, log redaction, secret manager, no defaults in production |
-| Race condition | DB transaction, unique constraint, row/advisory lock |
-| Audit tampering | append-only access, restricted DB role, retention/export |
+| Təhlükə                | Qarşı tədbir                                                                |
+| ---------------------- | --------------------------------------------------------------------------- |
+| User enumeration       | generic login/forgot/verify cavabı və yaxın response timing                 |
+| Credential stuffing    | IP + identifier rate limit, progressive delay, risk notification            |
+| Refresh token theft    | hash storage, rotation, family reuse detection, session revoke              |
+| JWT theft              | qısa TTL, session/securityStamp check, TLS, secure storage                  |
+| CSRF                   | bearer header və ya cookie rejimində CSRF token + SameSite                  |
+| XSS token theft        | refresh token HttpOnly cookie; CSP/frontend sanitization                    |
+| Privilege escalation   | server-side guard, priority rule, Root invariant, audit                     |
+| IDOR                   | ownership check və admin route ayrılığı                                     |
+| OAuth account takeover | state/nonce/PKCE, verified email, exact redirect URI                        |
+| 2FA brute force        | ticket-bound rate limit, short TTL, attempt counter                         |
+| Secret leakage         | config validation, log redaction, secret manager, no defaults in production |
+| Race condition         | DB transaction, unique constraint, row/advisory lock                        |
+| Audit tampering        | append-only access, restricted DB role, retention/export                    |
 
 Production-da default JWT secret ilə tətbiq başlamamalıdır. Startup config validation çatışmayan və zəif secret olduqda fail-fast edir.
 
@@ -930,7 +943,7 @@ Root credential source code və seed faylında olmur. Production bootstrap bird�
 - brute-force/rate-limit bypass;
 - log redaction yoxlaması.
 
-Test mühiti hər run-da izolə edilmiş DB istifadə edir. E2E test production/dev DB-yə qoşula bilməz; ayrıca `DATABASE_URL_TEST` guard-ı olur.
+Test mühiti hər run-da izolə edilmiş DB istifadə edir. E2E test production/dev DB-yə qoşula bilməz; canonical `TEST_DATABASE_URL` dəyişəni və `_test` suffix guard-ı istifadə olunur.
 
 ## 28. Açıq API və daxili API ayrılığı
 
@@ -965,52 +978,52 @@ Hər Swagger əməliyyatında summary, auth tələbi, permission, DTO schema, lo
 
 ## 30. Implementasiyadan əvvəl bağlanmış yekun qərarlar
 
-| Mövzu | Qərar |
-|---|---|
-| API yolu | `/api/{lang}` |
-| Dillər | `az`, `en`, `ru` |
-| Authorization | DB/Redis əsaslı RBAC, server-side guards |
-| Root | tək, dəyişməz sistem rolu, virtual `*` |
-| Default rol | `CUSTOMER`, yalnız bir default rol |
-| Token | qısa access JWT + rotating opaque refresh token |
-| Session | hər login üçün ayrıca, seçilmiş/all revoke |
-| 2FA | TOTP + birdəfəlik recovery codes |
-| OAuth | Google, təhlükəsiz account linking |
-| Email | BullMQ queue, localized template |
-| Event | transactional outbox + RabbitMQ |
-| Delete | User/Role üçün audit qoruyan soft-disable/delete |
-| Pagination | cursor-based |
-| Audit | append-only, redacted, stable action codes |
-| Production migration | `prisma migrate deploy`, `db push` yoxdur |
-| Source of truth | PostgreSQL; Redis yalnız cache/ephemeral state |
+| Mövzu                | Qərar                                            |
+| -------------------- | ------------------------------------------------ |
+| API yolu             | `/api/{lang}`                                    |
+| Dillər               | `az`, `en`, `ru`                                 |
+| Authorization        | DB/Redis əsaslı RBAC, server-side guards         |
+| Root                 | tək, dəyişməz sistem rolu, virtual `*`           |
+| Default rol          | `CUSTOMER`, yalnız bir default rol               |
+| Token                | qısa access JWT + rotating opaque refresh token  |
+| Session              | hər login üçün ayrıca, seçilmiş/all revoke       |
+| 2FA                  | TOTP + birdəfəlik recovery codes                 |
+| OAuth                | Google, təhlükəsiz account linking               |
+| Email                | BullMQ queue, localized template                 |
+| Event                | transactional outbox + RabbitMQ                  |
+| Delete               | User/Role üçün audit qoruyan soft-disable/delete |
+| Pagination           | cursor-based                                     |
+| Audit                | append-only, redacted, stable action codes       |
+| Production migration | `prisma migrate deploy`, `db push` yoxdur        |
+| Source of truth      | PostgreSQL; Redis yalnız cache/ephemeral state   |
 
 Bu qərarlardan biri dəyişdiriləcəksə implementasiyadan əvvəl bu sənəddə ADR qeydi ilə dəyişdirilməlidir. Kod və Swagger bu sənədə uyğun olmalı, sənəd koda sonradan uyğunlaşdırılan formal fayla çevrilməməlidir.
 
 ## 31. Tam Auth API kataloqu
 
-| Method | Path | Credential | Rate limit | Audit action |
-|---|---|---|---|---|
-| POST | `/api/{lang}/auth/register` | public | IP + email | `AUTH_REGISTERED` |
-| POST | `/api/{lang}/auth/login` | public | IP + identifier | success/failure |
-| POST | `/api/{lang}/auth/refresh` | refresh token | token + IP | `AUTH_TOKEN_REFRESHED` |
-| GET | `/api/{lang}/auth/google` | public | IP | redirect ayrıca audit olunmur |
-| GET | `/api/{lang}/auth/google/callback` | OAuth code/state | IP + state | Google login/link action |
-| POST | `/api/{lang}/auth/verify-email/request` | public/auth | email + IP | request action |
-| POST | `/api/{lang}/auth/verify-email/confirm` | verification token | token + IP | `AUTH_EMAIL_VERIFIED` |
-| POST | `/api/{lang}/auth/forgot-password` | public | email + IP | request action |
-| POST | `/api/{lang}/auth/reset-password` | reset token | token + IP | completed action |
-| POST | `/api/{lang}/auth/change-password` | access + current password | user + IP | changed action |
-| POST | `/api/{lang}/auth/logout` | access/refresh | user | logged out |
-| POST | `/api/{lang}/auth/logout-all` | access | user | logged out all |
-| GET | `/api/{lang}/auth/sessions` | access | user | read audit tələb olunmur |
-| DELETE | `/api/{lang}/auth/sessions/{id}` | access | user | session revoked |
-| GET | `/api/{lang}/auth/me` | access | user | read audit tələb olunmur |
-| GET | `/api/{lang}/auth/audit` | access | user | read audit tələb olunmur |
-| POST | `/api/{lang}/auth/2fa/setup` | access + recent auth | user | setup started |
-| POST | `/api/{lang}/auth/2fa/enable` | access + TOTP | user | enabled |
-| POST | `/api/{lang}/auth/2fa/disable` | access + password + code | user | disabled |
-| POST | `/api/{lang}/auth/2fa/login-verify` | 2FA ticket | ticket + IP | success/failure |
-| POST | `/api/{lang}/auth/2fa/recovery-codes/regenerate` | access + password + TOTP | user | codes regenerated |
+| Method | Path                                             | Credential                | Rate limit      | Audit action                  |
+| ------ | ------------------------------------------------ | ------------------------- | --------------- | ----------------------------- |
+| POST   | `/api/{lang}/auth/register`                      | public                    | IP + email      | `AUTH_REGISTERED`             |
+| POST   | `/api/{lang}/auth/login`                         | public                    | IP + identifier | success/failure               |
+| POST   | `/api/{lang}/auth/refresh`                       | refresh token             | token + IP      | `AUTH_TOKEN_REFRESHED`        |
+| GET    | `/api/{lang}/auth/google`                        | public                    | IP              | redirect ayrıca audit olunmur |
+| GET    | `/api/{lang}/auth/google/callback`               | OAuth code/state          | IP + state      | Google login/link action      |
+| POST   | `/api/{lang}/auth/verify-email/request`          | public/auth               | email + IP      | request action                |
+| POST   | `/api/{lang}/auth/verify-email/confirm`          | verification token        | token + IP      | `AUTH_EMAIL_VERIFIED`         |
+| POST   | `/api/{lang}/auth/forgot-password`               | public                    | email + IP      | request action                |
+| POST   | `/api/{lang}/auth/reset-password`                | reset token               | token + IP      | completed action              |
+| POST   | `/api/{lang}/auth/change-password`               | access + current password | user + IP       | changed action                |
+| POST   | `/api/{lang}/auth/logout`                        | access/refresh            | user            | logged out                    |
+| POST   | `/api/{lang}/auth/logout-all`                    | access                    | user            | logged out all                |
+| GET    | `/api/{lang}/auth/sessions`                      | access                    | user            | read audit tələb olunmur      |
+| DELETE | `/api/{lang}/auth/sessions/{id}`                 | access                    | user            | session revoked               |
+| GET    | `/api/{lang}/auth/me`                            | access                    | user            | read audit tələb olunmur      |
+| GET    | `/api/{lang}/auth/audit`                         | access                    | user            | read audit tələb olunmur      |
+| POST   | `/api/{lang}/auth/2fa/setup`                     | access + recent auth      | user            | setup started                 |
+| POST   | `/api/{lang}/auth/2fa/enable`                    | access + TOTP             | user            | enabled                       |
+| POST   | `/api/{lang}/auth/2fa/disable`                   | access + password + code  | user            | disabled                      |
+| POST   | `/api/{lang}/auth/2fa/login-verify`              | 2FA ticket                | ticket + IP     | success/failure               |
+| POST   | `/api/{lang}/auth/2fa/recovery-codes/regenerate` | access + password + TOTP  | user            | codes regenerated             |
 
 `change-password` və recovery-code regeneration ilkin siyahıda olmasa da təhlükəsiz tam Auth lifecycle üçün məcburidir. Email/telefon dəyişmə ayrıca verified-change workflow kimi Users/Profile mərhələsində dizayn ediləcək; mövcud verified identity birbaşa sadə profile update ilə dəyişdirilməyəcək.
 
@@ -1054,9 +1067,8 @@ Bu qərarlardan biri dəyişdiriləcəksə implementasiyadan əvvəl bu sənədd
   "message": "İki mərhələli doğrulama tələb olunur.",
   "data": {
     "requiresTwoFactor": true,
-    "twoFactorTicket": "single-use-opaque-ticket",
-    "expiresIn": 300,
-    "methods": ["totp", "recovery_code"]
+    "challengeToken": "single-use-opaque-ticket",
+    "expiresIn": 300
   },
   "meta": null
 }
@@ -1114,9 +1126,7 @@ Bu mərhələdə access/refresh token və aktiv session yaradılmır. Uğurlu `l
     "theme": "system",
     "timezone": "Asia/Baku"
   },
-  "roles": [
-    { "id": "uuid", "code": "ADMIN", "name": "Admin" }
-  ],
+  "roles": [{ "id": "uuid", "code": "ADMIN", "name": "Admin" }],
   "permissions": ["Users.View", "Roles.View"]
 }
 ```

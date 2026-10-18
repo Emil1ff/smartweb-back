@@ -14,6 +14,16 @@ import { CapabilityRuntimeService } from '@/modules/capabilities/services/capabi
 import { ApplicationRuntimeService } from '@/modules/publishing/services/application-runtime.service';
 import type { PublishingSnapshot } from '@/modules/publishing/services/publishing-compiler.service';
 
+function release(snapshot: PublishingSnapshot, version: number) {
+  const { models, relations, capabilities = [], ...content } = snapshot;
+  return {
+    version,
+    uiSnapshot: { formatVersion: 1, content },
+    schemaSnapshot: { formatVersion: 1, models, relations },
+    capabilityManifest: { formatVersion: 1, capabilities },
+  };
+}
+
 describe('ApplicationRuntimeService live access metadata', () => {
   it('returns live access settings while keeping published content metadata', async () => {
     const snapshot = {
@@ -34,10 +44,7 @@ describe('ApplicationRuntimeService live access metadata', () => {
     } as unknown as PublishingSnapshot;
     const prisma = {
       publishedVersion: {
-        findUnique: jest.fn().mockResolvedValue({
-          snapshot,
-          version: 8,
-        }),
+        findUnique: jest.fn().mockResolvedValue(release(snapshot, 8)),
       },
     } as unknown as PrismaService;
     const runtimePolicy = {
@@ -152,7 +159,7 @@ describe('ApplicationRuntimeService live access metadata', () => {
     } as unknown as PublishingSnapshot;
     const prisma = {
       publishedVersion: {
-        findUnique: jest.fn().mockResolvedValue({ snapshot, version: 1 }),
+        findUnique: jest.fn().mockResolvedValue(release(snapshot, 1)),
       },
     } as unknown as PrismaService;
     const runtimePolicy = {
@@ -207,5 +214,93 @@ describe('ApplicationRuntimeService live access metadata', () => {
     ).resolves.toMatchObject({
       data: { page: { slug: 'hidden' } },
     });
+  });
+
+  it('pins capability resolution to the same release when publish advances concurrently', async () => {
+    const releasedCapability = {
+      id: 'released-capability',
+      key: 'analytics.reports-export',
+      version: 1,
+      displayName: 'Published reports',
+      config: { generation: 'release-8' },
+      panelIds: [],
+      roleBindings: [],
+    };
+    const snapshot = {
+      id: 'application-id',
+      name: 'Published name',
+      slug: 'published-name',
+      type: 'DASHBOARD',
+      defaultLanguage: 'az',
+      theme: {},
+      panels: [],
+      pages: [],
+      models: [],
+      relations: [],
+      capabilities: [releasedCapability],
+    } as unknown as PublishingSnapshot;
+    const scope = {
+      application: {
+        status: ApplicationStatus.ACTIVE,
+        publishedVersion: 8,
+        visibility: ApplicationVisibility.PUBLIC,
+        accessMode: ApplicationAccessMode.SIMPLE,
+        panelMode: ApplicationPanelMode.SINGLE,
+        registrationMode: ApplicationRegistrationMode.CLOSED,
+      },
+      membership: undefined,
+      roles: [],
+      roleIds: [],
+      permissionCodes: [],
+      recordScopes: {},
+      isOwner: true,
+    };
+    const published = release(snapshot, 8);
+    const findUnique = jest.fn().mockImplementation(() => {
+      scope.application.publishedVersion = 9;
+      return Promise.resolve(published);
+    });
+    const capabilityRuntime = {
+      resolveManifestData: jest.fn().mockResolvedValue({
+        capabilities: [],
+        total: 0,
+        applicationId: 'application-id',
+        panelId: null,
+      }),
+    };
+    const service = new ApplicationRuntimeService(
+      { publishedVersion: { findUnique } } as never,
+      { resolve: jest.fn().mockResolvedValue(scope) } as never,
+      { allows: jest.fn().mockReturnValue(true) } as never,
+      capabilityRuntime as never,
+    );
+
+    await service.bootstrap(
+      'az',
+      { id: 'actor-id' } as never,
+      'application-id',
+    );
+
+    expect(findUnique).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          applicationId_version: {
+            applicationId: 'application-id',
+            version: 8,
+          },
+        },
+      }),
+    );
+    expect(capabilityRuntime.resolveManifestData).toHaveBeenCalledWith(
+      'az',
+      { id: 'actor-id' },
+      'application-id',
+      {},
+      {
+        version: 8,
+        capabilities: [releasedCapability],
+        panels: [],
+      },
+    );
   });
 });

@@ -1,9 +1,16 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { ApplicationMembershipStatus } from '@prisma/client';
+import {
+  ApplicationAccessMode,
+  ApplicationMembershipStatus,
+  ApplicationPanelMode,
+  ApplicationRegistrationMode,
+  ApplicationStatus,
+  Prisma,
+} from '@prisma/client';
 import { ConfigService } from '@nestjs/config';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
-import { createHash, randomBytes } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 import {
   buildLocalizedResponse,
   resolveLanguage,
@@ -16,12 +23,27 @@ import { PrismaService } from '@/database/prisma.service';
 import { ConfirmEmailVerificationDto } from '@/modules/auth/dto/verification/confirm-email-verification.dto';
 import { RequestEmailVerificationDto } from '@/modules/auth/dto/verification/request-email-verification.dto';
 import {
+  AUTH_MAIL_DEFAULT_JOB_OPTIONS,
   AUTH_MAIL_QUEUE,
   type VerifyEmailJob,
 } from '@/modules/auth/queues/auth-mail.types';
 import { AuthOutboxService } from '@/modules/auth/services/auth-outbox.service';
 
 const PURPOSE = 'VERIFY_EMAIL';
+
+type PendingRegistration = {
+  id: string;
+  applicationId: string;
+  workspaceId: string;
+  accessMode: ApplicationAccessMode;
+  panelMode: ApplicationPanelMode;
+  registrationMode: ApplicationRegistrationMode;
+  registrationRoleId: string | null;
+  applicationStatus: ApplicationStatus;
+  publishedVersion: number;
+  applicationDeletedAt: Date | null;
+  workspaceDeletedAt: Date | null;
+};
 
 @Injectable()
 export class EmailVerificationService {
@@ -124,8 +146,8 @@ export class EmailVerificationService {
         expiresAt: expiresAt.toISOString(),
       },
       {
-        attempts: 5,
-        backoff: { type: 'exponential', delay: 1000 },
+        ...AUTH_MAIL_DEFAULT_JOB_OPTIONS,
+        jobId: randomUUID(),
         removeOnComplete: 1000,
       },
     );
@@ -190,12 +212,30 @@ export class EmailVerificationService {
         },
         select: {
           id: true,
-          applicationId: true,
-          application: { select: { workspaceId: true } },
         },
+        orderBy: [{ applicationId: 'asc' }, { id: 'asc' }],
       });
       if (pendingMemberships.length) {
-        for (const membership of pendingMemberships) {
+        for (const pending of pendingMemberships) {
+          const membership = await this.lockPendingRegistration(
+            tx,
+            token.userId,
+            pending.id,
+          );
+          if (!membership) continue;
+          const invalidReason = await this.registrationInvalidReason(
+            tx,
+            membership,
+          );
+          if (invalidReason) {
+            await this.invalidatePendingRegistration(
+              tx,
+              membership,
+              token.userId,
+              invalidReason,
+            );
+            continue;
+          }
           const activated = await tx.applicationMembership.updateMany({
             where: {
               id: membership.id,
@@ -212,7 +252,7 @@ export class EmailVerificationService {
           await tx.auditLog.create({
             data: {
               userId: token.userId,
-              workspaceId: membership.application.workspaceId,
+              workspaceId: membership.workspaceId,
               action: 'APPLICATION_SELF_REGISTRATION_COMPLETED',
               resource: 'ApplicationMembership',
               resourceId: membership.id,
@@ -233,7 +273,7 @@ export class EmailVerificationService {
               payload: {
                 eventVersion: 1,
                 applicationId: membership.applicationId,
-                workspaceId: membership.application.workspaceId,
+                workspaceId: membership.workspaceId,
                 userId: token.userId,
                 status: ApplicationMembershipStatus.ACTIVE,
               },
@@ -272,6 +312,185 @@ export class EmailVerificationService {
       messageKey: 'auth.verify.success',
       data: { emailVerified: true },
     });
+  }
+
+  private async lockPendingRegistration(
+    tx: Prisma.TransactionClient,
+    userId: string,
+    membershipId: string,
+  ): Promise<PendingRegistration | null> {
+    const rows = await tx.$queryRaw<PendingRegistration[]>`
+      SELECT membership."id", membership."applicationId",
+             application."workspaceId", application."accessMode",
+             application."panelMode", application."registrationMode",
+             application."registrationRoleId",
+             application."status" AS "applicationStatus",
+             application."publishedVersion",
+             application."deletedAt" AS "applicationDeletedAt",
+             workspace."deletedAt" AS "workspaceDeletedAt"
+      FROM "ApplicationMembership" membership
+      INNER JOIN "Application" application
+        ON application."id" = membership."applicationId"
+      INNER JOIN "Workspace" workspace
+        ON workspace."id" = application."workspaceId"
+      WHERE membership."id" = ${membershipId}::uuid
+        AND membership."userId" = ${userId}::uuid
+        AND membership."status" = 'PENDING_VERIFICATION'::"ApplicationMembershipStatus"
+        AND membership."deletedAt" IS NULL
+      FOR UPDATE OF membership
+      FOR SHARE OF application, workspace
+    `;
+    return rows[0] ?? null;
+  }
+
+  private async registrationInvalidReason(
+    tx: Prisma.TransactionClient,
+    membership: PendingRegistration,
+  ): Promise<string | null> {
+    if (membership.workspaceDeletedAt) return 'PARENT_WORKSPACE_DELETED';
+    if (membership.applicationDeletedAt) return 'APPLICATION_DELETED';
+    if (membership.applicationStatus !== ApplicationStatus.ACTIVE)
+      return 'APPLICATION_INACTIVE';
+    if (membership.registrationMode !== ApplicationRegistrationMode.PUBLIC)
+      return 'REGISTRATION_CLOSED';
+    if (membership.publishedVersion < 1) return 'PUBLICATION_MISSING';
+
+    const published = await tx.publishedVersion.findUnique({
+      where: {
+        applicationId_version: {
+          applicationId: membership.applicationId,
+          version: membership.publishedVersion,
+        },
+      },
+      select: { snapshot: true },
+    });
+    if (!published) return 'PUBLICATION_MISSING';
+    if (membership.accessMode !== ApplicationAccessMode.RBAC) return null;
+
+    const assignments = await tx.applicationRoleAssignment.findMany({
+      where: {
+        membershipId: membership.id,
+        role: { applicationId: membership.applicationId },
+      },
+      select: {
+        role: {
+          select: {
+            id: true,
+            isActive: true,
+            isOwner: true,
+            isDefault: true,
+            deletedAt: true,
+            panels: {
+              where: {
+                panel: {
+                  applicationId: membership.applicationId,
+                  isActive: true,
+                },
+              },
+              select: { panelId: true },
+              take: 2,
+            },
+          },
+        },
+      },
+    });
+    const activeRoles = assignments
+      .map(({ role }) => role)
+      .filter(({ isActive, deletedAt }) => isActive && !deletedAt);
+    if (!activeRoles.some(({ isDefault, isOwner }) => isDefault && !isOwner))
+      return 'REGISTRATION_ROLE_INELIGIBLE';
+    if (membership.panelMode !== ApplicationPanelMode.MULTIPLE) return null;
+
+    const audienceRole = activeRoles.find(
+      ({ id, isDefault, isOwner }) =>
+        id === membership.registrationRoleId && !isDefault && !isOwner,
+    );
+    if (!audienceRole || audienceRole.panels.length !== 1)
+      return 'REGISTRATION_ROLE_INELIGIBLE';
+
+    const snapshot = this.record(published.snapshot);
+    const panels = Array.isArray(snapshot.panels)
+      ? snapshot.panels.map((panel) => this.record(panel))
+      : [];
+    const assignedRoleIds = new Set(activeRoles.map(({ id }) => id));
+    const publishedPanelIds = [
+      ...new Set(
+        panels.flatMap((panel) => {
+          if (
+            typeof panel.id !== 'string' ||
+            panel.isActive !== true ||
+            !Array.isArray(panel.audienceRoles) ||
+            !panel.audienceRoles.some((binding) =>
+              assignedRoleIds.has(String(this.record(binding).roleId)),
+            )
+          )
+            return [];
+          return [panel.id];
+        }),
+      ),
+    ];
+    return publishedPanelIds.length === 1 &&
+      publishedPanelIds[0] === audienceRole.panels[0].panelId
+      ? null
+      : 'REGISTRATION_ROLE_INELIGIBLE';
+  }
+
+  private async invalidatePendingRegistration(
+    tx: Prisma.TransactionClient,
+    membership: PendingRegistration,
+    userId: string,
+    reason: string,
+  ): Promise<void> {
+    const invalidated = await tx.applicationMembership.updateMany({
+      where: {
+        id: membership.id,
+        status: ApplicationMembershipStatus.PENDING_VERIFICATION,
+        deletedAt: null,
+      },
+      data: {
+        status: ApplicationMembershipStatus.SUSPENDED,
+        version: { increment: 1 },
+      },
+    });
+    if (!invalidated.count) return;
+    await tx.auditLog.create({
+      data: {
+        userId,
+        workspaceId: membership.workspaceId,
+        action: 'APPLICATION_SELF_REGISTRATION_INVALIDATED',
+        resource: 'ApplicationMembership',
+        resourceId: membership.id,
+        newValue: {
+          applicationId: membership.applicationId,
+          userId,
+          status: ApplicationMembershipStatus.SUSPENDED,
+          reason,
+        },
+        ipAddress: this.requestContext.get()?.ip,
+        status: 'SUCCESS',
+      },
+    });
+    await tx.outboxEvent.create({
+      data: {
+        eventType: 'application.self_registration.invalidated.v1',
+        aggregateType: 'ApplicationMembership',
+        aggregateId: membership.id,
+        payload: {
+          eventVersion: 1,
+          applicationId: membership.applicationId,
+          workspaceId: membership.workspaceId,
+          userId,
+          status: ApplicationMembershipStatus.SUSPENDED,
+          reason,
+        },
+      },
+    });
+  }
+
+  private record(value: unknown): Record<string, unknown> {
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
   }
 
   private genericRequestResponse(language: LanguageCode) {

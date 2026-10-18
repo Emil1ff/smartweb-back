@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { ApplicationVisibility } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
@@ -8,7 +8,7 @@ import {
   type DomainRedirect,
 } from '@/modules/publishing/services/domain-routing.service';
 import { LandingRuntimeService } from '@/modules/publishing/services/landing-runtime.service';
-import type { PublishingSnapshot } from '@/modules/publishing/services/publishing-compiler.service';
+import { publishedApplicationUiSnapshot } from '@/modules/publishing/services/published-release';
 
 type ResolvedDomain = {
   id: string;
@@ -31,10 +31,12 @@ export class HostedRuntimeService {
   async context(lang: string, host: string | undefined) {
     const domain = await this.domains.resolve(host);
     const application = domain.application;
-    const landing = await this.landingContext(
+    const published = await this.publishedContext(
       domain.applicationId,
       application.publishedVersion,
     );
+    const snapshot = published.content;
+    const landing = snapshot.landingSite;
     return {
       success: true,
       message: 'Hosted application context retrieved.',
@@ -42,16 +44,25 @@ export class HostedRuntimeService {
       data: {
         application: {
           id: domain.applicationId,
-          name: application.name,
-          slug: application.slug,
+          name: snapshot.name,
+          slug: snapshot.slug,
           visibility: application.visibility,
           accessMode: application.accessMode,
           registrationMode: application.registrationMode,
-          defaultLanguage: application.defaultLanguage,
-          theme: application.theme,
+          defaultLanguage: snapshot.defaultLanguage,
+          theme: snapshot.theme,
           publishedVersion: application.publishedVersion,
         },
-        landing,
+        landing: landing
+          ? {
+              enabled: landing.enabled,
+              visibility: Object.values(ApplicationVisibility).includes(
+                landing.visibility,
+              )
+                ? landing.visibility
+                : ApplicationVisibility.PRIVATE,
+            }
+          : null,
         domain: this.domain(domain),
       },
     };
@@ -132,23 +143,24 @@ export class HostedRuntimeService {
     };
   }
 
-  private async landingContext(applicationId: string, version: number) {
+  private async publishedContext(applicationId: string, version: number) {
     const published = await this.prisma.publishedVersion.findUnique({
       where: { applicationId_version: { applicationId, version } },
-      select: { snapshot: true },
+      select: { uiSnapshot: true },
     });
-    const snapshot = published?.snapshot as
-      PublishingSnapshot | null | undefined;
-    const landing = snapshot?.landingSite;
-    if (!landing) return null;
-    return {
-      enabled: landing.enabled,
-      visibility: Object.values(ApplicationVisibility).includes(
-        landing.visibility,
-      )
-        ? landing.visibility
-        : ApplicationVisibility.PRIVATE,
-    };
+    const snapshot = publishedApplicationUiSnapshot(
+      published?.uiSnapshot,
+      applicationId,
+    );
+    if (!snapshot) this.missing();
+    return snapshot;
+  }
+
+  private missing(): never {
+    throw new NotFoundException({
+      code: 'HOSTED_APPLICATION_NOT_FOUND',
+      message: 'Hosted application was not found.',
+    });
   }
 
   private domain(domain: ResolvedDomain) {

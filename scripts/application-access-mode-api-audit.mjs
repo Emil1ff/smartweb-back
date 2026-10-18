@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
+import { cleanupAuditBillingAccounts } from './lib/platform-account-audit-fixture.mjs';
 
 const baseUrl =
   process.env.ACCESS_MODE_AUDIT_BASE_URL ?? 'http://127.0.0.1:3000/api';
@@ -117,6 +118,7 @@ async function cleanup() {
       where: { userId: { in: state.userIds } },
     });
   }
+  await cleanupAuditBillingAccounts(prisma, state.userIds);
   if (state.userIds.length)
     await prisma.user.deleteMany({ where: { id: { in: state.userIds } } });
 }

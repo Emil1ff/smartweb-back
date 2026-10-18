@@ -116,8 +116,14 @@ export class RecordsService {
     modelKey: string,
     dto: CreateRecordDto,
   ) {
-    const { application, model, role, recordScopes, runtimeScope } =
-      await this.schema.resolve(actor, applicationId, modelKey, 'Create');
+    const {
+      application,
+      model,
+      role,
+      recordScopes,
+      runtimeScope,
+      schema: releaseSchema,
+    } = await this.schema.resolve(actor, applicationId, modelKey, 'Create');
     const data = this.schema.normalize(dto.data, model.fields);
     const fileReferences = await this.fileReferences.validate(
       applicationId,
@@ -163,6 +169,7 @@ export class RecordsService {
           recordId: record.id,
           relations: dto.relations,
           scope: runtimeScope,
+          schema: releaseSchema,
           requireComplete: true,
         });
         await this.mutation.audit(tx, {
@@ -221,8 +228,14 @@ export class RecordsService {
     recordId: string,
     dto: UpdateRecordDto,
   ) {
-    const { application, model, role, recordScopes, runtimeScope } =
-      await this.schema.resolve(actor, applicationId, modelKey, 'Update');
+    const {
+      application,
+      model,
+      role,
+      recordScopes,
+      runtimeScope,
+      schema: releaseSchema,
+    } = await this.schema.resolve(actor, applicationId, modelKey, 'Update');
     const current = await this.access.find(
       actor,
       role,
@@ -294,6 +307,7 @@ export class RecordsService {
             recordId,
             relations: dto.relations,
             scope: runtimeScope,
+            schema: releaseSchema,
           });
         await this.mutation.audit(tx, {
           actorId: actor.id,
@@ -340,12 +354,12 @@ export class RecordsService {
     recordId: string,
     relationKey: string,
   ) {
-    const { model, role, recordScopes } = await this.schema.resolve(
-      actor,
-      applicationId,
-      modelKey,
-      'View',
-    );
+    const {
+      model,
+      role,
+      recordScopes,
+      schema: releaseSchema,
+    } = await this.schema.resolve(actor, applicationId, modelKey, 'View');
     await this.access.find(
       actor,
       role,
@@ -355,20 +369,14 @@ export class RecordsService {
       recordId,
       recordScopes,
     );
-    const relation = await this.prisma.dataRelation.findFirst({
-      where: {
-        applicationId,
-        deletedAt: null,
-        OR: [
-          { sourceModelId: model.id, sourceKey: relationKey },
-          { targetModelId: model.id, targetKey: relationKey },
-        ],
-      },
-      include: {
-        sourceModel: { select: { id: true, key: true, ownershipMode: true } },
-        targetModel: { select: { id: true, key: true, ownershipMode: true } },
-      },
-    });
+    const relation = releaseSchema.relations.find(
+      (candidate) =>
+        candidate.deletedAt === null &&
+        ((candidate.sourceModelId === model.id &&
+          candidate.sourceKey === relationKey) ||
+          (candidate.targetModelId === model.id &&
+            candidate.targetKey === relationKey)),
+    );
     if (!relation)
       throw new ConflictException({
         code: 'RECORD_RELATION_NOT_FOUND',
@@ -386,9 +394,17 @@ export class RecordsService {
         ? { targetRecordId: true }
         : { sourceRecordId: true },
     });
-    const relatedModel = currentIsSource
-      ? relation.targetModel
-      : relation.sourceModel;
+    const relatedModelId = currentIsSource
+      ? relation.targetModelId
+      : relation.sourceModelId;
+    const relatedModel = releaseSchema.models.find(
+      ({ id }) => id === relatedModelId,
+    );
+    if (!relatedModel)
+      throw new ConflictException({
+        code: 'RECORD_RELATION_MODEL_NOT_PUBLISHED',
+        message: 'The related model is not part of the active release.',
+      });
     const { role: relatedRole, recordScopes: relatedRecordScopes } =
       await this.schema.resolve(actor, applicationId, relatedModel.key, 'View');
     const ids = edges.map((edge) =>
@@ -400,7 +416,7 @@ export class RecordsService {
       where: {
         id: { in: ids },
         applicationId,
-        modelId: relatedModel.id,
+        modelId: relatedModelId,
         deletedAt: null,
         ...this.access.scope(
           actor,
@@ -429,8 +445,13 @@ export class RecordsService {
     modelKey: string,
     recordId: string,
   ) {
-    const { application, model, role, recordScopes } =
-      await this.schema.resolve(actor, applicationId, modelKey, 'Delete');
+    const {
+      application,
+      model,
+      role,
+      recordScopes,
+      schema: releaseSchema,
+    } = await this.schema.resolve(actor, applicationId, modelKey, 'Delete');
     await this.access.find(
       actor,
       role,
@@ -446,6 +467,7 @@ export class RecordsService {
         applicationId,
         recordId,
         actor.id,
+        releaseSchema,
       );
       await this.mutation.audit(tx, {
         actorId: actor.id,

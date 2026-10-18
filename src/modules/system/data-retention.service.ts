@@ -26,8 +26,13 @@ export class DataRetentionService implements OnModuleInit, OnModuleDestroy {
   private readonly auditDays: number;
   private readonly loginHistoryDays: number;
   private readonly deletedFileDays: number;
+  private readonly emailDeliveryDays: number;
+  private readonly emailEventDays: number;
+  private startupTimer?: NodeJS.Timeout;
   private timer?: NodeJS.Timeout;
+  private inFlight?: Promise<CleanupCounts>;
   private running = false;
+  private destroyed = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -51,35 +56,58 @@ export class DataRetentionService implements OnModuleInit, OnModuleDestroy {
     this.deletedFileDays = Number(
       config.get<string>('RETENTION_DELETED_FILE_DAYS', '7'),
     );
+    this.emailDeliveryDays = Number(
+      config.get<string>('RETENTION_EMAIL_DELIVERY_DAYS', '90'),
+    );
+    this.emailEventDays = Number(
+      config.get<string>('RETENTION_EMAIL_EVENT_DAYS', '180'),
+    );
   }
 
   onModuleInit(): void {
-    const startup = setTimeout(() => void this.runSafely(), 10_000);
-    startup.unref();
+    this.destroyed = false;
+    this.startupTimer = setTimeout(() => {
+      this.startupTimer = undefined;
+      void this.runSafely();
+    }, 10_000);
+    this.startupTimer.unref();
     this.timer = setInterval(() => void this.runSafely(), this.intervalMs);
     this.timer.unref();
   }
 
-  onModuleDestroy(): void {
-    if (this.timer) clearInterval(this.timer);
+  async onModuleDestroy(): Promise<void> {
+    this.destroyed = true;
+    if (this.startupTimer) {
+      clearTimeout(this.startupTimer);
+      this.startupTimer = undefined;
+    }
+    if (this.timer) {
+      clearInterval(this.timer);
+      this.timer = undefined;
+    }
+    await this.inFlight?.catch(() => undefined);
   }
 
   async runNow(): Promise<CleanupCounts> {
-    if (this.running) return {};
+    if (this.running || this.destroyed) return {};
     this.running = true;
+    const cleanup = this.executeCleanup();
+    this.inFlight = cleanup;
     try {
-      const counts = await this.prisma.$transaction((tx) => this.cleanup(tx), {
-        timeout: 30_000,
-      });
-      const total = Object.values(counts).reduce(
-        (sum, count) => sum + count,
-        0,
-      );
-      if (total) this.logger.log(`Retention cleanup removed ${total} records.`);
-      return counts;
+      return await cleanup;
     } finally {
+      if (this.inFlight === cleanup) this.inFlight = undefined;
       this.running = false;
     }
+  }
+
+  private async executeCleanup(): Promise<CleanupCounts> {
+    const counts = await this.prisma.$transaction((tx) => this.cleanup(tx), {
+      timeout: 30_000,
+    });
+    const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+    if (total) this.logger.log(`Retention cleanup removed ${total} records.`);
+    return counts;
   }
 
   private async runSafely(): Promise<void> {
@@ -200,6 +228,12 @@ export class DataRetentionService implements OnModuleInit, OnModuleDestroy {
           references: { none: {} },
         },
       }),
+      tx.emailDeliveryEvent.deleteMany({
+        where: { receivedAt: { lt: cutoff(this.emailEventDays) } },
+      }),
+      tx.emailDelivery.deleteMany({
+        where: { updatedAt: { lt: cutoff(this.emailDeliveryDays) } },
+      }),
     ]);
 
     const names = [
@@ -215,6 +249,8 @@ export class DataRetentionService implements OnModuleInit, OnModuleDestroy {
       'loginHistory',
       'auditLogs',
       'deletedFileAssets',
+      'emailDeliveryEvents',
+      'emailDeliveries',
     ];
     return Object.fromEntries(
       names.map((name, index) => [name, results[index].count]),

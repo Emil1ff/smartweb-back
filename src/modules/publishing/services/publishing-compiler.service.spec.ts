@@ -69,6 +69,7 @@ describe('PublishingCompilerService registration topology', () => {
         where: {
           id: 'app-id',
           deletedAt: null,
+          workspace: { deletedAt: null },
           status: {
             in: ['DRAFT_ONLY', 'ACTIVE', 'MAINTENANCE'],
           },
@@ -84,7 +85,7 @@ describe('PublishingCompilerService registration topology', () => {
       };
     };
     expect(query.include.capabilities.where).toEqual({ status: 'ACTIVE' });
-    expect(query.include.capabilities.select).not.toHaveProperty('config');
+    expect(query.include.capabilities.select).toHaveProperty('config', true);
     expect(query.include.capabilities.select).not.toHaveProperty('installedBy');
   });
 
@@ -117,6 +118,7 @@ describe('PublishingCompilerService registration topology', () => {
         capabilityKey: 'communication.video-calls',
         manifestVersion: 1,
         displayName: 'Consultation',
+        config: { roomPrefix: 'consultation' },
         panelBindings: [
           {
             panelId: 'admin-panel',
@@ -150,12 +152,35 @@ describe('PublishingCompilerService registration topology', () => {
         key: 'communication.video-calls',
         version: 1,
         displayName: 'Consultation',
+        config: { roomPrefix: 'consultation' },
         panelIds: ['admin-panel'],
         roleBindings: [{ roleId: 'admin-role', scope: 'INITIATOR' }],
       },
     ]);
-    expect(materialized.capabilities[0]).not.toHaveProperty('config');
     expect(materialized.capabilities[0]).not.toHaveProperty('panelBindings');
+  });
+
+  it('splits one materialized publish into immutable release projections', () => {
+    const materialized = service.materializeForPublish(snapshot());
+
+    const release = service.releaseArtifacts(materialized);
+
+    expect(release.uiSnapshot).toMatchObject({
+      formatVersion: 1,
+      content: { id: 'application-id' },
+    });
+    expect(release.uiSnapshot.content).not.toHaveProperty('models');
+    expect(release.uiSnapshot.content).not.toHaveProperty('relations');
+    expect(release.uiSnapshot.content).not.toHaveProperty('capabilities');
+    expect(release.schemaSnapshot).toEqual({
+      formatVersion: 1,
+      models: materialized.models,
+      relations: materialized.relations,
+    });
+    expect(release.capabilityManifest).toEqual({
+      formatVersion: 1,
+      capabilities: materialized.capabilities,
+    });
   });
 
   it('rejects capability bindings outside active application panels and roles', () => {

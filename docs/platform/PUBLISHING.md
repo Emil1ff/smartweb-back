@@ -10,7 +10,7 @@ Application
 
 Snapshot bunları əhatə edir:
 
-- application presentation/settings;
+- application presentation metadata-sı (`name`, `slug`, `defaultLanguage`, `theme`);
 - panels/navigation;
 - pages/layout/components;
 - data schema və relation metadata versiyası;
@@ -18,6 +18,19 @@ Snapshot bunları əhatə edir:
 - localization resources.
 
 Runtime record data snapshot-a kopyalanmır.
+
+Hosted context, public site discovery və public-registration branding canlı
+`Application` presentation sütunlarına geri qayıtmır; aktiv release-in UI
+snapshot-ını oxuyur. Visibility/access/registration mode kimi revocation və
+təhlükəsizlik state-ləri canlı qalır. Bootstrap bir request üçün seçdiyi release
+version-unu UI və capability manifest boyunca pinləyir.
+`/sites/{slug}` route identity-si də yalnız active release-də publish olunmuş
+slug-a baxır: draft slug növbəti publish-ə qədər route yaratmır, əvvəlki published
+slug isə işləməyə davam edir. Ambiguous legacy published slug fail-closed `404` olur.
+
+Release sətri update edilmir və parent application mövcud ikən birbaşa silinmir.
+Application purge isə parent FK cascade-i ilə bütün release tarixçəsini silə bilər;
+beləliklə aktiv version pointer-i direct delete ilə dangling qala bilməz.
 
 ## Publish pipeline
 

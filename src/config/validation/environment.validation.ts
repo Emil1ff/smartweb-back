@@ -2,6 +2,92 @@ const ENVIRONMENTS = ['development', 'test', 'production'] as const;
 const LANGUAGES = ['az', 'en', 'ru'] as const;
 type Environment = Record<string, string | undefined>;
 
+const SANDBOX_SMTP_HOSTS = new Set(['sandbox.smtp.mailtrap.io']);
+const PLACEHOLDER_MAIL_DOMAINS = ['example.com', 'example.net', 'example.org'];
+// Provider-owned onboarding senders are useful for a first dashboard test but
+// are not a production identity for SmartWeb or its customers.
+const SHARED_ONBOARDING_MAIL_DOMAINS = ['resend.dev'];
+const NON_PUBLIC_MAIL_DOMAIN_SUFFIXES = [
+  '.example',
+  '.internal',
+  '.invalid',
+  '.lan',
+  '.local',
+  '.localhost',
+  '.test',
+];
+const DEVELOPMENT_EMAIL_DELIVERY_HASH_KEY =
+  '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+
+export type ProductionMailConfigurationIssue =
+  'INVALID_FROM_ADDRESS' | 'NON_PUBLIC_FROM_DOMAIN' | 'SANDBOX_SMTP_HOST';
+
+const PRODUCTION_MAIL_CONFIGURATION_MESSAGES: Record<
+  ProductionMailConfigurationIssue,
+  string
+> = {
+  INVALID_FROM_ADDRESS:
+    'SMTP_FROM must contain a valid email address in production.',
+  NON_PUBLIC_FROM_DOMAIN:
+    'SMTP_FROM must use a non-placeholder public domain in production.',
+  SANDBOX_SMTP_HOST:
+    'SMTP_HOST cannot use a sandbox SMTP service in production.',
+};
+
+export class ProductionMailConfigurationError extends Error {
+  constructor(readonly issue: ProductionMailConfigurationIssue) {
+    super(PRODUCTION_MAIL_CONFIGURATION_MESSAGES[issue]);
+    this.name = ProductionMailConfigurationError.name;
+  }
+}
+
+export function assertProductionMailConfiguration(input: {
+  host: string;
+  from: string;
+}): void {
+  const host = input.host.trim().toLowerCase().replace(/\.$/, '');
+  if (SANDBOX_SMTP_HOSTS.has(host))
+    throw new ProductionMailConfigurationError('SANDBOX_SMTP_HOST');
+
+  assertProductionMailSender(input.from);
+}
+
+export function assertProductionMailSender(from: string): void {
+  const domain = mailDomain(from);
+  if (!domain)
+    throw new ProductionMailConfigurationError('INVALID_FROM_ADDRESS');
+  if (!isPublicMailDomain(domain))
+    throw new ProductionMailConfigurationError('NON_PUBLIC_FROM_DOMAIN');
+}
+
+function mailDomain(from: string): string | null {
+  if (/[\r\n]/.test(from)) return null;
+  const trimmed = from.trim();
+  const bracketedAddress = trimmed.match(/<\s*([^<>]+)\s*>$/)?.[1];
+  const address = (bracketedAddress ?? trimmed).trim();
+  const match = address.match(/^[^@\s<>]+@([^@\s<>]+)$/);
+  return match?.[1].toLowerCase().replace(/\.$/, '') ?? null;
+}
+
+function isPublicMailDomain(domain: string): boolean {
+  if (
+    !/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/.test(
+      domain,
+    )
+  )
+    return false;
+  if (
+    [...PLACEHOLDER_MAIL_DOMAINS, ...SHARED_ONBOARDING_MAIL_DOMAINS].some(
+      (placeholder) =>
+        domain === placeholder || domain.endsWith(`.${placeholder}`),
+    )
+  )
+    return false;
+  return !NON_PUBLIC_MAIL_DOMAIN_SUFFIXES.some((suffix) =>
+    domain.endsWith(suffix),
+  );
+}
+
 function requireValue(value: string | undefined, name: string): string {
   if (!value?.trim()) throw new Error(`${name} is required.`);
   return value.trim();
@@ -11,6 +97,52 @@ function validateDuration(value: string, name: string): string {
   if (!/^\d+[smhd]$/.test(value))
     throw new Error(`${name} must use a value such as 15m, 24h or 30d.`);
   return value;
+}
+
+function validateEmailDeliveryPreviousHashKeys(
+  raw: string,
+  currentVersion: number,
+  production: boolean,
+): string {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    throw new Error(
+      'EMAIL_DELIVERY_HASH_PREVIOUS_KEYS must be a JSON object of version to 64-hex key.',
+    );
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    throw new Error(
+      'EMAIL_DELIVERY_HASH_PREVIOUS_KEYS must be a JSON object of version to 64-hex key.',
+    );
+
+  for (const [rawVersion, key] of Object.entries(value)) {
+    const version = Number(rawVersion);
+    if (
+      !/^[1-9][0-9]*$/.test(rawVersion) ||
+      !Number.isSafeInteger(version) ||
+      version > 2_147_483_647 ||
+      typeof key !== 'string' ||
+      !/^[a-f0-9]{64}$/i.test(key)
+    )
+      throw new Error(
+        'EMAIL_DELIVERY_HASH_PREVIOUS_KEYS must be a JSON object of version to 64-hex key.',
+      );
+    if (version >= currentVersion)
+      throw new Error(
+        'EMAIL_DELIVERY_HASH_PREVIOUS_KEYS versions must be lower than the current hash-key version.',
+      );
+    if (
+      production &&
+      (key.toLowerCase() === DEVELOPMENT_EMAIL_DELIVERY_HASH_KEY ||
+        /^([a-f0-9])\1{63}$/i.test(key))
+    )
+      throw new Error(
+        'EMAIL_DELIVERY_HASH_PREVIOUS_KEYS must contain only high-entropy production secrets.',
+      );
+  }
+  return raw;
 }
 
 export function validateEnvironment(input: Environment): Environment {
@@ -24,11 +156,25 @@ export function validateEnvironment(input: Environment): Environment {
   const language = env.DEFAULT_LANGUAGE ?? 'az';
   if (!LANGUAGES.includes(language as (typeof LANGUAGES)[number]))
     throw new Error('DEFAULT_LANGUAGE must be az, en or ru.');
+  const simulatedAccountCheckout =
+    env.PLATFORM_ACCOUNT_SIMULATED_CHECKOUT_ENABLED ?? 'false';
+  if (
+    simulatedAccountCheckout !== 'true' &&
+    simulatedAccountCheckout !== 'false'
+  )
+    throw new Error(
+      'PLATFORM_ACCOUNT_SIMULATED_CHECKOUT_ENABLED must be true or false.',
+    );
+  if (nodeEnv === 'production' && simulatedAccountCheckout === 'true')
+    throw new Error(
+      'PLATFORM_ACCOUNT_SIMULATED_CHECKOUT_ENABLED cannot be true in production.',
+    );
 
   env.NODE_ENV = nodeEnv;
   env.PORT = String(port);
   env.API_PREFIX = (env.API_PREFIX ?? 'api').replace(/^\/+|\/+$/g, '');
   env.DEFAULT_LANGUAGE = language;
+  env.PLATFORM_ACCOUNT_SIMULATED_CHECKOUT_ENABLED = simulatedAccountCheckout;
   const platformBaseDomain = (env.PLATFORM_BASE_DOMAIN ?? 'localhost')
     .trim()
     .toLowerCase()
@@ -115,6 +261,10 @@ export function validateEnvironment(input: Environment): Environment {
   boundedInteger('RETENTION_AUDIT_DAYS', 365, 30, 3650);
   boundedInteger('RETENTION_LOGIN_HISTORY_DAYS', 180, 7, 3650);
   boundedInteger('RETENTION_DELETED_FILE_DAYS', 7, 1, 3650);
+  boundedInteger('RETENTION_EMAIL_DELIVERY_DAYS', 90, 1, 3650);
+  boundedInteger('RETENTION_EMAIL_EVENT_DAYS', 180, 1, 3650);
+  boundedInteger('SMTP_CONFIGURATION_VERSION', 1, 1, 2_147_483_647);
+  boundedInteger('EMAIL_DELIVERY_HASH_KEY_VERSION', 1, 1, 2_147_483_647);
   boundedInteger('DOMAIN_VERIFICATION_COOLDOWN_SECONDS', 30, 5, 3600);
   env.PLATFORM_BASE_DOMAIN ??= 'localhost';
   env.DOMAIN_CNAME_TARGET ??= `domains.${env.PLATFORM_BASE_DOMAIN}`;
@@ -131,6 +281,18 @@ export function validateEnvironment(input: Environment): Environment {
     throw new Error(
       'PLATFORM_SECRETS_MASTER_KEY must contain exactly 64 hexadecimal characters.',
     );
+  if (
+    env.EMAIL_DELIVERY_HASH_KEY !== undefined &&
+    !/^[a-f0-9]{64}$/i.test(env.EMAIL_DELIVERY_HASH_KEY)
+  )
+    throw new Error(
+      'EMAIL_DELIVERY_HASH_KEY must contain exactly 64 hexadecimal characters.',
+    );
+  env.EMAIL_DELIVERY_HASH_PREVIOUS_KEYS = validateEmailDeliveryPreviousHashKeys(
+    env.EMAIL_DELIVERY_HASH_PREVIOUS_KEYS ?? '{}',
+    Number(env.EMAIL_DELIVERY_HASH_KEY_VERSION),
+    nodeEnv === 'production',
+  );
   const fileMaxSize = Number(env.FILE_MAX_SIZE_BYTES ?? 10 * 1024 * 1024);
   const fileUrlTtl = Number(env.FILE_SIGNED_URL_TTL_SECONDS ?? 300);
   const fileApplicationQuota = Number(
@@ -157,6 +319,14 @@ export function validateEnvironment(input: Environment): Environment {
   env.FILE_APPLICATION_QUOTA_BYTES = String(fileApplicationQuota);
   env.FILE_SIGNED_URL_TTL_SECONDS = String(fileUrlTtl);
   env.APP_FRONTEND_URL ??= 'http://localhost:3001';
+  let frontendUrl: URL;
+  try {
+    frontendUrl = new URL(env.APP_FRONTEND_URL);
+  } catch {
+    throw new Error('APP_FRONTEND_URL must be a valid absolute URL.');
+  }
+  if (nodeEnv === 'production' && frontendUrl.protocol !== 'https:')
+    throw new Error('APP_FRONTEND_URL must use HTTPS in production.');
   const passwordResetMinutes = Number(
     env.AUTH_PASSWORD_RESET_EXPIRES_MINUTES ?? 15,
   );
@@ -204,6 +374,11 @@ export function validateEnvironment(input: Environment): Environment {
     env.SMTP_FROM = requireValue(env.SMTP_FROM, 'SMTP_FROM');
     if (smtpSecure && smtpPort === 587)
       throw new Error('SMTP_SECURE must be false when SMTP_PORT is 587.');
+    if (nodeEnv === 'production')
+      assertProductionMailConfiguration({
+        host: env.SMTP_HOST,
+        from: env.SMTP_FROM,
+      });
   }
 
   const googleEnabled = env.GOOGLE_OAUTH_ENABLED === 'true';
@@ -236,9 +411,6 @@ export function validateEnvironment(input: Environment): Environment {
       throw new Error(
         'GOOGLE_CALLBACK_URL must end with /auth/google/callback.',
       );
-    const frontend = new URL(env.APP_FRONTEND_URL);
-    if (nodeEnv === 'production' && frontend.protocol !== 'https:')
-      throw new Error('APP_FRONTEND_URL must use HTTPS for production OAuth.');
   }
   env.TWO_FACTOR_ENCRYPTION_KEY ??=
     '8b4b6f6f3f8bd912225f95162054275676f18e2423e9f325735f9f076c61ae1e';
@@ -291,6 +463,18 @@ export function validateEnvironment(input: Environment): Environment {
       env.PLATFORM_SECRETS_MASTER_KEY,
       'PLATFORM_SECRETS_MASTER_KEY',
     );
+    env.EMAIL_DELIVERY_HASH_KEY = requireValue(
+      env.EMAIL_DELIVERY_HASH_KEY,
+      'EMAIL_DELIVERY_HASH_KEY',
+    );
+    if (
+      env.EMAIL_DELIVERY_HASH_KEY.toLowerCase() ===
+        DEVELOPMENT_EMAIL_DELIVERY_HASH_KEY ||
+      /^([a-f0-9])\1{63}$/i.test(env.EMAIL_DELIVERY_HASH_KEY)
+    )
+      throw new Error(
+        'EMAIL_DELIVERY_HASH_KEY must be a unique high-entropy production secret.',
+      );
     env.FILE_SIGNING_SECRET = requireValue(
       env.FILE_SIGNING_SECRET,
       'FILE_SIGNING_SECRET',
@@ -308,6 +492,7 @@ export function validateEnvironment(input: Environment): Environment {
     env.JWT_ACCESS_SECRET ??= 'development-access-secret-do-not-use';
     env.JWT_REFRESH_SECRET ??= 'development-refresh-secret-do-not-use';
     env.FILE_SIGNING_SECRET ??= 'development-file-signing-secret-do-not-use';
+    env.EMAIL_DELIVERY_HASH_KEY ??= DEVELOPMENT_EMAIL_DELIVERY_HASH_KEY;
   }
   return env;
 }

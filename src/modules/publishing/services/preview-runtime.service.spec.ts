@@ -92,6 +92,7 @@ describe('PreviewRuntimeService surface isolation', () => {
       application: {
         deletedAt: null,
         status: ApplicationStatus.DRAFT_ONLY,
+        workspace: { deletedAt: null },
       },
     });
     prisma.previewToken.updateMany.mockResolvedValue({ count: 1 });
@@ -159,6 +160,28 @@ describe('PreviewRuntimeService surface isolation', () => {
       application: {
         deletedAt: new Date(),
         status: ApplicationStatus.ARCHIVED,
+        workspace: { deletedAt: null },
+      },
+    });
+
+    await expect(service.bootstrap('az', rawToken)).rejects.toMatchObject({
+      response: { code: 'PREVIEW_TOKEN_NOT_FOUND' },
+    });
+    expect(compiler.snapshot).not.toHaveBeenCalled();
+    expect(prisma.previewToken.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects preview access after the parent workspace is soft-deleted', async () => {
+    prisma.previewToken.findUnique.mockResolvedValue({
+      id: 'token-id',
+      applicationId: 'application-id',
+      draftRevision: 5,
+      expiresAt: new Date(Date.now() + 60_000),
+      revokedAt: null,
+      application: {
+        deletedAt: null,
+        status: ApplicationStatus.DRAFT_ONLY,
+        workspace: { deletedAt: new Date() },
       },
     });
 
@@ -179,6 +202,7 @@ describe('PreviewRuntimeService surface isolation', () => {
       application: {
         deletedAt: null,
         status: ApplicationStatus.SUSPENDED,
+        workspace: { deletedAt: null },
       },
     });
 

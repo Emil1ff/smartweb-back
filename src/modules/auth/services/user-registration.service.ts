@@ -3,6 +3,7 @@ import type { Prisma } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import type { LanguageCode } from '@/common/i18n/translations';
 import type { RegisterDto } from '@/modules/auth/dto/credentials/register.dto';
+import { personalBillingAccountKey } from '@/modules/billing/platform-billing-account-key';
 
 export type PreparedUserRegistration = {
   username: string;
@@ -39,7 +40,7 @@ export class UserRegistrationService {
     if (!defaultRole) throw new Error('Default role is not configured.');
     if (!freePlan) throw new Error('FREE billing plan is not configured.');
 
-    return tx.user.create({
+    const user = await tx.user.create({
       data: {
         username: input.username,
         email: input.email,
@@ -55,7 +56,15 @@ export class UserRegistrationService {
         roles: { create: { roleId: defaultRole.id } },
         settings: { create: { languageId: languageRecord?.id } },
         notificationPreferences: { create: {} },
-        platformSubscription: {
+      },
+    });
+    await tx.platformBillingAccount.create({
+      data: {
+        key: personalBillingAccountKey(user.id),
+        type: 'PERSONAL',
+        name: `${user.username} personal`,
+        ownerUserId: user.id,
+        subscription: {
           create: {
             planId: freePlan.id,
             status: 'ACTIVE',
@@ -64,5 +73,6 @@ export class UserRegistrationService {
         },
       },
     });
+    return user;
   }
 }

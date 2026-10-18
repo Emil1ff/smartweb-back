@@ -13,6 +13,7 @@ import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-
 import { ApplicationRuntimePolicyService } from '@/modules/application-access/policies/application-runtime-policy.service';
 import type { RecordRelationInputDto } from '@/modules/records/dto/record.dto';
 import { RecordAccessService } from '@/modules/records/services/record-access.service';
+import type { PublishedSchemaSnapshot } from '@/modules/publishing/services/publishing-compiler.service';
 
 @Injectable()
 export class RecordRelationService {
@@ -30,6 +31,7 @@ export class RecordRelationService {
       recordId: string;
       relations: RecordRelationInputDto[];
       scope: Awaited<ReturnType<ApplicationRuntimePolicyService['resolve']>>;
+      schema: PublishedSchemaSnapshot;
       requireComplete?: boolean;
     },
   ) {
@@ -43,15 +45,12 @@ export class RecordRelationService {
         `Relation ${duplicate.key} is repeated.`,
       );
     if (input.requireComplete) {
-      const required = await tx.dataRelation.findMany({
-        where: {
-          applicationId: input.applicationId,
-          targetModelId: input.modelId,
-          required: true,
-          deletedAt: null,
-        },
-        select: { targetKey: true },
-      });
+      const required = input.schema.relations.filter(
+        (relation) =>
+          relation.targetModelId === input.modelId &&
+          relation.required &&
+          relation.deletedAt === null,
+      );
       const supplied = new Map(
         input.relations.map(({ key, recordIds }) => [key, recordIds]),
       );
@@ -65,20 +64,14 @@ export class RecordRelationService {
         );
     }
     for (const relationInput of input.relations) {
-      const relation = await tx.dataRelation.findFirst({
-        where: {
-          applicationId: input.applicationId,
-          deletedAt: null,
-          OR: [
-            { sourceModelId: input.modelId, sourceKey: relationInput.key },
-            { targetModelId: input.modelId, targetKey: relationInput.key },
-          ],
-        },
-        include: {
-          sourceModel: { select: { key: true, ownershipMode: true } },
-          targetModel: { select: { key: true, ownershipMode: true } },
-        },
-      });
+      const relation = input.schema.relations.find(
+        (candidate) =>
+          candidate.deletedAt === null &&
+          ((candidate.sourceModelId === input.modelId &&
+            candidate.sourceKey === relationInput.key) ||
+            (candidate.targetModelId === input.modelId &&
+              candidate.targetKey === relationInput.key)),
+      );
       if (!relation)
         this.invalid(
           'RECORD_RELATION_NOT_FOUND',
@@ -111,9 +104,14 @@ export class RecordRelationService {
           'REQUIRED_RELATION_MISSING',
           `Relation ${relationInput.key} requires a related record.`,
         );
-      const relatedModel = currentIsSource
-        ? relation.targetModel
-        : relation.sourceModel;
+      const relatedModel = input.schema.models.find(
+        ({ id }) => id === relatedModelId,
+      );
+      if (!relatedModel)
+        this.invalid(
+          'RECORD_RELATION_MODEL_NOT_PUBLISHED',
+          'The related model is not part of the active release.',
+        );
       const relatedPermissionCode = `${relatedModel.key}.View`;
       this.runtime.assertPermission(input.scope, relatedPermissionCode);
       const relatedRecordScopes = (input.scope.recordScopes[
@@ -189,9 +187,22 @@ export class RecordRelationService {
     applicationId: string,
     recordId: string,
     actorId: string,
+    schema: PublishedSchemaSnapshot,
   ) {
     const visited = new Set<string>();
-    await this.deleteNode(tx, applicationId, recordId, actorId, visited);
+    const deleteBehaviors = new Map(
+      schema.relations
+        .filter(({ deletedAt }) => deletedAt === null)
+        .map(({ id, onDelete }) => [id, onDelete]),
+    );
+    await this.deleteNode(
+      tx,
+      applicationId,
+      recordId,
+      actorId,
+      visited,
+      deleteBehaviors,
+    );
     return [...visited];
   }
 
@@ -201,6 +212,7 @@ export class RecordRelationService {
     recordId: string,
     actorId: string,
     visited: Set<string>,
+    deleteBehaviors: ReadonlyMap<string, RelationDeleteBehavior>,
   ) {
     if (visited.has(recordId)) return;
     if (visited.size >= 100)
@@ -211,10 +223,12 @@ export class RecordRelationService {
     visited.add(recordId);
     const outgoing = await tx.recordRelation.findMany({
       where: { applicationId, sourceRecordId: recordId },
-      include: { relation: true },
+      select: { relationId: true, targetRecordId: true },
     });
     const restricted = outgoing.find(
-      ({ relation }) => relation.onDelete === RelationDeleteBehavior.RESTRICT,
+      ({ relationId }) =>
+        (deleteBehaviors.get(relationId) ?? RelationDeleteBehavior.RESTRICT) ===
+        RelationDeleteBehavior.RESTRICT,
     );
     if (restricted)
       throw new ConflictException({
@@ -222,13 +236,16 @@ export class RecordRelationService {
         message: 'Record is referenced by a RESTRICT relation.',
       });
     for (const edge of outgoing) {
-      if (edge.relation.onDelete === RelationDeleteBehavior.CASCADE)
+      if (
+        deleteBehaviors.get(edge.relationId) === RelationDeleteBehavior.CASCADE
+      )
         await this.deleteNode(
           tx,
           applicationId,
           edge.targetRecordId,
           actorId,
           visited,
+          deleteBehaviors,
         );
     }
     await tx.recordRelation.deleteMany({

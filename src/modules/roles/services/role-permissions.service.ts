@@ -16,6 +16,9 @@ import { AuthzCacheService } from '@/modules/permissions/services/authz-cache.se
 import { PermissionCatalogSupportService } from '@/modules/permissions/services/permission-catalog-support.service';
 import { ReplaceRolePermissionsDto } from '@/modules/roles/dto/role.dto';
 
+const SECURITY_PERMISSION_PREFIXES = ['Roles.', 'Permissions.', 'Modules.'];
+const SECURITY_PERMISSION_CODES = new Set(['Users.AssignRole']);
+
 @Injectable()
 export class RolePermissionsService {
   constructor(
@@ -59,6 +62,11 @@ export class RolePermissionsService {
         code: 'ROLE_ROOT_IMMUTABLE',
         message: 'Root permissions are virtual and cannot be changed.',
       });
+    if (role.isSystem && !actor.isRoot)
+      throw new ForbiddenException({
+        code: 'ROLE_SYSTEM_PERMISSIONS_PROTECTED',
+        message: 'Only Root can change permissions on a system role.',
+      });
     if (!actor.isRoot) {
       const actorRoles = await this.prisma.userRole.findMany({
         where: { userId: actor.id, role: { isActive: true } },
@@ -72,21 +80,34 @@ export class RolePermissionsService {
           message: 'You cannot manage an equal or higher priority role.',
         });
     }
-    const permissions = await this.prisma.permission.findMany({
-      where: {
-        id: { in: dto.permissionIds },
-        isActive: true,
-        module: { isActive: true },
-      },
-      select: { id: true, code: true },
-    });
-    if (permissions.length !== dto.permissionIds.length)
-      throw new NotFoundException({
-        code: 'PERMISSION_NOT_FOUND',
-        message: 'One or more active permissions were not found.',
-      });
-    const { updated, userIds } = await this.prisma.$transaction(
+    const { updated, userIds, permissions } = await this.prisma.$transaction(
       async (tx) => {
+        const permissions = await tx.permission.findMany({
+          where: {
+            id: { in: dto.permissionIds },
+            isActive: true,
+            module: { isActive: true },
+          },
+          select: { id: true, code: true },
+        });
+        if (permissions.length !== dto.permissionIds.length)
+          throw new NotFoundException({
+            code: 'PERMISSION_NOT_FOUND',
+            message: 'One or more active permissions were not found.',
+          });
+        const before = await tx.rolePermission.findMany({
+          where: { roleId },
+          select: {
+            permissionId: true,
+            permission: { select: { code: true } },
+          },
+        });
+        await this.assertDelegation(
+          tx,
+          actor,
+          before.map(({ permission }) => permission.code),
+          permissions,
+        );
         const locked = await tx.role.updateMany({
           where: { id: roleId, version: dto.version },
           data: { version: { increment: 1 } },
@@ -96,10 +117,6 @@ export class RolePermissionsService {
             code: 'RESOURCE_VERSION_CONFLICT',
             message: 'Role was changed by another request.',
           });
-        const before = await tx.rolePermission.findMany({
-          where: { roleId },
-          select: { permissionId: true },
-        });
         await tx.rolePermission.deleteMany({ where: { roleId } });
         if (permissions.length)
           await tx.rolePermission.createMany({
@@ -144,7 +161,7 @@ export class RolePermissionsService {
         const updated = await tx.role.findUniqueOrThrow({
           where: { id: roleId },
         });
-        return { updated, userIds };
+        return { updated, userIds, permissions };
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
@@ -169,5 +186,54 @@ export class RolePermissionsService {
         message: 'Role was not found.',
       });
     return role;
+  }
+
+  private async assertDelegation(
+    tx: Prisma.TransactionClient,
+    actor: AuthenticatedUser,
+    currentCodes: string[],
+    requested: Array<{ id: string; code: string }>,
+  ): Promise<void> {
+    if (actor.isRoot) return;
+    if (
+      currentCodes.some((code) => this.securitySensitive(code)) ||
+      requested.some(({ code }) => this.securitySensitive(code))
+    )
+      throw new ForbiddenException({
+        code: 'ROLE_SECURITY_SENSITIVE_PERMISSIONS_PROTECTED',
+        message:
+          'Only Root can create or change a security-administration role.',
+      });
+    if (!requested.length) return;
+    const actorPermissions = await tx.rolePermission.findMany({
+      where: {
+        permissionId: { in: requested.map(({ id }) => id) },
+        role: {
+          isActive: true,
+          users: { some: { userId: actor.id } },
+        },
+        permission: { isActive: true, module: { isActive: true } },
+      },
+      select: { permissionId: true },
+    });
+    const grantedIds = new Set(
+      actorPermissions.map(({ permissionId }) => permissionId),
+    );
+    const deniedCodes = requested
+      .filter(({ id }) => !grantedIds.has(id))
+      .map(({ code }) => code);
+    if (deniedCodes.length)
+      throw new ForbiddenException({
+        code: 'ROLE_PERMISSION_DELEGATION_FORBIDDEN',
+        message: 'You can grant only your own effective permissions.',
+        errors: [{ permissionCodes: deniedCodes }],
+      });
+  }
+
+  private securitySensitive(code: string): boolean {
+    return (
+      SECURITY_PERMISSION_CODES.has(code) ||
+      SECURITY_PERMISSION_PREFIXES.some((prefix) => code.startsWith(prefix))
+    );
   }
 }

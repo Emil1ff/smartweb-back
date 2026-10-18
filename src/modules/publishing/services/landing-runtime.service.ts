@@ -17,7 +17,7 @@ import {
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { LandingRuntimePresenter } from '@/modules/publishing/services/landing-runtime.presenter';
-import type { PublishingSnapshot } from '@/modules/publishing/services/publishing-compiler.service';
+import { hydratePublishedRelease } from '@/modules/publishing/services/published-release';
 import type { CreateLandingSubmissionDto } from '@/modules/publishing/dto/landing-submission.dto';
 import {
   PublicLandingEventType,
@@ -284,7 +284,11 @@ export class LandingRuntimeService {
     applicationId: string,
   ) {
     const application = await this.prisma.application.findFirst({
-      where: { id: applicationId, deletedAt: null },
+      where: {
+        id: applicationId,
+        deletedAt: null,
+        workspace: { deletedAt: null },
+      },
       select: {
         status: true,
         publishedVersion: true,
@@ -300,7 +304,10 @@ export class LandingRuntimeService {
       },
     });
     if (!application)
-      this.missing('LANDING_RUNTIME_NOT_FOUND', 'Landing runtime content was not found.');
+      this.missing(
+        'LANDING_RUNTIME_NOT_FOUND',
+        'Landing runtime content was not found.',
+      );
     if (
       application.status !== ApplicationStatus.ACTIVE ||
       application.publishedVersion < 1
@@ -316,14 +323,24 @@ export class LandingRuntimeService {
           version: application.publishedVersion,
         },
       },
-      select: { snapshot: true, version: true },
+      select: {
+        uiSnapshot: true,
+        schemaSnapshot: true,
+        capabilityManifest: true,
+        version: true,
+      },
     });
     if (!version)
       this.missing(
         'LANDING_NOT_PUBLISHED',
         'Landing is not published for this application.',
       );
-    const snapshot = version.snapshot as unknown as PublishingSnapshot;
+    const snapshot = hydratePublishedRelease(version);
+    if (!snapshot)
+      this.missing(
+        'LANDING_NOT_PUBLISHED',
+        'Landing is not published for this application.',
+      );
     const landing = snapshot.landingSite;
     if (!landing?.enabled)
       this.missing(
@@ -365,12 +382,11 @@ export class LandingRuntimeService {
   }
 
   private missing(
-    code =
-      'LANDING_RUNTIME_NOT_FOUND' as
-        | 'LANDING_RUNTIME_NOT_FOUND'
-        | 'LANDING_NOT_PUBLISHED'
-        | 'LANDING_NOT_ENABLED'
-        | 'LANDING_ACCESS_REQUIRED',
+    code = 'LANDING_RUNTIME_NOT_FOUND' as
+      | 'LANDING_RUNTIME_NOT_FOUND'
+      | 'LANDING_NOT_PUBLISHED'
+      | 'LANDING_NOT_ENABLED'
+      | 'LANDING_ACCESS_REQUIRED',
     message = 'Landing runtime content was not found.',
   ): never {
     throw new NotFoundException({ code, message });

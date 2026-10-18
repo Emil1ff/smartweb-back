@@ -10,13 +10,13 @@ import { PrismaService } from '@/database/prisma.service';
 import { AUTH_MAIL_QUEUE } from '@/modules/auth/queues/auth-mail.types';
 import { AuthMailProcessor } from '@/modules/auth/queues/processors/auth-mail.processor';
 import type { Queue } from 'bullmq';
+import { AuthFixtureFactory } from './fixtures/auth-fixture.factory';
 
 describe('Auth API (e2e)', () => {
   let app: INestApplication;
   let prisma: PrismaService;
   let mailQueue: Queue;
-  const createdUserIds: string[] = [];
-  const suffix = `${Date.now()}${Math.floor(Math.random() * 10000)}`;
+  let fixtures: AuthFixtureFactory;
 
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] })
@@ -36,31 +36,13 @@ describe('Auth API (e2e)', () => {
     app.useGlobalFilters(new HttpExceptionFilter());
     await app.init();
     prisma = app.get(PrismaService);
+    fixtures = new AuthFixtureFactory(prisma);
+    await fixtures.reset(['authflow', 'qrmobile', 'twofactor']);
     mailQueue = app.get<Queue>(getQueueToken(AUTH_MAIL_QUEUE));
   });
 
   afterAll(async () => {
-    if (createdUserIds.length) {
-      for (const userId of createdUserIds) {
-        await prisma.outboxEvent.deleteMany({
-          where: {
-            OR: [
-              { aggregateId: userId },
-              { payload: { path: ['userId'], equals: userId } },
-            ],
-          },
-        });
-      }
-      await prisma.auditLog.deleteMany({
-        where: {
-          OR: [
-            { userId: { in: createdUserIds } },
-            { resourceId: { in: createdUserIds } },
-          ],
-        },
-      });
-      await prisma.user.deleteMany({ where: { id: { in: createdUserIds } } });
-    }
+    await fixtures.cleanup();
     await mailQueue.drain(true);
     await mailQueue.close();
     await app.close();
@@ -69,13 +51,12 @@ describe('Auth API (e2e)', () => {
   const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 
   async function register(label: string) {
-    const email = `${label}.${suffix}@example.test`;
-    const password = 'Temporary12345!';
+    const { email, password, username } = fixtures.credentials(label);
     const response = await request(app.getHttpServer())
       .post('/api/en/auth/register')
-      .send({ username: `${label}${suffix}`, email, password })
+      .send({ username, email, password })
       .expect(201);
-    createdUserIds.push(response.body.data.user.id as string);
+    fixtures.trackUser(response.body.data.user.id as string);
     return {
       email,
       password,
@@ -117,7 +98,7 @@ describe('Auth API (e2e)', () => {
       .expect(202);
     await request(app.getHttpServer())
       .post('/api/en/auth/verify-email/request')
-      .send({ email: `missing.${suffix}@example.test` })
+      .send({ email: fixtures.credentials('missing-verify').email })
       .expect(202);
     const verifyJob = (
       await mailQueue.getJobs([
@@ -147,7 +128,7 @@ describe('Auth API (e2e)', () => {
       .expect(202);
     await request(app.getHttpServer())
       .post('/api/en/auth/forgot-password')
-      .send({ email: `missing.${suffix}@example.test` })
+      .send({ email: fixtures.credentials('missing-reset').email })
       .expect(202);
     const resetJob = (
       await mailQueue.getJobs([

@@ -192,38 +192,11 @@ export class AuthService {
           data: { failedLoginCount: 0, lockoutEnd: null, isLocked: false },
         });
       }
-      const challenge = await this.twoFactorChallenges.create({
-        userId: user.id,
+      return this.createTwoFactorLoginChallenge(
         language,
-        device: loginDto.device,
-      });
-      await this.prisma.$transaction(async (tx) => {
-        await tx.auditLog.create({
-          data: {
-            userId: user.id,
-            action: 'AUTH_2FA_CHALLENGE_CREATED',
-            resource: 'User',
-            resourceId: user.id,
-            ipAddress: this.requestContext.get()?.ip,
-            status: 'SUCCESS',
-          },
-        });
-        await this.outbox.record(tx, {
-          type: 'iam.auth.2fa_challenge_created.v1',
-          aggregateType: 'User',
-          aggregateId: user.id,
-          userId: user.id,
-        });
-      });
-      return buildLocalizedResponse(language, {
-        success: true,
-        messageKey: 'auth.2fa.login.required',
-        data: {
-          requiresTwoFactor: true,
-          challengeToken: challenge.token,
-          expiresIn: challenge.expiresIn,
-        },
-      });
+        user.id,
+        loginDto.device,
+      );
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -314,6 +287,13 @@ export class AuthService {
       const user = await tx.user.findFirstOrThrow({
         where: { id: userId, isActive: true, deletedAt: null },
       });
+      const twoFactor = await tx.twoFactorSecret.findUnique({
+        where: { userId: user.id },
+        select: { enabled: true },
+      });
+      if (twoFactor?.enabled)
+        return { requiresTwoFactor: true as const, userId: user.id };
+
       const issued = await this.tokens.issue(tx, user, language);
       await this.createLoginHistory(
         tx,
@@ -338,12 +318,54 @@ export class AuthService {
         aggregateId: issued.tokens.sessionId,
         userId: user.id,
       });
-      return issued;
+      return { requiresTwoFactor: false as const, issued };
     });
 
+    if (result.requiresTwoFactor)
+      return this.createTwoFactorLoginChallenge(language, result.userId);
+
     return this.successResponse(language, 'auth.login.success', {
-      user: this.mapUser(result.user),
-      tokens: result.tokens,
+      user: this.mapUser(result.issued.user),
+      tokens: result.issued.tokens,
+    });
+  }
+
+  private async createTwoFactorLoginChallenge(
+    language: LanguageCode,
+    userId: string,
+    device?: DeviceInfoDto,
+  ): Promise<AuthActionResponse> {
+    const challenge = await this.twoFactorChallenges.create({
+      userId,
+      language,
+      device,
+    });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.auditLog.create({
+        data: {
+          userId,
+          action: 'AUTH_2FA_CHALLENGE_CREATED',
+          resource: 'User',
+          resourceId: userId,
+          ipAddress: this.requestContext.get()?.ip,
+          status: 'SUCCESS',
+        },
+      });
+      await this.outbox.record(tx, {
+        type: 'iam.auth.2fa_challenge_created.v1',
+        aggregateType: 'User',
+        aggregateId: userId,
+        userId,
+      });
+    });
+    return buildLocalizedResponse(language, {
+      success: true,
+      messageKey: 'auth.2fa.login.required',
+      data: {
+        requiresTwoFactor: true,
+        challengeToken: challenge.token,
+        expiresIn: challenge.expiresIn,
+      },
     });
   }
 

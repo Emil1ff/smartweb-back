@@ -2,6 +2,10 @@ import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import { request as httpRequest } from 'node:http';
+import {
+  cleanupAuditBillingAccounts,
+  grantAuditPlan,
+} from './lib/platform-account-audit-fixture.mjs';
 
 const baseUrl =
   process.env.HOSTED_RUNTIME_AUDIT_BASE_URL ?? 'http://127.0.0.1:3000/api';
@@ -137,20 +141,22 @@ async function cleanup() {
     await prisma.loginHistory.deleteMany({
       where: { userId: { in: state.users } },
     });
+    await cleanupAuditBillingAccounts(prisma, state.users);
     await prisma.user.deleteMany({ where: { id: { in: state.users } } });
   }
 }
 
 async function main() {
   const owner = await register('owner');
+  await grantAuditPlan(prisma, owner.id);
   const outsider = await register('outsider');
   const ownerWorkspace = await workspace(owner, 'owner');
   const slug = `public-${runId}`;
   const host = `${slug}.${platformBaseDomain}`;
   const publicResult = await application(owner, ownerWorkspace, slug, 'PUBLIC');
   const publicId = publicResult.payload.data.application.id;
-  const mapping = await prisma.domainMapping.findUnique({
-    where: { hostname: host },
+  const mapping = await prisma.domainMapping.findFirst({
+    where: { hostname: host, deletedAt: null },
   });
   assert(
     mapping?.applicationId === publicId && mapping.isPrimary,
@@ -166,8 +172,8 @@ async function main() {
 
   await request('GET', '/az/runtime/bootstrap', { host, expected: [404] });
   await publish(owner, publicId);
-  const publishedState = await prisma.domainMapping.findUnique({
-    where: { hostname: host },
+  const publishedState = await prisma.domainMapping.findFirst({
+    where: { hostname: host, deletedAt: null },
     include: { application: true },
   });
   assert(
@@ -238,11 +244,35 @@ async function main() {
   });
 
   const outsiderWorkspace = await workspace(outsider, 'outsider');
-  await request('POST', `/az/workspaces/${outsiderWorkspace}/applications`, {
-    token: outsider.token,
-    expected: [409],
-    body: { name: 'collision', slug, visibility: 'PUBLIC', panelName: 'Main' },
+  const collisionResult = await request(
+    'POST',
+    `/az/workspaces/${outsiderWorkspace}/applications`,
+    {
+      token: outsider.token,
+      expected: [201],
+      body: {
+        name: 'collision',
+        slug,
+        visibility: 'PUBLIC',
+        panelName: 'Main',
+      },
+    },
+  );
+  const collisionApplication = collisionResult.payload.data.application;
+  assert(
+    collisionApplication.slug !== slug &&
+      collisionApplication.slug.startsWith(`${slug}-`),
+    'Global application slug collision was not resolved with a suffix',
+    collisionApplication,
+  );
+  const originalMapping = await prisma.domainMapping.findFirst({
+    where: { hostname: host, deletedAt: null },
   });
+  assert(
+    originalMapping?.applicationId === publicId,
+    'Slug collision replaced the existing platform domain reservation',
+    originalMapping,
+  );
 
   await prisma.domainMapping.update({
     where: { id: mapping.id },

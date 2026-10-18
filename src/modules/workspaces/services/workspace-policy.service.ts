@@ -21,11 +21,13 @@ export class WorkspacePolicyService {
     actor: AuthenticatedUser,
     id: string,
     roles?: WorkspaceMemberRole[],
+    includeDeleted = false,
   ) {
     const workspace = await this.repository.findAccessible(
       actor.id,
       actor.isRoot,
       id,
+      includeDeleted,
     );
     if (!workspace)
       throw new NotFoundException({

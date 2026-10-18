@@ -138,6 +138,15 @@ Hər builder mutation `application_drafts.revision++`, aggregate version və aud
 
 Publish pipeline `STATE-TRANSACTIONS-EVENTS.md`-də normativdir.
 
+Hazırkı sync publish boundary-si `PublishedVersion` sətrində eyni release formatı ilə
+`uiSnapshot`, `schemaSnapshot` və `capabilityManifest` proyeksiyalarını, həmçinin geriyə
+uyğun tam `snapshot` envelope-unu bir transaction-da yaradır. `expectedRevision` draft
+lock-u və application `publishedVersion` compare-and-swap paralel publish-i qoruyur.
+Release sətri DB trigger-i ilə append-only-dir: mövcud release update edilmir, yeni
+version yaradılır. Parent application mövcud olduğu müddətdə direct release delete də
+bloklanır; application purge zamanı FK cascade release tarixçəsini lifecycle ilə birlikdə
+təmizləyə bilir. Migration əvvəlki version-ları eyni formatda backfill edir.
+
 Preview frontend-i Studio shell-i olmadan həmin runtime renderer-i açır və fixed preview banner göstərir. Banner
 daxilində publish action-u yalnız valid builder authentication ilə işləyir; raw preview capability təkbaşına
 publish səlahiyyəti vermir. Publish uğurlu olduqda domain event eyni tabda published bootstrap-a keçidi başladır,
@@ -154,7 +163,7 @@ GET /api/runtime/panels/{panelSlug}/pages/{pageSlug}
 GET /api/runtime/models/{modelKey}/schema
 ```
 
-Bootstrap domain/application/publishedVersion resolve edir, user membership/access, theme, locales, allowed panels, navigation, system-page routes və CSRF/session metadata qaytarır. Builder draft məlumatı sızmır.
+Bootstrap domain/application/publishedVersion resolve edir, user membership/access, theme, locales, allowed panels, navigation, system-page routes və CSRF/session metadata qaytarır. UI runtime yalnız release-in `uiSnapshot` proyeksiyasını, record/file/relation schema resolver-ləri yalnız həmin active version-un `schemaSnapshot` proyeksiyasını oxuyur. Hosted context, public site discovery və public-registration brand metadata-sı (`name`, `slug`, `defaultLanguage`, `theme`) də həmin `uiSnapshot`-dan gəlir; `/sites/{slug}` lookup-u live Application slug-u deyil, current release UI slug-ını seçir. Beləliklə draft slug publish-dən əvvəl route yaratmır və əvvəlki published URL işləyir. `visibility`, access və registration mode kimi təhlükəsizlik state-ləri isə request vaxtında canlı application authority-sindən yoxlanılır. Capability runtime config və binding-lər üçün eyni pinned release-in `capabilityManifest`-ini istifadə edir; bootstrap başlayan anda seçilmiş version request boyunca dəyişmir və paralel publish UI `N` ilə capability `N+1` qarışığı yarada bilmir. Hər request-də cari installation identity/status-un hələ `ACTIVE` olmasını per-application revocation sərhədi, platform disable policy-sini isə authoritative global kill-switch kimi ayrıca yoxlayır. Builder draft məlumatı növbəti publish-ə qədər runtime-a sızmır; malformed release proyeksiyası fail-closed cavablanır.
 
 ## Runtime records
 

@@ -21,6 +21,7 @@ import {
 } from '@/modules/users/mappers/user.mapper';
 import { UserPolicyService } from '@/modules/users/services/user-policy.service';
 import { PermissionCatalogSupportService } from '@/modules/permissions/services/permission-catalog-support.service';
+import { personalBillingAccountKey } from '@/modules/billing/platform-billing-account-key';
 
 @Injectable()
 export class UsersService {
@@ -123,6 +124,14 @@ export class UsersService {
     const passwordHash = await bcrypt.hash(dto.password, 12);
     try {
       const id = await this.prisma.$transaction(async (tx) => {
+        const freePlan = await tx.billingPlan.findFirst({
+          where: { code: 'FREE', status: 'ACTIVE' },
+        });
+        if (!freePlan)
+          throw new NotFoundException({
+            code: 'FREE_PLAN_NOT_CONFIGURED',
+            message: 'The SmartWeb FREE plan is not configured.',
+          });
         const user = await tx.user.create({
           data: {
             username,
@@ -143,6 +152,21 @@ export class UsersService {
                 roleId: role.id,
                 assignedBy: actor.id,
               })),
+            },
+          },
+        });
+        await tx.platformBillingAccount.create({
+          data: {
+            key: personalBillingAccountKey(user.id),
+            type: 'PERSONAL',
+            name: `${user.username} personal`,
+            ownerUserId: user.id,
+            subscription: {
+              create: {
+                planId: freePlan.id,
+                status: 'ACTIVE',
+                currentPeriodStart: new Date(),
+              },
             },
           },
         });

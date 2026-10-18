@@ -9,6 +9,7 @@ import {
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { ApplicationRuntimePolicyService } from '@/modules/application-access/policies/application-runtime-policy.service';
+import { publishedSchemaSnapshot } from '@/modules/publishing/services/published-release';
 
 type Field = Prisma.DataFieldGetPayload<Record<string, never>>;
 export type RecordPermissionAction =
@@ -29,44 +30,47 @@ export class RecordSchemaService {
   ) {
     const scope = await this.runtime.resolve(actor, applicationId);
     const { application } = scope;
-    if (application.status !== ApplicationStatus.ACTIVE)
+    if (
+      application.status !== ApplicationStatus.ACTIVE ||
+      application.publishedVersion < 1
+    )
       throw new BadRequestException({
         code: 'APPLICATION_NOT_ACTIVE',
         message: 'Application records are available only after publishing.',
       });
-    const model = await this.prisma.dataModel.findFirst({
+    const release = await this.prisma.publishedVersion.findUnique({
       where: {
-        applicationId,
-        key: modelKey,
-        status: DataModelStatus.ACTIVE,
-        deletedAt: null,
-      },
-      include: {
-        fields: {
-          where: { isDeprecated: false },
-          orderBy: [{ order: 'asc' }, { id: 'asc' }],
+        applicationId_version: {
+          applicationId,
+          version: application.publishedVersion,
         },
       },
+      select: { schemaSnapshot: true, version: true },
     });
+    const schema = publishedSchemaSnapshot(release?.schemaSnapshot);
+    if (!schema)
+      throw new BadRequestException({
+        code: 'RUNTIME_RELEASE_SCHEMA_MISSING',
+        message: 'The active application release has no valid schema.',
+      });
+    const model = schema.models.find(
+      (item) =>
+        item.key === modelKey &&
+        item.status === DataModelStatus.ACTIVE &&
+        item.deletedAt === null,
+    );
     if (!model)
       throw new BadRequestException({
         code: 'RUNTIME_MODEL_NOT_ACTIVE',
         message:
           'The model must be published and active before storing records.',
       });
-    const relations = await this.prisma.dataRelation.findMany({
-      where: {
-        applicationId,
-        deletedAt: null,
-        OR: [{ sourceModelId: model.id }, { targetModelId: model.id }],
-      },
-      select: {
-        sourceModelId: true,
-        targetModelId: true,
-        sourceKey: true,
-        targetKey: true,
-      },
-    });
+    const relations = schema.relations.filter(
+      (relation) =>
+        relation.deletedAt === null &&
+        (relation.sourceModelId === model.id ||
+          relation.targetModelId === model.id),
+    );
     const relationKeys = new Set(
       relations.map((relation) =>
         relation.sourceModelId === model.id
@@ -79,6 +83,8 @@ export class RecordSchemaService {
       fields: model.fields.filter(({ key }) => !relationKeys.has(key)),
     };
     const permissionCode = `${model.key}.${action}`;
+    if (action === 'Create' || action === 'Update' || action === 'Delete')
+      this.runtime.assertMutationAccess(scope);
     this.runtime.assertPermission(scope, permissionCode);
     return {
       application,
@@ -87,6 +93,8 @@ export class RecordSchemaService {
       membership: scope.membership,
       recordScopes: scope.recordScopes[permissionCode] ?? [],
       runtimeScope: scope,
+      schema,
+      releaseVersion: release!.version,
     };
   }
 

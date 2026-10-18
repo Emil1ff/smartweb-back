@@ -36,10 +36,16 @@ export class WorkspaceRepository {
     });
   }
 
-  findAccessible(userId: string, isRoot: boolean, id: string) {
+  findAccessible(
+    userId: string,
+    isRoot: boolean,
+    id: string,
+    includeDeleted = false,
+  ) {
     return this.prisma.workspace.findFirst({
       where: {
         id,
+        ...(includeDeleted ? {} : { deletedAt: null }),
         ...(isRoot
           ? {}
           : { memberships: { some: { userId, isActive: true } } }),

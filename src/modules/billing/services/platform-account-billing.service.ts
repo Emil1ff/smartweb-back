@@ -4,12 +4,12 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
   BillingPlanStatus,
   PaymentProviderMode,
   PaymentProviderStatus,
   PaymentTransactionStatus,
-  Prisma,
   WorkspaceSubscriptionStatus,
 } from '@prisma/client';
 import { randomUUID } from 'crypto';
@@ -21,18 +21,28 @@ import {
 } from '@/common/i18n/translations';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import type { StartPlatformAccountCheckoutDto } from '@/modules/billing/dto/billing.dto';
+import { PlatformBillingAccountService } from '@/modules/billing/services/platform-billing-account.service';
+import { WorkspaceEntitlementService } from '@/modules/billing/services/workspace-entitlement.service';
 
 @Injectable()
 export class PlatformAccountBillingService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly context: RequestContextService,
+    private readonly config: ConfigService,
+    private readonly accounts: PlatformBillingAccountService,
+    private readonly entitlements: WorkspaceEntitlementService,
   ) {}
 
   async overview(lang: string, actor: AuthenticatedUser) {
-    const subscription = await this.ensureSubscription(actor.id);
+    const account = await this.accounts.requirePersonal(actor.id);
+    const storedSubscription = await this.ensureSubscription(account.id);
+    const effective = await this.entitlements.resolveBillingAccount(
+      account.id,
+      account,
+    );
     const payments = await this.prisma.platformAccountPayment.findMany({
-      where: { userId: actor.id },
+      where: { billingAccountId: account.id },
       include: {
         plan: true,
         provider: { select: { key: true, displayName: true, mode: true } },
@@ -41,8 +51,15 @@ export class PlatformAccountBillingService {
       take: 25,
     });
     return this.response(lang, 'billing.account.overview.retrieved', {
-      subscription,
-      entitlements: subscription.plan.entitlements,
+      billingAccount: {
+        id: account.id,
+        type: account.type,
+        name: account.name,
+      },
+      subscription: effective.subscription,
+      effectivePlan: effective.plan,
+      entitlements: effective.entitlements,
+      storedSubscription,
       payments,
     });
   }
@@ -52,17 +69,28 @@ export class PlatformAccountBillingService {
     actor: AuthenticatedUser,
     dto: StartPlatformAccountCheckoutDto,
   ) {
+    const account = await this.accounts.requirePersonal(actor.id);
     const result = await this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`${actor.id}:platform-account-checkout`})) IS NULL AS locked`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`${account.id}:platform-account-checkout`})) IS NULL AS locked`;
+      await this.entitlements.lockBillingAccount(tx, account.id);
       const existing = await tx.platformAccountPayment.findUnique({
         where: { idempotencyKey: dto.idempotencyKey },
         include: { plan: true, provider: true, subscription: true },
       });
       if (existing) {
-        if (existing.userId !== actor.id)
+        if (existing.billingAccountId !== account.id)
           throw new ConflictException({
             code: 'BILLING_IDEMPOTENCY_KEY_CONFLICT',
             message: 'This idempotency key belongs to another checkout.',
+          });
+        if (
+          existing.plan.code !== dto.planCode ||
+          existing.provider.key !== dto.providerKey
+        )
+          throw new ConflictException({
+            code: 'BILLING_IDEMPOTENCY_REQUEST_MISMATCH',
+            message:
+              'This idempotency key was already used for a different plan or provider.',
           });
         return { payment: existing, existing: true };
       }
@@ -98,13 +126,19 @@ export class PlatformAccountBillingService {
           message:
             'Live checkout is not configured yet. Root must activate a provider with real credentials.',
         });
+      this.assertSimulatedCheckoutEnabled();
+      await this.entitlements.assertBillingAccountPlanChange(
+        tx,
+        account.id,
+        plan,
+      );
 
       const now = new Date();
       const periodEnd = this.periodEnd(now, plan.interval);
       const subscription = await tx.platformAccountSubscription.upsert({
-        where: { userId: actor.id },
+        where: { billingAccountId: account.id },
         create: {
-          userId: actor.id,
+          billingAccountId: account.id,
           planId: plan.id,
           status: WorkspaceSubscriptionStatus.ACTIVE,
           currentPeriodStart: now,
@@ -121,7 +155,8 @@ export class PlatformAccountBillingService {
       });
       const payment = await tx.platformAccountPayment.create({
         data: {
-          userId: actor.id,
+          billingAccountId: account.id,
+          initiatedByUserId: actor.id,
           subscriptionId: subscription.id,
           planId: plan.id,
           providerId: provider.id,
@@ -143,6 +178,7 @@ export class PlatformAccountBillingService {
             resource: 'PlatformAccountSubscription',
             resourceId: subscription.id,
             newValue: {
+              billingAccountId: account.id,
               planCode: plan.code,
               simulated: true,
               providerKey: provider.key,
@@ -157,6 +193,7 @@ export class PlatformAccountBillingService {
             aggregateType: 'PlatformAccountSubscription',
             aggregateId: subscription.id,
             payload: {
+              billingAccountId: account.id,
               userId: actor.id,
               planCode: plan.code,
               paymentId: payment.id,
@@ -182,28 +219,33 @@ export class PlatformAccountBillingService {
     );
   }
 
-  private async ensureSubscription(userId: string) {
-    const current = await this.prisma.platformAccountSubscription.findUnique({
-      where: { userId },
-      include: { plan: true },
-    });
-    if (current) return current;
-    const free = await this.prisma.billingPlan.findFirst({
-      where: { code: 'FREE', status: BillingPlanStatus.ACTIVE },
-    });
-    if (!free)
-      throw new NotFoundException({
-        code: 'FREE_PLAN_NOT_CONFIGURED',
-        message: 'The SmartWeb FREE plan is not configured.',
+  private async ensureSubscription(billingAccountId: string) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.accounts.lock(tx, billingAccountId);
+      const current = await tx.platformAccountSubscription.findUnique({
+        where: { billingAccountId },
+        include: { plan: true },
       });
-    return this.prisma.platformAccountSubscription.create({
-      data: {
-        userId,
-        planId: free.id,
-        status: WorkspaceSubscriptionStatus.ACTIVE,
-        currentPeriodStart: new Date(),
-      },
-      include: { plan: true },
+      if (current) return current;
+      const free = await tx.billingPlan.findFirst({
+        where: { code: 'FREE', status: BillingPlanStatus.ACTIVE },
+      });
+      if (!free)
+        throw new NotFoundException({
+          code: 'FREE_PLAN_NOT_CONFIGURED',
+          message: 'The SmartWeb FREE plan is not configured.',
+        });
+      return tx.platformAccountSubscription.upsert({
+        where: { billingAccountId },
+        update: {},
+        create: {
+          billingAccountId,
+          planId: free.id,
+          status: WorkspaceSubscriptionStatus.ACTIVE,
+          currentPeriodStart: new Date(),
+        },
+        include: { plan: true },
+      });
     });
   }
 
@@ -212,6 +254,21 @@ export class PlatformAccountBillingService {
     if (interval === 'YEARLY') end.setUTCFullYear(end.getUTCFullYear() + 1);
     else end.setUTCMonth(end.getUTCMonth() + 1);
     return end;
+  }
+
+  private assertSimulatedCheckoutEnabled(): void {
+    const environment = this.config.get<string>('NODE_ENV', 'development');
+    const configured = this.config.get<string | boolean>(
+      'PLATFORM_ACCOUNT_SIMULATED_CHECKOUT_ENABLED',
+      'false',
+    );
+    const enabled = configured === true || configured === 'true';
+    if (environment === 'production' || !enabled)
+      throw new UnprocessableEntityException({
+        code: 'SIMULATED_PLATFORM_CHECKOUT_DISABLED',
+        message:
+          'Simulated account checkout is disabled. Configure a live payment provider for production billing.',
+      });
   }
 
   private response(

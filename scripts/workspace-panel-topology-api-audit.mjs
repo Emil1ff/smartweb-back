@@ -1,6 +1,10 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
+import {
+  cleanupAuditBillingAccounts,
+  grantAuditPlan,
+} from './lib/platform-account-audit-fixture.mjs';
 
 const baseUrl =
   process.env.WORKSPACE_TOPOLOGY_AUDIT_BASE_URL ?? 'http://127.0.0.1:3000/api';
@@ -98,12 +102,14 @@ async function cleanup() {
     await prisma.auditLog.deleteMany({
       where: { userId: { in: state.userIds } },
     });
+    await cleanupAuditBillingAccounts(prisma, state.userIds);
     await prisma.user.deleteMany({ where: { id: { in: state.userIds } } });
   }
 }
 
 async function main() {
   const owner = await register();
+  await grantAuditPlan(prisma, owner.id);
   const multiWorkspace = await createWorkspace(
     owner.token,
     'multi',
@@ -331,39 +337,42 @@ async function main() {
   );
   state.aggregateIds.push(replacement.data.application.id);
 
-  const { payload: personalResult } = await request(
+  const { payload: personalResult } = await request('POST', '/az/workspaces', {
+    token: owner.token,
+    expected: [201],
+    body: {
+      name: `Personal topology ${runId}`,
+      slug: `personal-topology-${runId}`,
+      type: 'PERSONAL',
+      panelMode: 'SINGLE',
+    },
+  });
+  state.workspaceIds.push(personalResult.data.workspace.id);
+  state.aggregateIds.push(personalResult.data.workspace.id);
+  const { payload: secondPersonal } = await request(
     'POST',
     '/az/workspaces',
     {
       token: owner.token,
       expected: [201],
       body: {
-        name: `Personal topology ${runId}`,
-        slug: `personal-topology-${runId}`,
-        type: 'PERSONAL',
-        panelMode: 'SINGLE',
-      },
-    },
-  );
-  state.workspaceIds.push(personalResult.data.workspace.id);
-  state.aggregateIds.push(personalResult.data.workspace.id);
-  const { payload: personalConflict } = await request(
-    'POST',
-    '/az/workspaces',
-    {
-      token: owner.token,
-      expected: [409],
-      body: {
-        name: `Conflicting personal topology ${runId}`,
+        name: `Second personal topology ${runId}`,
         type: 'PERSONAL',
         panelMode: 'MULTIPLE',
       },
     },
   );
+  state.workspaceIds.push(secondPersonal.data.workspace.id);
+  state.aggregateIds.push(secondPersonal.data.workspace.id);
   assert(
-    personalConflict.code === 'WORKSPACE_PANEL_MODE_IMMUTABLE',
-    'Personal workspace idempotency silently changed immutable topology',
-    personalConflict,
+    secondPersonal.data.workspace.id !== personalResult.data.workspace.id &&
+      secondPersonal.data.workspace.panelMode === 'MULTIPLE' &&
+      personalResult.data.workspace.panelMode === 'SINGLE',
+    'Independent personal workspaces did not preserve their own immutable topology',
+    {
+      first: personalResult.data.workspace,
+      second: secondPersonal.data.workspace,
+    },
   );
 
   console.log(`\nWorkspace topology API audit passed: ${checks}/${checks}`);

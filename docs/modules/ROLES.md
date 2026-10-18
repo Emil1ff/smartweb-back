@@ -10,6 +10,8 @@
 - [x] System/default role mutation qorumalari
 - [x] Operator priority escalation qorumasi
 - [x] Atomik full-set role-permission `PUT`
+- [x] Actor effective-permission delegation ceiling-i və Root explicit bypass
+- [x] System və security-administration role-permission qoruması
 - [x] Aktiv permission/module yoxlamasi ve grantedBy/grantedAt
 - [x] Affected-user authz cache invalidation
 - [x] Audit log ve transactional Outbox event
@@ -91,6 +93,10 @@ RolePermissions rows = 0
 - System role silinmir; icazəli presentation field-ləri ayrıca allow-list ilə update edilir.
 - İstifadəçisi olan normal rol hard delete edilmir; deactivate edilir və ya əvvəlcə migration planı tələb olunur.
 - Operator öz maximum priority-sinə bərabər/yüksək rolu yarada və idarə edə bilməz.
+- Root xaric operator rola yalnız öz aktiv rollarından, aktiv permission və aktiv module-dan gələn effektiv
+  permission-ları verə bilər. Yoxlama replacement transaction-ının içində aparılır.
+- Root xaric operator system role-un permission set-ini və `Roles.*`, `Permissions.*`, `Modules.*` və
+  `Users.AssignRole` permission-u daşıyan security-administration rolunu dəyişə bilməz.
 - Priority dəyişməsi privilege escalation kimi audit olunur.
 - Role deactivate ediləndə assignment audit üçün qala bilər, amma effektiv authz-yə daxil edilmir.
 
@@ -145,6 +151,8 @@ RolePermissions rows = 0
 - Root update/delete/deactivate/permission mutation cəhdlərinin hamısı bloklanır.
 - Default rolu boş qoyan transition bloklanır.
 - Operator özündən yüksək priority rolunu dəyişə bilmir.
+- Operator özündə olmayan permission-u ötürə bilmir; Root bu ceiling-dən explicit istisnadır.
+- System və security-administration role permission mutation-u Root xaric actor üçün bloklanır.
 - Permission set dəyişəndə həmin rola sahib user-in növbəti request-i yeni authorization görür.
 
 ## Testlər

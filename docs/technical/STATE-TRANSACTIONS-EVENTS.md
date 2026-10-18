@@ -51,6 +51,23 @@ PublishJob QUEUED → VALIDATING → MIGRATING → COMPILING
 PublishedVersion ACTIVE → SUPERSEDED (immutable)
 ```
 
+### Transactional e-poçt delivery
+
+```text
+PENDING → DISPATCHING → ACCEPTED → SENT | DELAYED | DELIVERED
+    │          │             └────→ BOUNCED | COMPLAINED | SUPPRESSED | FAILED
+    │          └──── ambiguous provider result → retry window | UNCERTAIN
+    └──── material configuration rejection → BLOCKED
+```
+
+Provider-independent semantic preflight logical delivery-ni cari provider
+konfiqurasiyası resolve edilməzdən əvvəl deduplicate edir. DB-time lease və CAS
+olmadan provider çağırışı edilmir; ilk attempt provider və material
+configuration version-u pin edir. SMTP ambiguous dispatch avtomatik resend
+edilmir. Resend yalnız eyni provider idempotency key-i ilə konservativ pəncərədə
+retry olunur. Signed webhook lifecycle-i event-time guard ilə statusu geriyə
+çevirə bilməz. Tam kontrakt [EMAIL-DELIVERY.md](EMAIL-DELIVERY.md)-dədir.
+
 ## Kritik transaction-lar
 
 ### Last Platform Root
@@ -134,7 +151,11 @@ Cache failure allow yaratmır; source-of-truth DB fallback. Cache key həmişə 
 
 ## Background retry
 
-Outbox/mail/DNS/TLS/publish/file scan/purge job exponential backoff, max attempt, dead-letter/manual retry və stable error code saxlayır. Retry idempotentdir; side effect provider idempotency key istifadə edir.
+Outbox/mail/DNS/TLS/publish/file scan/purge job exponential backoff, max attempt,
+dead-letter/manual retry və stable error code saxlayır. Side effect yalnız həmin
+provider real idempotency zəmanəti verdikdə provider idempotency key ilə retry
+olunur. SMTP kimi remote idempotency verməyən mail provider-də dispatch nəticəsi
+məlum deyilsə delivery `UNCERTAIN` olur və avtomatik resend edilmir.
 
 ## Audit atomicity
 

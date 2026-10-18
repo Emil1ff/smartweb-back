@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -83,6 +84,7 @@ export class BookAppointmentDto {
 
 export enum AppointmentTransitionAction {
   CONFIRM = 'CONFIRM',
+  CHECK_IN = 'CHECK_IN',
   CANCEL = 'CANCEL',
   COMPLETE = 'COMPLETE',
   NO_SHOW = 'NO_SHOW',
@@ -116,6 +118,51 @@ export class AppointmentRuntimeQueryDto {
   @IsOptional()
   @IsUUID()
   panelId?: string;
+}
+
+export class ListAppointmentSlotsDto extends AppointmentRuntimeQueryDto {
+  @ApiProperty()
+  @IsUUID()
+  providerMembershipId!: string;
+
+  @ApiProperty({
+    example: '2026-08-05',
+    description: 'Calendar date in the capability timezone.',
+  })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  date!: string;
+
+  @ApiPropertyOptional({
+    description:
+      'Appointment being rescheduled. Its own reservation is excluded and its customer is used for conflict checks.',
+  })
+  @IsOptional()
+  @IsUUID()
+  appointmentId?: string;
+}
+
+export class RescheduleAppointmentDto {
+  @ApiProperty()
+  @IsInt()
+  @Min(1)
+  version!: number;
+
+  @ApiPropertyOptional({
+    description: 'Defaults to the appointment current provider.',
+  })
+  @IsOptional()
+  @IsUUID()
+  providerMembershipId?: string;
+
+  @ApiProperty({ example: '2026-08-05T10:00:00.000Z' })
+  @IsISO8601({ strict: true })
+  startAt!: string;
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
 }
 
 export class ListAppointmentsDto {

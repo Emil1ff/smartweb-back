@@ -2,6 +2,10 @@ import 'dotenv/config';
 import { createHash } from 'node:crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
+import {
+  cleanupAuditBillingAccounts,
+  grantAuditPlan,
+} from './lib/platform-account-audit-fixture.mjs';
 
 const baseUrl =
   process.env.APPLICATION_ACCESS_AUDIT_BASE_URL ?? 'http://127.0.0.1:3000/api';
@@ -84,8 +88,10 @@ async function cleanup() {
       where: { userId: { in: state.users } },
     });
   }
-  if (state.users.length)
+  if (state.users.length) {
+    await cleanupAuditBillingAccounts(prisma, state.users);
     await prisma.user.deleteMany({ where: { id: { in: state.users } } });
+  }
 }
 
 async function invite(applicationId, ownerToken, user, expiresInHours = 72) {
@@ -108,6 +114,7 @@ async function main() {
   const member = await register('member');
   const outsider = await register('outsider');
   const revokedUser = await register('revoked');
+  await grantAuditPlan(prisma, owner.id);
   const workspace = await request('POST', '/az/workspaces', {
     token: owner.token,
     expected: [201],

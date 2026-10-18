@@ -57,7 +57,7 @@ Kataloqda üç real əlavə provider mövcuddur:
 
 - `analytics.reports-export` `BETA`, `providerRegistered: true` və `installable: true` qaytarır;
 - installation `DRAFT → ACTIVE → SUSPENDED → UNINSTALLED` lifecycle-ını keçir;
-- panel və rol binding-ləri hər runtime sorğusunda yenidən yoxlanır;
+- publish olunmuş panel və rol binding-ləri hər runtime sorğusunda actor-a qarşı yenidən yoxlanır;
 - record engine-in model, rol, ownership və record-scope qaydaları saxlanılaraq CSV/JSON ixrac edilir;
 - ixrac limiti provider config-də `1–100` aralığında idarə olunur;
 - runtime endpoint təhlükəsiz məzmun, MIME tipi, fayl adı və sətir sayını qaytarır.
@@ -67,7 +67,7 @@ Kataloqda üç real əlavə provider mövcuddur:
 - bir modelə giriş yoxdursa onun mövcudluğu və qeydləri runtime istifadəçisinə sızdırılmır.
 - `scheduling.appointments` `BETA`, `providerRegistered: true` və `installable: true` qaytarır;
 - provider və customer rolları ayrıdır, moderator scope-u istəyə bağlıdır;
-- availability, slot hizalanması, rezervasiya, təsdiq, ləğv, tamamlanma və no-show lifecycle-ı işləkdir;
+- availability, generated slot, rezervasiya, təsdiq, vaxt dəyişmə, check-in, ləğv, tamamlanma və no-show lifecycle-ı işləkdir;
 - provider və customer üçün PostgreSQL advisory transaction lock paralel rezervasiyada yalnız bir qalibi təmin edir;
 - hər istifadəçi yalnız öz iştirak etdiyi randevuları, moderator və owner isə application üzrə bütün randevuları görür.
 
@@ -146,11 +146,57 @@ Runtime endpoint:
 POST /api/{lang}/applications/{applicationId}/runtime/capabilities/analytics.reports-export/export
 POST /api/{lang}/applications/{applicationId}/runtime/capabilities/search.application-search/search
 GET  /api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/providers
+GET  /api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/slots
 POST /api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/availability
 POST /api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/appointments
 GET  /api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/appointments
 PATCH /api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/appointments/{appointmentId}/status
+PATCH /api/{lang}/applications/{applicationId}/runtime/capabilities/scheduling.appointments/appointments/{appointmentId}/reschedule
 ```
+
+#### Appointment command və rezervasiya semantikası
+
+`GET .../slots` yalnız həmin anda mövcud olan server-generated slot-ların
+advisory görünüşüdür; slot oxuma əməliyyatı ayrıca hold yaratmır. Client sərbəst
+`datetime` göndərmir. `POST .../appointments` authoritative request command-dır:
+
+1. Provider və customer application membership-ləri, provider rol binding-i və
+   timezone/availability sərhədi transaction daxilində yenidən yoxlanıb lock edilir.
+2. Provider və customer üçün deterministik PostgreSQL advisory transaction lock
+   götürülür və overlap yenidən yoxlanır.
+3. Uğurlu command `PENDING` appointment yaradır. Bu status tentative TTL hold
+   deyil; cancel, reschedule və ya lifecycle tamamlanana qədər real rezervasiyadır.
+4. `PENDING`, `CONFIRMED` və `CHECKED_IN` appointment-lər provider/customer üçün
+   üst-üstə düşən başqa rezervasiyanı bloklayır.
+
+Slot-un local başlanğıcı və sonu capability timezone-da tam
+`slotMinutes` sərhədinə uyğun olmalıdır. DST gap/fold-dan keçən, real müddəti doğru
+olsa belə generated local slot-a uyğun gəlməyən ISO instant qəbul edilmir.
+
+Lifecycle state machine:
+
+```text
+PENDING ── confirm ──▶ CONFIRMED ── check-in ──▶ CHECKED_IN ── complete ──▶ COMPLETED
+   │                       │
+   └──── cancel ─────────▶ CANCELLED
+                           ├── cancel ─────────▶ CANCELLED
+                           └── no-show ────────▶ NO_SHOW
+```
+
+- `CONFIRM`, `CHECK_IN`, `COMPLETE` və `NO_SHOW` provider/moderator command-ləridir.
+- `CHECK_IN` default olaraq başlanğıcdan 30 dəqiqə əvvəl və bitişdən 30 dəqiqə
+  sonraya qədər icazəlidir; `checkInEarlyMinutes` və `checkInLateMinutes` config-i
+  ilə dəyişdirilə bilər.
+- `COMPLETE` yalnız `CHECKED_IN` vəziyyətindən və başlanğıcdan sonra mümkündür.
+- `NO_SHOW` yalnız `CONFIRMED` vəziyyətindən və başlanğıcdan sonra mümkündür.
+- `CANCELLED`, `COMPLETED` və `NO_SHOW` terminaldır və dəyişdirilə bilməz.
+- Reschedule yalnız `PENDING`/`CONFIRMED` üçün, appointment participant-ı və ya
+  moderator tərəfindən, `expected version` (`version`) və server-valid gələcək
+  slot ilə mümkündür. Uğurlu reschedule statusu `PENDING`-ə qaytarır və yenidən
+  provider təsdiqi tələb edir.
+- Request, reschedule və transition mutation-u, old/new audit snapshot-u və
+  outbox event-i eyni database transaction-da commit olunur. Reschedule event-i
+  köhnə/yeni provider, vaxt və statusu daşıyır.
 
 ### 4.3. PLANNED — 9 gələcək provider
 
@@ -207,7 +253,7 @@ Qaydalar:
 - Binding-lər yalnız `DRAFT` və ya `SUSPENDED` vəziyyətində dəyişə bilər.
 - `DRAFT` və `SUSPENDED` eligibility uğurlu olduqda `ACTIVE` ola bilər.
 - Yalnız `ACTIVE` installation `SUSPENDED` edilə bilər.
-- Suspend config və binding-ləri saxlayır, lakin live runtime çıxışını dərhal dayandırır.
+- Suspend config və binding-ləri saxlayır, live runtime identity/status revocation sərhədi ilə çıxışı dərhal dayandırır; config və binding dəyişiklikləri yalnız növbəti publish-də runtime-a keçir.
 - Uninstall binding-ləri silir, config-i purge edir və statusu `UNINSTALLED` edir.
 - Eyni application daxilində eyni `capabilityKey` üçün yalnız bir database sətri ola bilər.
 - Sonradan reinstall ediləndə həmin uninstalled sətir təhlükəsiz şəkildə yenidən `DRAFT` kimi istifadə olunur və version artırılır.
@@ -400,8 +446,10 @@ Runtime üçün application:
 - ən az bir publish versiyası olmalıdır;
 - private application üçün actor aktiv application membership-ə malik olmalıdır; root istisnadır;
 - public application-da autentifikasiya olunmuş, membership-i olmayan actor mövcud runtime policy-yə əsasən daxil ola bilər;
-- capability database-də hazırda `ACTIVE` olmalıdır;
-- capability actor-un panel və rol binding-lərinə uyğun olmalıdır.
+- capability active release manifest-də olmalıdır;
+- eyni `applicationId + installationId + capabilityKey` identity-si database-də hazırda `ACTIVE` qalmalıdır;
+- capability actor-un release-də publish olunmuş panel və rol binding-lərinə uyğun olmalıdır;
+- platform capability policy-si request vaxtında `DISABLED` olmamalıdır.
 
 ## 9. Eligibility nəticəsi
 
@@ -456,6 +504,9 @@ Publish zamanı capability üçün yalnız aşağıdakı təhlükəsiz descripto
   "key": "communication.video-calls",
   "version": 1,
   "displayName": "Onlayn konsultasiya",
+  "config": {
+    "slotMinutes": 30
+  },
   "panelIds": ["doctor-panel-uuid", "patient-panel-uuid"],
   "roleBindings": [
     {
@@ -466,9 +517,10 @@ Publish zamanı capability üçün yalnız aşağıdakı təhlükəsiz descripto
 }
 ```
 
+Release manifest-ə yalnız registry validator-dan keçmiş, raw secret qəbul etməyən provider config-i daxil edilir. Bu config provider-ə server daxilində verilir, runtime response-a birbaşa əlavə edilmir.
+
 Snapshot-a daxil edilmir:
 
-- installation `config`;
 - raw və ya managed credential məzmunu;
 - installer və updater ID-ləri;
 - status reason;
@@ -486,21 +538,23 @@ Publish compiler əlavə olaraq hər capability binding-i üçün bunları blokl
 - inactive və ya deleted role;
 - owner role binding.
 
-### 10.2. Canlı runtime və dərhal revocation
+### 10.2. Immutable runtime və dərhal revocation
 
-Publish snapshot keçmiş versiyanın immutable UI kontraktıdır. Lakin live capability icazəsi yalnız snapshot-a əsaslanmır. Runtime cari database vəziyyətində yalnız `ACTIVE` installation-ları query edir.
+Runtime capability config, panel ID-ləri və rol binding-lərini yalnız application-ın active `PublishedVersion.capabilityManifest` proyeksiyasından oxuyur. Installation cədvəli runtime konfiqurasiyasının mənbəyi deyil; oradan yalnız eyni application/key/id identity-sinin hələ `ACTIVE` qalması fail-closed revocation sərhədi kimi yoxlanılır. Platform capability policy-si də hər request-də authoritative database kill-switch kimi ayrıca oxunur.
 
 Bu hibrid qayda vacibdir:
 
-- capability publish edildikdən sonra suspend olunarsa köhnə snapshot-da descriptor qala bilər;
-- buna baxmayaraq runtime cari installation-u aktiv görmədiyi üçün manifest və bootstrap vermir;
-- təhlükəli capability-ni dayandırmaq üçün yenidən publish gözləmək lazım deyil.
+- draft config/binding/install dəyişiklikləri növbəti publish-ə qədər runtime-a sızmır;
+- application bootstrap başladıqda seçilmiş release version-u UI və capability manifest üçün request boyunca pinlənir; paralel publish iki version-u qarışdırmır;
+- capability publish edildikdən sonra suspend və ya uninstall olunarsa release descriptor-u dəyişməz qalır, amma cari identity `ACTIVE` olmadığı üçün manifest/bootstrap/provider əməliyyatı dərhal bloklanır;
+- Root platform policy-ni `DISABLED` etdikdə bütün application-lar dərhal bloklanır;
+- release, installation status və ya platform policy query-si uğursuz olarsa provider çağırılmır.
 
 Runtime panel filtrasiyası:
 
-- capability ən az bir uyğun aktiv dashboard panelinə bağlı olmalıdır;
-- `panelId` verilibsə məhz həmin binding uyğun gəlməlidir;
-- multi-panel RBAC tətbiqində qeyri-owner actor panel audience role-larından birinə sahib olmalıdır.
+- capability release manifest-də ən az bir uyğun publish olunmuş dashboard panelinə bağlı olmalıdır;
+- `panelId` verilibsə məhz həmin published binding uyğun gəlməlidir;
+- multi-panel RBAC tətbiqində qeyri-owner actor published panel audience role-larından birinə sahib olmalıdır.
 
 Runtime rol filtrasiyası:
 
@@ -687,7 +741,7 @@ Bir kataloq maddəsi `PLANNED`-dən real provider-ə yalnız aşağıdakı şər
 8. **Runtime təhlükəsizliyi:** manifest/bootstrap secret qaytarmır və qısaömürlü actor-scoped nəticə verir.
 9. **Concurrency:** session və state transition-lar idempotent və race-safe-dir.
 10. **Audit/outbox:** əhəmiyyətli mutation-lar audit və outbox yaradır.
-11. **Lifecycle cleanup:** suspend və uninstall live girişi dərhal kəsir, provider resursları təhlükəsiz bağlanır.
+11. **Lifecycle cleanup:** per-application suspend/uninstall identity/status revocation sərhədi ilə, platform disable isə global kill-switch ilə live girişi dərhal kəsir; provider resursları təhlükəsiz bağlanır.
 12. **Testlər:** unit, integration, tenant isolation, authorization, concurrency və real API audit keçir.
 13. **Swagger və sənədləşmə:** request/response və real məhdudiyyətlər kontraktda görünür.
 14. **Observability:** error, delivery/session state və provider failure-ları izlənir.
@@ -752,9 +806,9 @@ Yalnız bundan sonra `communication.video-calls` `BETA` edilə bilər.
 
 ### Mərhələ 5 — randevu və xatırlatma
 
-- availability və slot modeli;
-- booking/reschedule/cancel;
-- timezone və overlap qoruması;
+- [x] availability və server-generated bookable slot modeli;
+- [ ] booking/reschedule/cancel (booking və cancel hazırdır, reschedule qalır);
+- [x] timezone və provider/customer overlap qoruması;
 - video call ilə appointment əlaqəsi;
 - e-poçt/SMS/push reminder provider-ləri.
 
@@ -791,6 +845,7 @@ Hər mərhələdə bir provider tam graduation gate-lərindən keçirilmədən n
 - Panel və rol binding-ləri atomikdir.
 - Role binding record-level biznes əlaqəsini əvəz etmir.
 - Raw secret capability config-də saxlanmır.
-- Publish snapshot yalnız safe descriptor saxlayır.
-- Live database statusu suspend/uninstall zamanı dərhal revocation verir.
+- Publish release yalnız allow-listed config-li safe capability manifest saxlayır.
+- Live database yalnız installation identity/status revocation sərhədidir; config və binding mənbəyi deyil.
+- Per-application suspend/uninstall və platform policy disable dərhal revocation verir.
 - Hər provider ayrıca domain, security, concurrency və lifecycle testlərindən keçməlidir.

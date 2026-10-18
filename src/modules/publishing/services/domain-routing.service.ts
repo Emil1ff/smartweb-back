@@ -38,6 +38,7 @@ export class DomainRoutingService {
           status: ApplicationStatus.ACTIVE,
           publishedVersion: { gte: 1 },
           deletedAt: null,
+          workspace: { deletedAt: null },
         },
       },
       select: {
@@ -49,14 +50,9 @@ export class DomainRoutingService {
         applicationId: true,
         application: {
           select: {
-            workspaceId: true,
-            name: true,
-            slug: true,
             visibility: true,
             accessMode: true,
             registrationMode: true,
-            defaultLanguage: true,
-            theme: true,
             publishedVersion: true,
           },
         },

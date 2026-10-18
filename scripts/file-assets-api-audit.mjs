@@ -3,6 +3,10 @@ import { rm } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient } from '@prisma/client'
+import {
+  cleanupAuditBillingAccounts,
+  grantAuditPlan,
+} from './lib/platform-account-audit-fixture.mjs'
 
 const baseUrl = process.env.FILE_AUDIT_BASE_URL ?? 'http://127.0.0.1:3000/api'
 const runId = Date.now().toString().slice(-9)
@@ -121,6 +125,7 @@ async function cleanup() {
     await prisma.auditLog.deleteMany({
       where: { userId: { in: state.users } },
     })
+    await cleanupAuditBillingAccounts(prisma, state.users)
     await prisma.user.deleteMany({ where: { id: { in: state.users } } })
   }
 }
@@ -128,6 +133,7 @@ async function cleanup() {
 async function main() {
   const owner = await register('owner')
   const outsider = await register('outsider')
+  await grantAuditPlan(prisma, owner.id)
   const workspace = await request('POST', '/az/workspaces', {
     token: owner.token,
     expected: [201],

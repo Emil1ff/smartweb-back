@@ -18,12 +18,20 @@ PUBLIC       → açıq qeydiyyat + verification/rate limit
 ```
 
 Application öz login/register görünüşünü konfiqurasiya edir, credential və session mərkəzi IAM tərəfindən idarə olunur.
+Public registration info brand adı, slug və dili aktiv immutable release-dən
+qaytarır; publish-dən sonrakı draft metadata dəyişiklikləri növbəti publish-ə qədər
+login/register səthinə çıxmır. `registrationMode` və registration role isə təhlükəsiz
+immediate revoke üçün canlı application state-dən yoxlanılır.
 
 Public self-registration yalnız publish olunmuş və aktiv application üçün açılır. Yeni platform account-u ilə
 qeydiyyatda application membership `PENDING_VERIFICATION` yaranır və email təsdiqinə qədər runtime girişi
-almır. Email confirm membership-i eyni transaction daxilində aktivləşdirir. Artıq təsdiqlənmiş platform
-istifadəçisi login etdikdən sonra birbaşa self-join edə bilər. Əvvəl admin tərəfindən suspend/remove edilmiş
-membership public endpoint vasitəsilə reaktivasiya edilmir.
+almır. Email confirm activation-dan əvvəl membership, application və workspace row-larını lock edir;
+workspace/application silinibsə, application aktiv deyilsə, registration artıq `PUBLIC` deyilsə, cari
+published version yoxdursa və ya RBAC registration rolları artıq uyğun deyilsə membership aktivləşdirilmir.
+Belə membership `SUSPENDED` qalır, soft-delete edilmir və səbəb audit/outbox-a yazılır; buna görə owner onu
+idarəetmə səthində görüb yalnız explicit qərarla bərpa edə bilər. Artıq təsdiqlənmiş platform istifadəçisi
+login etdikdən sonra birbaşa self-join edə bilər. Əvvəl admin tərəfindən suspend/remove edilmiş membership
+public endpoint vasitəsilə reaktivasiya edilmir.
 
 ## SIMPLE mode
 

@@ -17,7 +17,9 @@ function isDocumentedOperation(value: unknown): value is DocumentedOperation {
 }
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  // Provider webhooks must be verified against the exact bytes received.
+  // Nest keeps the parsed body while exposing the original Buffer on req.rawBody.
+  const app = await NestFactory.create(AppModule, { rawBody: true });
   const configService = app.get(ConfigService);
   app.setGlobalPrefix(configService.get<string>('app.apiPrefix', 'api'));
   app.use(

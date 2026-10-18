@@ -24,7 +24,12 @@ export class ApplicationPolicyService {
     roles?: WorkspaceMemberRole[],
     includeDeleted = false,
   ) {
-    return this.requireWhere(actor, { id: applicationId }, roles, includeDeleted);
+    return this.requireWhere(
+      actor,
+      { id: applicationId },
+      roles,
+      includeDeleted,
+    );
   }
 
   async requireBySlug(
@@ -46,15 +51,16 @@ export class ApplicationPolicyService {
       where: {
         ...identity,
         ...(includeDeleted ? {} : { deletedAt: null }),
-        ...(actor.isRoot
-          ? {}
-          : {
-              workspace: {
+        workspace: {
+          deletedAt: null,
+          ...(actor.isRoot
+            ? {}
+            : {
                 memberships: {
                   some: { userId: actor.id, isActive: true },
                 },
-              },
-            }),
+              }),
+        },
       },
       include: {
         workspace: {

@@ -314,7 +314,13 @@ const DEFINITIONS: readonly CapabilityDefinition[] = [
         'Separate provider/customer roles and at least one panel are required.',
         'Требуются отдельные роли поставщика/клиента и как минимум одна панель.',
       ),
-      configKeys: ['timezone', 'slotMinutes', 'cancellationWindowMinutes'],
+      configKeys: [
+        'timezone',
+        'slotMinutes',
+        'cancellationWindowMinutes',
+        'checkInEarlyMinutes',
+        'checkInLateMinutes',
+      ],
     },
     'BETA',
   ),
@@ -578,7 +584,11 @@ const DEFINITIONS: readonly CapabilityDefinition[] = [
 @Injectable()
 export class CapabilityRegistryService implements OnModuleInit {
   private readonly providers = new Map<string, CapabilityProvider>();
-  /** Capability keys Root has marked DISABLED. Missing ⇒ enabled. */
+  /**
+   * Local catalog projection of Root-disabled keys. Missing ⇒ enabled.
+   * This is not a runtime authorization boundary: another API instance can
+   * update platform policy, so runtime execution checks the database directly.
+   */
   private readonly platformDisabled = new Set<string>();
 
   constructor(private readonly prisma: PrismaService) {}

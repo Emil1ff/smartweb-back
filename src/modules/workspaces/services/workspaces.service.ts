@@ -127,21 +127,30 @@ export class WorkspacesService {
           panelMode: deletedWithSameName.panelMode,
         },
       });
-    if (!actor.isRoot) {
-      await this.entitlements.assertAccountWorkspaceQuota(actor.id);
-      if (dto.panelMode === ApplicationPanelMode.MULTIPLE)
-        await this.entitlements.assertAccountFeatureEnabled(
-          actor.id,
-          'multi_panel.enabled',
-          'MULTI_PANEL_PLAN_REQUIRED',
-          'Çoxpanel iş sahəsi yaratmaq üçün SmartWeb planınızı yüksəldin.',
-        );
-    }
+    const billingAccount = await this.entitlements.requirePersonalAccount(
+      actor.id,
+    );
     const slug = dto.slug ?? this.generateSlug(dto.name);
     try {
       const id = await this.prisma.$transaction(async (tx) => {
+        await this.entitlements.lockBillingAccount(tx, billingAccount.id);
+        if (!actor.isRoot) {
+          await this.entitlements.assertBillingAccountWorkspaceQuota(
+            billingAccount.id,
+            tx,
+          );
+          if (dto.panelMode === ApplicationPanelMode.MULTIPLE)
+            await this.entitlements.assertBillingAccountFeatureEnabled(
+              billingAccount.id,
+              'multi_panel.enabled',
+              'MULTI_PANEL_PLAN_REQUIRED',
+              'Çoxpanel iş sahəsi yaratmaq üçün SmartWeb planınızı yüksəldin.',
+              tx,
+            );
+        }
         const workspace = await tx.workspace.create({
           data: {
+            billingAccountId: billingAccount.id,
             name: dto.name.trim(),
             slug,
             type: dto.type,
@@ -161,6 +170,12 @@ export class WorkspacesService {
             action: 'WORKSPACE_CREATED',
             resource: 'Workspace',
             resourceId: workspace.id,
+            newValue: {
+              billingAccountId: billingAccount.id,
+              type: dto.type,
+              panelMode: dto.panelMode,
+              quotaBypassed: actor.isRoot,
+            },
             ipAddress: this.context.get()?.ip,
             status: 'SUCCESS',
           },
@@ -173,8 +188,10 @@ export class WorkspacesService {
             payload: {
               workspaceId: workspace.id,
               ownerId: actor.id,
+              billingAccountId: billingAccount.id,
               type: dto.type,
               panelMode: dto.panelMode,
+              quotaBypassed: actor.isRoot,
             },
           },
         });
@@ -250,9 +267,13 @@ export class WorkspacesService {
   }
 
   async restore(lang: string, actor: AuthenticatedUser, id: string) {
-    const { workspace } = await this.policy.require(lang, actor, id, [
-      WorkspaceMemberRole.OWNER,
-    ]);
+    const { workspace } = await this.policy.require(
+      lang,
+      actor,
+      id,
+      [WorkspaceMemberRole.OWNER],
+      true,
+    );
     if (!workspace.deletedAt)
       throw new ConflictException({
         code: 'WORKSPACE_NOT_DELETED',
@@ -262,16 +283,48 @@ export class WorkspacesService {
         ),
       });
     await this.prisma.$transaction(async (tx) => {
-      await tx.workspace.update({
-        where: { id },
+      await this.entitlements.lockBillingAccount(
+        tx,
+        workspace.billingAccountId,
+      );
+      await this.lockWorkspace(tx, id);
+      if (!actor.isRoot) {
+        await this.entitlements.assertBillingAccountWorkspaceQuota(
+          workspace.billingAccountId,
+          tx,
+        );
+        if (workspace.panelMode === ApplicationPanelMode.MULTIPLE)
+          await this.entitlements.assertBillingAccountFeatureEnabled(
+            workspace.billingAccountId,
+            'multi_panel.enabled',
+            'MULTI_PANEL_PLAN_REQUIRED',
+            'Çoxpanel iş sahəsini bərpa etmək üçün SmartWeb planınızı yüksəldin.',
+            tx,
+          );
+      }
+      const restored = await tx.workspace.updateMany({
+        where: { id, deletedAt: { not: null } },
         data: { deletedAt: null, deletedBy: null, version: { increment: 1 } },
       });
+      if (restored.count !== 1)
+        throw new ConflictException({
+          code: 'WORKSPACE_NOT_DELETED',
+          message: translateMessage(
+            'workspaces.error.not_deleted',
+            resolveLanguage(lang),
+          ),
+        });
       await this.auditAndEvent(
         tx,
         actor.id,
         id,
         'restored',
         'WORKSPACE_RESTORED',
+        {
+          billingAccountId: workspace.billingAccountId,
+          quotaBypassed: actor.isRoot,
+        },
+        true,
       );
     });
     return this.detailWithMessage(lang, actor, id, 'workspaces.restored');
@@ -293,6 +346,14 @@ export class WorkspacesService {
     });
   }
 
+  private async lockWorkspace(tx: Prisma.TransactionClient, id: string) {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>`
+      SELECT "id" FROM "Workspace" WHERE "id" = ${id}::uuid FOR UPDATE
+    `;
+    if (!rows.length)
+      throw new ConflictException({ code: 'WORKSPACE_CHANGED' });
+  }
+
   private auditAndEvent(
     tx: Prisma.TransactionClient,
     actorId: string,
@@ -300,6 +361,7 @@ export class WorkspacesService {
     eventAction: string,
     auditAction: string,
     extra: Prisma.InputJsonObject = {},
+    includeExtraInAudit = false,
   ) {
     return Promise.all([
       tx.auditLog.create({
@@ -309,6 +371,10 @@ export class WorkspacesService {
           action: auditAction,
           resource: 'Workspace',
           resourceId: workspaceId,
+          newValue:
+            includeExtraInAudit && Object.keys(extra).length
+              ? extra
+              : undefined,
           ipAddress: this.context.get()?.ip,
           status: 'SUCCESS',
         },

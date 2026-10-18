@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
+import { randomUUID } from 'crypto';
 import {
   AUTH_MAIL_QUEUE,
   type AuthMailJob,
@@ -14,11 +15,6 @@ export class AuthMailProducer {
   ) {}
 
   enqueue(name: string, job: AuthMailJob) {
-    return this.queue.add(name, job, {
-      attempts: 5,
-      backoff: { type: 'exponential', delay: 1000 },
-      removeOnComplete: true,
-      removeOnFail: true,
-    });
+    return this.queue.add(name, job, { jobId: randomUUID() });
   }
 }

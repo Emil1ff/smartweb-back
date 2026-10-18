@@ -15,6 +15,7 @@
 | Records | records, relation edges, index values, files | API-BUILDER-RUNTIME |
 | Builder | drafts, pages, components, navigation | API-BUILDER-RUNTIME |
 | Publish | versions, jobs, preview tokens | API-BUILDER-RUNTIME |
+| Mail delivery | platform integrations, email deliveries/events | EMAIL-DELIVERY |
 | System | notifications, audit, outbox | bütün API sənədləri |
 
 ## Hər endpoint üçün Definition of Ready
@@ -56,6 +57,9 @@
 10. Custom domain verify→TLS→primary→branded login; Host poisoning/takeover bloklanır.
 11. SIMPLE→RBAC migration ownership itirmir; RBAC permission/record scope işləyir.
 12. Application soft delete domain/session/runtime access-i bağlayır; grace restore işləyir.
+13. Eyni mail job-un paralel/retry dispatch-i bir provider send-i yaradır;
+    ambiguous SMTP nəticəsi auto-resend edilmir, Resend webhook signature/replay,
+    erkən event reconciliation və terminal event ordering fail-closed yoxlanır.
 
 ## Açıq implementasiya ADR-ləri
 

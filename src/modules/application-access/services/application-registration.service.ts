@@ -29,6 +29,7 @@ import { ApplicationMutationService } from '@/modules/applications/services/appl
 import { ApplicationAccessPolicyService } from '@/modules/application-access/policies/application-access-policy.service';
 import type { UpdateApplicationRegistrationDto } from '@/modules/application-access/dto/application-access.dto';
 import { ApplicationRegistrationRoleService } from '@/modules/application-access/services/application-registration-role.service';
+import { publishedApplicationUiSnapshot } from '@/modules/publishing/services/published-release';
 
 @Injectable()
 export class ApplicationRegistrationService {
@@ -128,12 +129,26 @@ export class ApplicationRegistrationService {
 
   async info(lang: string, applicationId: string) {
     const application = await this.publicApplication(applicationId);
+    const release = await this.prisma.publishedVersion.findUnique({
+      where: {
+        applicationId_version: {
+          applicationId: application.id,
+          version: application.publishedVersion,
+        },
+      },
+      select: { uiSnapshot: true },
+    });
+    const snapshot = publishedApplicationUiSnapshot(
+      release?.uiSnapshot,
+      application.id,
+    )?.content;
+    if (!snapshot) this.unavailable();
     return this.response(lang, 'applicationAccess.registration.retrieved', {
       application: {
         id: application.id,
-        name: application.name,
-        slug: application.slug,
-        defaultLanguage: application.defaultLanguage,
+        name: snapshot.name,
+        slug: snapshot.slug,
+        defaultLanguage: snapshot.defaultLanguage,
         registrationMode: application.registrationMode,
         audienceRoleId: application.registrationRoleId,
       },
@@ -319,12 +334,11 @@ export class ApplicationRegistrationService {
         registrationMode: ApplicationRegistrationMode.PUBLIC,
         publishedVersion: { gt: 0 },
         deletedAt: null,
+        workspace: { deletedAt: null },
       },
       select: {
         id: true,
-        name: true,
-        slug: true,
-        defaultLanguage: true,
+        publishedVersion: true,
         registrationMode: true,
         registrationRoleId: true,
       },
@@ -347,15 +361,19 @@ export class ApplicationRegistrationService {
         registrationRoleId: string | null;
       }>
     >`
-      SELECT "id", "workspaceId", "accessMode", "panelMode", "publishedVersion",
-             "registrationRoleId"
-      FROM "Application"
-      WHERE "id" = ${applicationId}::uuid
-        AND "status" = 'ACTIVE'::"ApplicationStatus"
-        AND "registrationMode" = 'PUBLIC'::"ApplicationRegistrationMode"
-        AND "publishedVersion" > 0
-        AND "deletedAt" IS NULL
-      FOR SHARE
+      SELECT application."id", application."workspaceId",
+             application."accessMode", application."panelMode",
+             application."publishedVersion", application."registrationRoleId"
+      FROM "Application" application
+      INNER JOIN "Workspace" workspace
+        ON workspace."id" = application."workspaceId"
+      WHERE application."id" = ${applicationId}::uuid
+        AND application."status" = 'ACTIVE'::"ApplicationStatus"
+        AND application."registrationMode" = 'PUBLIC'::"ApplicationRegistrationMode"
+        AND application."publishedVersion" > 0
+        AND application."deletedAt" IS NULL
+        AND workspace."deletedAt" IS NULL
+      FOR SHARE OF application, workspace
     `;
     if (!rows.length) this.unavailable();
     return rows[0];

@@ -5,8 +5,9 @@
 SmartWeb-in kommersiya məntiqi resource adlarına deyil, sahiblik sərhədlərinə görə qurulur:
 
 ```text
-Account
-  └─ Workspace                 sahiblik + komanda + SaaS abunəsi
+User
+  └─ PlatformBillingAccount    sabit kommersiya authority-si + SaaS abunəsi
+      └─ Workspace             explicit billingAccountId + sahiblik + komanda
       └─ Canonical Application vahid məlumat modeli və auth sərhədi
           ├─ Landing           açıq tanıtım və qeydiyyata keçid
           ├─ Dashboard panels  admin/həkim/xəstə kimi auditoriyalar
@@ -20,7 +21,7 @@ canonical Application daxilində qalır.
 
 ## İki fərqli ödəniş konteksti
 
-1. **Platform billing** — Workspace sahibinin SmartWeb planı üçün ödədiyi məbləğ.
+1. **Platform billing** — explicit PlatformBillingAccount-un SmartWeb planı.
 2. **Application commerce** — yaradılmış tətbiqin öz müştərilərindən ödəniş alması.
 
 Bu iki kontekst eyni transaction, provider credential və webhook cədvəllərini
@@ -49,9 +50,12 @@ olunmalıdır; köhnə açarı dərhal silmək mövcud ciphertext-i oxunmaz edə
 
 ## Abunə və entitlement
 
-Subscription Workspace-ə aiddir. Ödənilməmiş upgrade mövcud planı dərhal əvəz
-etmir: invoice hədəf `planId`-ni saxlayır, plan yalnız uğurlu payment-dən sonra
-subscription-a keçirilir.
+SmartWeb platform subscription-u `PlatformBillingAccount`-a aiddir. Workspace
+onu `billingAccountId` ilə explicit seçir; OWNER membership-i billing authority
+deyil. Ödənilməmiş upgrade mövcud planı dərhal əvəz etmir: invoice hədəf
+`planId`-ni saxlayır, plan yalnız uğurlu payment-dən sonra subscription-a
+keçirilir. Generated application commerce üçün olan subscription/payment axını
+bu cədvəllərdən və entitlement resolver-dən ayrıdır.
 
 ```text
 checkout (idempotencyKey)
@@ -59,11 +63,12 @@ checkout (idempotencyKey)
   → PENDING/REQUIRES_ACTION transaction
   → provider/manual confirmation
   → PAID invoice
-  → ACTIVE/TRIALING workspace subscription
+  → ACTIVE/TRIALING billing-account subscription
   → effective entitlement
 ```
 
 Aktiv subscription yoxdursa sistem `FREE` sistem planını fallback kimi götürür.
+Workspace entitlement-i yalnız onun explicit billing account-u ilə hesablanır.
 Entitlement JSON nümunəsi:
 
 ```json
@@ -78,6 +83,8 @@ Entitlement JSON nümunəsi:
 
 Plan koduna səpələnmiş `if plan === "PRO"` yoxlaması yazılmır. Domain və gələcək
 limitlər `WorkspaceEntitlementService` vasitəsilə feature/limit key ilə qərar verir.
+Storage limiti application/workspace üzrə ayrıca deyil, billing account-a bağlı
+bütün workspace-lərin cəmi üzrə atomik yoxlanır.
 
 ## Custom domain lifecycle
 

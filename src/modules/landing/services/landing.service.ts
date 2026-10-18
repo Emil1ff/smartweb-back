@@ -125,7 +125,8 @@ export class LandingService {
     const { application } = await this.write(actor, applicationId);
     this.canonical(application);
     this.template(dto.templateKey);
-    if (!actor.isRoot) await this.assertLandingEntitlement(application.workspaceId);
+    if (!actor.isRoot)
+      await this.assertLandingEntitlement(application.workspaceId);
     try {
       await this.prisma.$transaction(async (tx) => {
         await this.lockApplication(tx, applicationId);

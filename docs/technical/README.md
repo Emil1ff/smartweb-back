@@ -15,6 +15,8 @@ Bu qovluq kod yazılmadan əvvəl sistemin icra kontraktıdır. Məhsul qərarla
 | [STATE-TRANSACTIONS-EVENTS.md](STATE-TRANSACTIONS-EVENTS.md) | state machine, kritik transaction, lock, audit, outbox və cache invalidation    |
 | [TRACEABILITY.md](TRACEABILITY.md)                           | endpoint/table/event/test coverage matrisi və implementasiya qapıları           |
 | [PRODUCTION-FOUNDATION.md](PRODUCTION-FOUNDATION.md)         | health/readiness, durable outbox, retry/dead-letter və data retention kontraktı |
+| [EMAIL-DELIVERY.md](EMAIL-DELIVERY.md)                       | Resend rollout-u, hash rotation, dispatch uncertainty və webhook lifecycle-i    |
+| [AZURE-DEPLOYMENT.md](AZURE-DEPLOYMENT.md)                   | backup, no-old-binary migration, HTTPS və post-deploy production runbook-u      |
 | [APPLICATION-CAPABILITIES.md](APPLICATION-CAPABILITIES.md)   | application-native funksiya kataloqu, provider lifecycle, binding və runtime    |
 | [BACKEND-MVP-AUDIT.md](BACKEND-MVP-AUDIT.md)                 | təmiz database üzərində yekun 23-suite backend buraxılış qapısı                 |
 | [FRONTEND-HANDOFF.md](FRONTEND-HANDOFF.md)                   | OpenAPI, auth, tenant scope, live socket və frontend inteqrasiya qaydaları      |

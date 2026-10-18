@@ -176,7 +176,7 @@ Module A ✕ Module B private repository
 - Real PostgreSQL/Redis/provider contract testləri `test/integration`.
 - Tam HTTP flow `test/e2e`.
 - Reusable factory/seed `test/fixtures`, app/testcontainer helper `test/helpers`.
-- E2E yalnız `DATABASE_URL_TEST` ilə başlayır və dev/prod DB-ni qəbul etmir.
+- E2E yalnız canonical `TEST_DATABASE_URL` ilə başlayır və `_test` suffix guard-ı səbəbilə dev/prod DB-ni qəbul etmir.
 
 ## Keçid qaydası
 

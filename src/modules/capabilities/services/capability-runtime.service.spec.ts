@@ -5,6 +5,7 @@ import {
   ApplicationPanelSurfaceType,
   ApplicationStatus,
   CapabilityAudienceScope,
+  PlatformCapabilityPolicyStatus,
 } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
@@ -114,17 +115,26 @@ describe('CapabilityRuntimeService manifest authorization', () => {
     ),
   ];
 
+  const publishedVersion = {
+    findUnique: jest.fn(),
+  };
   const applicationCapability = {
     findMany: jest.fn(),
   };
+  const platformCapabilityPolicy = {
+    findMany: jest.fn(),
+  };
   const prisma = {
+    publishedVersion,
     applicationCapability,
+    platformCapabilityPolicy,
   } as unknown as PrismaService;
   const resolveRuntimeScope = jest.fn();
   const runtimePolicy = {
     resolve: resolveRuntimeScope,
   } as unknown as ApplicationRuntimePolicyService;
   const providerManifest = jest.fn();
+  const providerBootstrap = jest.fn();
   const registry = {
     definition: jest.fn(),
     present: jest.fn(),
@@ -162,7 +172,33 @@ describe('CapabilityRuntimeService manifest authorization', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    applicationCapability.findMany.mockResolvedValue(capabilities);
+    publishedVersion.findUnique.mockResolvedValue({
+      capabilityManifest: {
+        formatVersion: 1,
+        capabilities: capabilities.map((capability) => ({
+          id: capability.id,
+          key: capability.capabilityKey,
+          version: capability.manifestVersion,
+          displayName: capability.displayName,
+          config: capability.config,
+          panelIds: capability.panelBindings.map(({ panelId }) => panelId),
+          roleBindings: capability.roleBindings,
+        })),
+      },
+      uiSnapshot: {
+        formatVersion: 1,
+        content: {
+          pages: [],
+          panels: capabilities.flatMap((capability) =>
+            capability.panelBindings.map(({ panel }) => panel),
+          ),
+        },
+      },
+    });
+    applicationCapability.findMany.mockResolvedValue(
+      capabilities.map(({ id, capabilityKey }) => ({ id, capabilityKey })),
+    );
+    platformCapabilityPolicy.findMany.mockResolvedValue([]);
     (registry.definition as jest.Mock).mockImplementation((key: string) => ({
       ...definition,
       key,
@@ -183,10 +219,15 @@ describe('CapabilityRuntimeService manifest authorization', () => {
           transport: 'socket.io',
         }),
     );
+    providerBootstrap.mockImplementation(
+      ({ installationId }: { installationId: string }) =>
+        Promise.resolve({ installationId, ready: true }),
+    );
     (registry.provider as jest.Mock).mockReturnValue({
       key: definition.key,
       version: 1,
       manifest: providerManifest,
+      bootstrap: providerBootstrap,
     });
     service = new CapabilityRuntimeService(prisma, runtimePolicy, registry);
   });
@@ -238,5 +279,149 @@ describe('CapabilityRuntimeService manifest authorization', () => {
       panelId: doctorPanelId,
     });
     expect(providerManifest).toHaveBeenCalledTimes(1);
+  });
+
+  it('filters a globally disabled capability from every runtime manifest using database policy', async () => {
+    resolveRuntimeScope.mockResolvedValue(scope(true, []));
+    platformCapabilityPolicy.findMany.mockResolvedValue([
+      { capabilityKey: 'communication.secure-chat' },
+    ]);
+
+    const result = await service.manifest('en', actor, applicationId, {});
+    const items = result.data?.capabilities as Array<{ key: string }>;
+
+    expect(items.map(({ key }) => key)).not.toContain(
+      'communication.secure-chat',
+    );
+    expect(providerManifest).not.toHaveBeenCalledWith(
+      expect.objectContaining({ installationId: 'capability-doctor' }),
+    );
+    expect(platformCapabilityPolicy.findMany).toHaveBeenCalledWith({
+      where: { status: PlatformCapabilityPolicyStatus.DISABLED },
+      select: { capabilityKey: true },
+    });
+  });
+
+  it('blocks provider bootstrap when another instance disabled the capability', async () => {
+    resolveRuntimeScope.mockResolvedValue(scope(true, []));
+    platformCapabilityPolicy.findMany.mockResolvedValue([
+      { capabilityKey: 'communication.secure-chat' },
+    ]);
+
+    await expect(
+      service.bootstrap(
+        'en',
+        actor,
+        applicationId,
+        'communication.secure-chat',
+        { panelId: doctorPanelId },
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'APPLICATION_CAPABILITY_RUNTIME_NOT_FOUND' },
+    });
+    expect(providerBootstrap).not.toHaveBeenCalled();
+  });
+
+  it('immediately revokes a suspended installation without reading draft config or bindings', async () => {
+    resolveRuntimeScope.mockResolvedValue(scope(true, []));
+    applicationCapability.findMany.mockResolvedValue(
+      capabilities
+        .filter(({ id }) => id !== 'capability-doctor')
+        .map(({ id, capabilityKey }) => ({ id, capabilityKey })),
+    );
+
+    await expect(
+      service.bootstrap(
+        'en',
+        actor,
+        applicationId,
+        'communication.secure-chat',
+        { panelId: doctorPanelId },
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'APPLICATION_CAPABILITY_RUNTIME_NOT_FOUND' },
+    });
+    expect(providerBootstrap).not.toHaveBeenCalled();
+    expect(applicationCapability.findMany).toHaveBeenCalledWith({
+      where: {
+        applicationId,
+        status: ApplicationCapabilityStatus.ACTIVE,
+      },
+      select: { id: true, capabilityKey: true },
+    });
+  });
+
+  it('rechecks authoritative policy on every requireActive call', async () => {
+    resolveRuntimeScope.mockResolvedValue(scope(true, []));
+    platformCapabilityPolicy.findMany
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ capabilityKey: 'communication.secure-chat' }]);
+
+    await expect(
+      service.requireActive(actor, applicationId, 'communication.secure-chat', {
+        panelId: doctorPanelId,
+      }),
+    ).resolves.toMatchObject({ id: 'capability-doctor' });
+    await expect(
+      service.requireActive(actor, applicationId, 'communication.secure-chat', {
+        panelId: doctorPanelId,
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'APPLICATION_CAPABILITY_RUNTIME_NOT_FOUND' },
+    });
+    expect(platformCapabilityPolicy.findMany).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails closed before invoking providers when authoritative policy cannot be read', async () => {
+    resolveRuntimeScope.mockResolvedValue(scope(true, []));
+    platformCapabilityPolicy.findMany.mockRejectedValue(
+      new Error('database unavailable'),
+    );
+
+    await expect(
+      service.manifest('en', actor, applicationId, {}),
+    ).rejects.toThrow('database unavailable');
+    expect(providerManifest).not.toHaveBeenCalled();
+    expect(providerBootstrap).not.toHaveBeenCalled();
+  });
+
+  it('uses a caller-pinned release instead of mixing in a concurrent publish', async () => {
+    const advancedScope = scope(true, []);
+    advancedScope.application.publishedVersion = 2;
+    resolveRuntimeScope.mockResolvedValue(advancedScope);
+    const doctor = capabilities[0];
+
+    const result = await service.resolveManifestData(
+      'en',
+      actor,
+      applicationId,
+      {},
+      {
+        version: 1,
+        capabilities: [
+          {
+            id: doctor.id,
+            key: doctor.capabilityKey,
+            version: doctor.manifestVersion,
+            displayName: doctor.displayName,
+            config: { generation: 'release-1' },
+            panelIds: doctor.panelBindings.map(({ panelId }) => panelId),
+            roleBindings: doctor.roleBindings,
+          },
+        ],
+        panels: doctor.panelBindings.map(({ panel }) => panel),
+      } as never,
+    );
+
+    expect(publishedVersion.findUnique).not.toHaveBeenCalled();
+    expect(result.capabilities).toEqual([
+      expect.objectContaining({
+        id: 'capability-doctor',
+        key: 'communication.secure-chat',
+      }),
+    ]);
+    expect(providerManifest).toHaveBeenCalledWith(
+      expect.objectContaining({ config: { generation: 'release-1' } }),
+    );
   });
 });

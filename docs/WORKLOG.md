@@ -1,5 +1,45 @@
 # Smart Back iş jurnalı
 
+## 2026-10-18 — Resend transactional e-poçt buraxılışının hazırlanması
+
+- Production transactional e-poçtunun əsas provider-i Resend Email API oldu;
+  SMTP yalnız legacy və kontrollu lokal development yolu kimi saxlanıldı. Eyni
+  anda yalnız bir provider `MAIL_DELIVERY` slot-una sahibdir və mövcud logical
+  delivery retry zamanı başqa provider-ə səssiz keçirilmir.
+- Root inteqrasiya idarəsinə şifrəli Resend API key/webhook secret, `From`,
+  `Reply-To`, real test recipient-i və material dəyişikliklər üçün ayrıca
+  `configurationVersion` lifecycle-i əlavə edildi. Aktivləşdirmə son material
+  konfiqurasiya ilə uğurlu real test və webhook secret tələb edir.
+- Privacy-minimized `EmailDelivery` və `EmailDeliveryEvent` ledger-i, DB-time
+  lease/CAS dispatch sərhədi, provider pinning, `BLOCKED`/`UNCERTAIN` halları,
+  HMAC key rotation və retention əlavə edildi. SMTP ambiguous nəticəni avtomatik
+  təkrar göndərmir; Resend eyni provider idempotency key-i ilə yalnız konservativ
+  23 saatlıq pəncərədə retry edir.
+- `/api/webhooks/email/resend` exact raw body üzərindən signature yoxlayır,
+  lifecycle event-lərini idempotent tətbiq edir, erkən webhook-u delivery-yə
+  sonradan bağlayır və köhnə/future/conflicting event-lərdə fail-closed davranır.
+- Auth mail queue payload-u worker sərhədində runtime validate olunur. Hər logical
+  mail bir dəfə yaradılmış UUID v4 `jobId` daşıyır; queue `8` attempt, `5s`
+  exponential backoff və bounded completed/failed retention istifadə edir.
+- Release gate kimi Prisma format/validate/generate, backend lint/build, `88`
+  Jest suite-də `526` test, bütün `60` migration üzrə legacy-upgrade testi və real
+  PostgreSQL delivery smoke testi keçdi. Tamamilə yeni əsas/retention bazalarında
+  `60/60` migration və dependency yeniləməsindən sonrakı final `27/27` MVP suite
+  `167` saniyədə tamamlandı; OpenAPI
+  baseline-ı `306 operation / 143 schema` oldu. Account-billing və immutable
+  release DB auditləri də ayrıca keçdi. Quraşdırma və əməliyyat kontraktı
+  [EMAIL-DELIVERY.md](technical/EMAIL-DELIVERY.md)-də sənədləşdirildi.
+- Runtime dependency-ləri təhlükəsiz versiyalara qaldırıldı: Nest Express
+  adapteri `11.2.7`, Prisma CLI/client/PostgreSQL adapteri `7.10.1`, Multer
+  `2.4.0` və Nodemailer `10.1.4` səviyyəsində dəqiq pin edildi. Production-only
+  `npm audit` `381` dependency üzrə `0` zəiflik qaytardı. Docker runtime image-i
+  yalnız production dependency-lərini, lokal Prisma CLI-ni və compiled seed-i
+  saxlayır; Jest, ESLint, Nest CLI və `ts-node` image-ə daşınmır. TypeScript yalnız
+  Prisma `7.10.1` CLI/client-in production transitive dependency-si kimi qalır.
+- Kod və sənədlər release üçün hazırlandı; remote push, Resend account/API key,
+  verified sending domain, real inbox testi və Azure deployment bu qeydin
+  yazıldığı anda hələ icra edilməyib.
+
 ## 2026-08-08 — Global, professional public site slugs
 
 - Application slug is now globally unique, so published sites can be addressed without exposing UUID values.

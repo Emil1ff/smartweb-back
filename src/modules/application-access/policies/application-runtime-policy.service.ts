@@ -22,7 +22,11 @@ export class ApplicationRuntimePolicyService {
 
   async resolve(actor: AuthenticatedUser | undefined, applicationId: string) {
     const application = await this.prisma.application.findFirst({
-      where: { id: applicationId, deletedAt: null },
+      where: {
+        id: applicationId,
+        deletedAt: null,
+        workspace: { deletedAt: null },
+      },
       select: {
         id: true,
         workspaceId: true,
@@ -162,6 +166,16 @@ export class ApplicationRuntimePolicyService {
       throw new ForbiddenException({
         code: 'APPLICATION_PERMISSION_REQUIRED',
         message: `Application permission ${permissionCode} is required.`,
+      });
+  }
+
+  assertMutationAccess(
+    scope: Awaited<ReturnType<ApplicationRuntimePolicyService['resolve']>>,
+  ) {
+    if (!scope.isOwner && !scope.membership)
+      throw new ForbiddenException({
+        code: 'APPLICATION_MEMBERSHIP_REQUIRED',
+        message: 'Active application membership is required to modify data.',
       });
   }
 }

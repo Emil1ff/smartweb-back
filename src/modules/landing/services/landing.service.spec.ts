@@ -11,6 +11,7 @@ import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { ApplicationPolicyService } from '@/modules/applications/policies/application-policy.service';
 import { ApplicationMutationService } from '@/modules/applications/services/application-mutation.service';
+import { WorkspaceEntitlementService } from '@/modules/billing/services/workspace-entitlement.service';
 import { ComponentBindingService } from '@/modules/builder/services/component-binding.service';
 import { ComponentRegistryService } from '@/modules/builder/services/component-registry.service';
 import { LandingService } from '@/modules/landing/services/landing.service';
@@ -47,6 +48,7 @@ describe('LandingService', () => {
   const landingSite = {
     findUnique: jest.fn(),
     findFirst: jest.fn(),
+    count: jest.fn(),
     create: jest.fn(),
     updateMany: jest.fn(),
   };
@@ -77,7 +79,11 @@ describe('LandingService', () => {
     audit: jest.fn(),
     event: jest.fn(),
   } as unknown as ApplicationMutationService;
-  const service = new LandingService(prisma, policy, mutation);
+  const entitlements = {
+    assertFeatureEnabled: jest.fn(),
+    assertWithinLimit: jest.fn(),
+  } as unknown as WorkspaceEntitlementService;
+  const service = new LandingService(prisma, policy, mutation, entitlements);
   const actor: AuthenticatedUser = {
     id: '4f3570d2-15d0-47f8-bf63-6001a8e536ab',
     email: 'owner@example.com',
@@ -132,6 +138,7 @@ describe('LandingService', () => {
       visibility: ApplicationVisibility.PUBLIC,
       templateKey: 'saas',
     });
+    landingSite.count.mockResolvedValue(0);
     landingSite.updateMany.mockResolvedValue({ count: 1 });
     landingSite.findFirst.mockResolvedValue({
       id: 'landing-id',
@@ -149,6 +156,10 @@ describe('LandingService', () => {
     (mutation.touchDraft as jest.Mock).mockResolvedValue(undefined);
     (mutation.audit as jest.Mock).mockResolvedValue(undefined);
     (mutation.event as jest.Mock).mockResolvedValue(undefined);
+    (entitlements.assertFeatureEnabled as jest.Mock).mockResolvedValue(
+      undefined,
+    );
+    (entitlements.assertWithinLimit as jest.Mock).mockResolvedValue(undefined);
   });
 
   it('creates one internal landing panel, home page and a valid SaaS template', async () => {

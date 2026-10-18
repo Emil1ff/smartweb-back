@@ -1,5 +1,9 @@
 # Platform implementasiya roadmap-u
 
+> 2026-10-18 rebaseline: production və genişlənmə üçün cari normativ plan
+> [EXPANSION-ROADMAP.md](EXPANSION-ROADMAP.md)-dir. Bu sənəddəki əvvəlki
+> `done` işarələri feature mövcudluğunu göstərir; production hardening statusunu yox.
+
 Bu plan IAM roadmap-ı ilə koordinasiyalıdır. Hər mərhələ migration, localization, authorization, audit, Swagger və testlə birlikdə tamamlanır.
 
 ## P0 — Platform foundation

@@ -232,8 +232,14 @@ export class ApplicationAccessService {
   ) {
     if (!/^[A-Za-z0-9_-]{43}$/.test(dto.token)) this.invitationMissing();
     const tokenHash = this.hash(dto.token);
-    const candidate = await this.prisma.applicationInvitation.findUnique({
-      where: { tokenHash },
+    const candidate = await this.prisma.applicationInvitation.findFirst({
+      where: {
+        tokenHash,
+        application: {
+          deletedAt: null,
+          workspace: { deletedAt: null },
+        },
+      },
       select: { id: true },
     });
     if (!candidate) this.invitationMissing();
@@ -580,9 +586,14 @@ export class ApplicationAccessService {
     applicationId: string,
   ) {
     const rows = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT "id" FROM "Application"
-      WHERE "id" = ${applicationId}::uuid AND "deletedAt" IS NULL
-      FOR UPDATE
+      SELECT application."id" FROM "Application" application
+      INNER JOIN "Workspace" workspace
+        ON workspace."id" = application."workspaceId"
+      WHERE application."id" = ${applicationId}::uuid
+        AND application."deletedAt" IS NULL
+        AND workspace."deletedAt" IS NULL
+      FOR UPDATE OF application
+      FOR SHARE OF workspace
     `;
     if (!rows.length)
       throw new NotFoundException({
@@ -596,9 +607,16 @@ export class ApplicationAccessService {
     invitationId: string,
   ) {
     const rows = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT "id" FROM "ApplicationInvitation"
-      WHERE "id" = ${invitationId}::uuid
-      FOR UPDATE
+      SELECT invitation."id" FROM "ApplicationInvitation" invitation
+      INNER JOIN "Application" application
+        ON application."id" = invitation."applicationId"
+      INNER JOIN "Workspace" workspace
+        ON workspace."id" = application."workspaceId"
+      WHERE invitation."id" = ${invitationId}::uuid
+        AND application."deletedAt" IS NULL
+        AND workspace."deletedAt" IS NULL
+      FOR UPDATE OF invitation
+      FOR SHARE OF application, workspace
     `;
     if (!rows.length) this.invitationMissing();
   }

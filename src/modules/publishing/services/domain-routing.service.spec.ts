@@ -1,7 +1,4 @@
-import {
-  DomainMappingStatus,
-  DomainMappingType,
-} from '@prisma/client';
+import { DomainMappingStatus, DomainMappingType } from '@prisma/client';
 import { DomainRoutingService } from '@/modules/publishing/services/domain-routing.service';
 
 describe('DomainRoutingService primary redirect', () => {
@@ -47,8 +44,23 @@ describe('DomainRoutingService primary redirect', () => {
       statusCode: 308,
     });
     expect(findFirst).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        // Jest asymmetric matchers are intentionally typed as `any`.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        where: expect.objectContaining({
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+          application: expect.objectContaining({
+            workspace: { deletedAt: null },
+          }),
+        }),
+      }),
+    );
+    expect(findFirst).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
+        // Jest asymmetric matchers are intentionally typed as `any`.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         where: expect.objectContaining({
           applicationId: 'app-1',
           status: DomainMappingStatus.ACTIVE,

@@ -33,7 +33,12 @@ const retentionPrisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString: retentionDatabaseUrl }),
 });
 const runId = `${Date.now()}-${randomUUID().slice(0, 8)}`;
-const ids = { user: undefined, workspace: undefined, application: undefined };
+const ids = {
+  user: undefined,
+  billingAccount: undefined,
+  workspace: undefined,
+  application: undefined,
+};
 let checks = 0;
 
 function pass(message) {
@@ -132,6 +137,9 @@ async function createRetentionFixtures() {
   const db = retentionPrisma;
   const stale = new Date(Date.now() - 2 * 24 * 60 * 60_000);
   const future = new Date(Date.now() + 24 * 60 * 60_000);
+  const freePlan = await db.billingPlan.findUnique({ where: { code: 'FREE' } });
+  if (!freePlan)
+    throw new Error('Retention audit requires the seeded FREE plan.');
   const user = await db.user.create({
     data: {
       username: `foundation_${runId}`.replaceAll('-', '_'),
@@ -139,8 +147,25 @@ async function createRetentionFixtures() {
     },
   });
   ids.user = user.id;
+  const billingAccount = await db.platformBillingAccount.create({
+    data: {
+      key: `personal:${user.id}`,
+      type: 'PERSONAL',
+      name: `${user.username} personal`,
+      ownerUserId: user.id,
+      subscription: {
+        create: {
+          planId: freePlan.id,
+          status: 'ACTIVE',
+          currentPeriodStart: new Date(),
+        },
+      },
+    },
+  });
+  ids.billingAccount = billingAccount.id;
   const workspace = await db.workspace.create({
     data: {
+      billingAccountId: billingAccount.id,
       name: `Foundation ${runId}`,
       slug: `foundation-${runId}`,
       type: 'COMPANY',
@@ -405,6 +430,17 @@ async function cleanup() {
     await retentionPrisma.workspace.deleteMany({
       where: { id: ids.workspace },
     });
+  if (ids.billingAccount) {
+    await retentionPrisma.platformAccountPayment.deleteMany({
+      where: { billingAccountId: ids.billingAccount },
+    });
+    await retentionPrisma.platformAccountSubscription.deleteMany({
+      where: { billingAccountId: ids.billingAccount },
+    });
+    await retentionPrisma.platformBillingAccount.deleteMany({
+      where: { id: ids.billingAccount },
+    });
+  }
   if (ids.user)
     await retentionPrisma.user.deleteMany({ where: { id: ids.user } });
 }

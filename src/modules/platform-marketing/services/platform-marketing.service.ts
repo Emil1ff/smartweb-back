@@ -75,7 +75,7 @@ export class PlatformMarketingService {
       const updated = await tx.platformMarketingPage.updateMany({
         where: { id: PAGE_ID, revision: dto.expectedRevision },
         data: {
-          content: translations as Prisma.InputJsonValue,
+          content: translations,
           ...(dto.isPublished === undefined
             ? {}
             : { isPublished: dto.isPublished }),
@@ -132,8 +132,7 @@ export class PlatformMarketingService {
       update: {},
       create: {
         id: PAGE_ID,
-        content:
-          defaultPlatformMarketingTranslations() as unknown as Prisma.InputJsonValue,
+        content: defaultPlatformMarketingTranslations(),
       },
     });
 
@@ -144,8 +143,7 @@ export class PlatformMarketingService {
       return this.prisma.platformMarketingPage.update({
         where: { id: PAGE_ID },
         data: {
-          content:
-            defaultPlatformMarketingTranslations() as unknown as Prisma.InputJsonValue,
+          content: defaultPlatformMarketingTranslations(),
           revision: { increment: 1 },
           updatedById: null,
         },

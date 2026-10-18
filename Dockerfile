@@ -3,21 +3,31 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 
-FROM node:22-alpine AS build
+FROM deps AS build
 WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run prisma:generate
 RUN npm run build
+RUN node --check dist/prisma/seed/index.js
+
+FROM node:22-alpine AS prod-deps
+WORKDIR /app
+ENV NODE_ENV=production
+COPY package*.json ./
+COPY prisma/schema.prisma ./prisma/schema.prisma
+COPY prisma.config.ts ./
+RUN npm ci --omit=dev \
+    && ./node_modules/.bin/prisma generate \
+    && npm cache clean --force
 
 FROM node:22-alpine AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
-COPY --from=build /app/node_modules ./node_modules
+COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
-COPY --from=build /app/prisma ./prisma
+COPY --from=build /app/prisma/schema.prisma ./prisma/schema.prisma
+COPY --from=build /app/prisma/migrations ./prisma/migrations
 COPY --from=build /app/prisma.config.ts ./prisma.config.ts
-COPY --from=build /app/tsconfig.json ./tsconfig.json
 COPY package*.json ./
 EXPOSE 3000
-CMD ["sh", "-c", "npx prisma migrate deploy && npm run prisma:seed && node dist/src/main"]
+CMD ["sh", "-c", "./node_modules/.bin/prisma migrate deploy && node dist/prisma/seed/index.js && exec node dist/src/main"]

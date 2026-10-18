@@ -1,16 +1,15 @@
 import {
   ConflictException,
+  GoneException,
   Injectable,
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
 import {
-  BillingInvoiceStatus,
   BillingPlanStatus,
   PaymentProviderStatus,
   PaymentTransactionStatus,
   Prisma,
-  WorkspaceSubscriptionStatus,
 } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
@@ -350,7 +349,7 @@ export class PlatformBillingService {
 
   async confirmManual(
     lang: string,
-    actor: AuthenticatedUser,
+    _actor: AuthenticatedUser,
     transactionId: string,
     dto: ConfirmManualPaymentDto,
   ) {
@@ -372,53 +371,20 @@ export class PlatformBillingService {
       if (dto.version !== current.version)
         this.versionConflict('PAYMENT_TRANSACTION_VERSION_CONFLICT');
       if (current.status === PaymentTransactionStatus.SUCCEEDED) return current;
-      if (!current.invoice?.subscription)
-        throw new ConflictException({
-          code: 'PAYMENT_SUBSCRIPTION_MISSING',
-          message:
-            'The transaction is not connected to a subscription invoice.',
-        });
-      const now = new Date();
-      const plan = current.invoice.plan;
-      const periodEnd = this.periodEnd(now, plan.interval);
-      await tx.paymentTransaction.update({
-        where: { id: current.id },
-        data: {
-          status: PaymentTransactionStatus.SUCCEEDED,
-          succeededAt: now,
-          version: { increment: 1 },
+      throw new GoneException({
+        code: 'LEGACY_WORKSPACE_CHECKOUT_DEPRECATED',
+        message:
+          'Pending workspace payments cannot activate SmartWeb entitlements. Reconcile and cancel the legacy payment instead.',
+        checks: {
+          billingAuthority: 'PLATFORM_ACCOUNT',
+          transactionId: current.id,
+          replacement: {
+            method: 'POST',
+            path: '/:lang/billing/me/checkout',
+            uiPath: '/studio/plans',
+          },
+          legacySubscriptionPolicy: 'ENTITLEMENT_NEUTRAL_RECONCILE_THEN_CANCEL',
         },
-      });
-      await tx.billingInvoice.update({
-        where: { id: current.invoice.id },
-        data: { status: BillingInvoiceStatus.PAID, paidAt: now },
-      });
-      await tx.workspaceSubscription.update({
-        where: { id: current.invoice.subscription.id },
-        data: {
-          planId: plan.id,
-          providerId: current.providerId,
-          status: WorkspaceSubscriptionStatus.ACTIVE,
-          currentPeriodStart: now,
-          currentPeriodEnd: periodEnd,
-          cancelAtPeriodEnd: false,
-          version: { increment: 1 },
-        },
-      });
-      await this.audit(
-        tx,
-        actor.id,
-        'MANUAL_PAYMENT_CONFIRMED',
-        current.id,
-        {
-          workspaceId: current.workspaceId,
-          amountMinor: current.amountMinor,
-        },
-        current.workspaceId,
-      );
-      return tx.paymentTransaction.findUniqueOrThrow({
-        where: { id: current.id },
-        include: { invoice: true, provider: true },
       });
     });
     return this.success(lang, 'billing.manual.confirmed', {
@@ -561,13 +527,6 @@ export class PlatformBillingService {
         message: 'Invalid plan code.',
       });
     return code;
-  }
-
-  private periodEnd(start: Date, interval: 'MONTHLY' | 'YEARLY') {
-    const end = new Date(start);
-    if (interval === 'YEARLY') end.setUTCFullYear(end.getUTCFullYear() + 1);
-    else end.setUTCMonth(end.getUTCMonth() + 1);
-    return end;
   }
 
   private missing(code: string): never {

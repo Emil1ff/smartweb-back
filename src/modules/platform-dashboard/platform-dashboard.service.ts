@@ -275,10 +275,7 @@ export class PlatformDashboardService {
             name: application.workspace.name,
           },
           domains: application.domains,
-          url: this.siteUrl(
-            application.slug,
-            application.domains[0]?.hostname,
-          ),
+          url: this.siteUrl(application.slug, application.domains[0]?.hostname),
           canOpenStudio:
             actor.isRoot || application.workspace.memberships.length > 0,
         })),

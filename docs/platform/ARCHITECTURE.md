@@ -101,7 +101,10 @@ Published application request-i belə resolve olunur:
 Host/subdomain/custom domain
   → verified DomainMapping
   → active Application
-  → published Version
+  → immutable PublishedVersion release
+      ├─ UI snapshot
+      ├─ schema snapshot
+      └─ capability manifest
   → requested Panel/Page
   → identity/membership
   → access policy
@@ -109,6 +112,9 @@ Host/subdomain/custom domain
 ```
 
 Custom hostname heç vaxt təsdiqlənməmiş application-a bağlanmır.
+Public/hosted presentation metadata-sı resolve olunmuş release-in UI snapshot-ına
+pinlənir; canlı application sətri yalnız status, visibility və access/registration
+kimi dərhal qüvvəyə minən təhlükəsizlik authority-si olaraq qalır.
 
 ## Non-functional tələblər
 

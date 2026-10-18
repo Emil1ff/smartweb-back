@@ -11,13 +11,13 @@ describe('HostedRuntimeService context landing metadata', () => {
     redirect: null,
     applicationId: 'application-id',
     application: {
-      name: 'Example',
-      slug: 'example',
+      name: 'Unpublished draft name',
+      slug: 'unpublished-draft-slug',
       visibility: ApplicationVisibility.PUBLIC,
       accessMode: 'SIMPLE',
       registrationMode: 'DISABLED',
-      defaultLanguage: 'az',
-      theme: {},
+      defaultLanguage: 'en',
+      theme: { accent: 'draft-red' },
       publishedVersion: 7,
     },
   };
@@ -26,16 +26,16 @@ describe('HostedRuntimeService context landing metadata', () => {
     const domains = { resolve: jest.fn().mockResolvedValue(domain) };
     const prisma = {
       publishedVersion: {
-        findUnique: jest.fn().mockResolvedValue({
-          snapshot: {
+        findUnique: jest.fn().mockResolvedValue(
+          release({
             landingSite: {
               enabled: true,
               visibility: ApplicationVisibility.PRIVATE,
               panelId: 'internal-panel-id',
               seo: { internal: true },
             },
-          },
-        }),
+          }),
+        ),
       },
     };
     const service = new HostedRuntimeService(
@@ -54,7 +54,16 @@ describe('HostedRuntimeService context landing metadata', () => {
           version: 7,
         },
       },
-      select: { snapshot: true },
+      select: {
+        uiSnapshot: true,
+      },
+    });
+    expect(result.data.application).toMatchObject({
+      name: 'Published application',
+      slug: 'published-application',
+      defaultLanguage: 'az',
+      theme: { accent: 'published-blue' },
+      visibility: ApplicationVisibility.PUBLIC,
     });
     expect(result.data.landing).toEqual({
       enabled: true,
@@ -71,9 +80,9 @@ describe('HostedRuntimeService context landing metadata', () => {
       {} as never,
       {
         publishedVersion: {
-          findUnique: jest.fn().mockResolvedValue({
-            snapshot: { landingSite: null },
-          }),
+          findUnique: jest
+            .fn()
+            .mockResolvedValue(release({ landingSite: null })),
         },
       } as never,
     );
@@ -90,11 +99,11 @@ describe('HostedRuntimeService context landing metadata', () => {
       {} as never,
       {
         publishedVersion: {
-          findUnique: jest.fn().mockResolvedValue({
-            snapshot: {
+          findUnique: jest.fn().mockResolvedValue(
+            release({
               landingSite: { enabled: true, visibility: 'INVALID' },
-            },
-          }),
+            }),
+          ),
         },
       } as never,
     );
@@ -106,4 +115,46 @@ describe('HostedRuntimeService context landing metadata', () => {
       visibility: ApplicationVisibility.PRIVATE,
     });
   });
+
+  it('fails closed when public metadata is missing from the release', async () => {
+    const service = new HostedRuntimeService(
+      { resolve: jest.fn().mockResolvedValue(domain) } as never,
+      {} as never,
+      {} as never,
+      {
+        publishedVersion: {
+          findUnique: jest.fn().mockResolvedValue({
+            uiSnapshot: {
+              formatVersion: 1,
+              content: { panels: [], pages: [] },
+            },
+          }),
+        },
+      } as never,
+    );
+
+    await expect(service.context('az', 'example.test')).rejects.toMatchObject({
+      response: { code: 'HOSTED_APPLICATION_NOT_FOUND' },
+    });
+  });
+
+  function release(content: Record<string, unknown>) {
+    return {
+      uiSnapshot: {
+        formatVersion: 1,
+        content: {
+          id: 'application-id',
+          name: 'Published application',
+          slug: 'published-application',
+          defaultLanguage: 'az',
+          theme: { accent: 'published-blue' },
+          panels: [],
+          pages: [],
+          ...content,
+        },
+      },
+      schemaSnapshot: { formatVersion: 1, models: [], relations: [] },
+      capabilityManifest: { formatVersion: 1, capabilities: [] },
+    };
+  }
 });

@@ -11,6 +11,11 @@ enum WorkspaceType {
   COMPANY
 }
 
+enum PlatformBillingAccountType {
+  PERSONAL
+  ORGANIZATION
+}
+
 enum WorkspaceMemberRole {
   OWNER
   ADMIN
@@ -63,6 +68,7 @@ enum PlatformIntegrationKind {
   OPENAI
   GROQ
   SMTP
+  RESEND
   GOOGLE_OAUTH
 }
 
@@ -71,6 +77,26 @@ enum PlatformIntegrationStatus {
   ACTIVE
   DISABLED
   ERROR
+}
+
+enum EmailDeliveryProvider {
+  SMTP
+  RESEND
+}
+
+enum EmailDeliveryStatus {
+  PENDING
+  DISPATCHING
+  UNCERTAIN
+  BLOCKED
+  ACCEPTED
+  SENT
+  DELAYED
+  DELIVERED
+  BOUNCED
+  COMPLAINED
+  SUPPRESSED
+  FAILED
 }
 
 enum AiBuilderSessionStatus {
@@ -262,6 +288,7 @@ enum CapabilityAudienceScope {
 enum AppointmentStatus {
   PENDING
   CONFIRMED
+  CHECKED_IN
   CANCELLED
   COMPLETED
   NO_SHOW
@@ -413,8 +440,8 @@ model User {
   acceptedWorkspaceInvitations WorkspaceInvitation[]        @relation("WorkspaceInvitationAcceptor")
   createdFileAssets            FileAsset[]                  @relation("FileAssetCreator")
   notificationAutomationRules  NotificationAutomationRule[] @relation("NotificationAutomationRuleCreator")
-  platformSubscription         PlatformAccountSubscription?
-  platformPayments             PlatformAccountPayment[]
+  ownedBillingAccounts         PlatformBillingAccount[]     @relation("PlatformBillingAccountOwner")
+  initiatedPlatformPayments    PlatformAccountPayment[]     @relation("PlatformAccountPaymentInitiator")
 
   @@index([deletedAt])
 }
@@ -604,20 +631,22 @@ model NotificationAutomationRun {
 }
 
 model Workspace {
-  id              String               @id @default(uuid()) @db.Uuid
-  name            String
-  slug            String               @unique
-  type            WorkspaceType        @default(PERSONAL)
-  panelMode       ApplicationPanelMode @default(SINGLE)
-  commerceEnabled Boolean              @default(false)
-  version         Int                  @default(1)
-  createdBy       String               @db.Uuid
-  createdAt       DateTime             @default(now())
-  updatedAt       DateTime             @updatedAt
-  deletedAt       DateTime?
-  deletedBy       String?              @db.Uuid
-  personalOwnerId String?              @db.Uuid
+  id               String               @id @default(uuid()) @db.Uuid
+  billingAccountId String               @db.Uuid
+  name             String
+  slug             String               @unique
+  type             WorkspaceType        @default(PERSONAL)
+  panelMode        ApplicationPanelMode @default(SINGLE)
+  commerceEnabled  Boolean              @default(false)
+  version          Int                  @default(1)
+  createdBy        String               @db.Uuid
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+  deletedAt        DateTime?
+  deletedBy        String?              @db.Uuid
+  personalOwnerId  String?              @db.Uuid
 
+  billingAccount      PlatformBillingAccount @relation(fields: [billingAccountId], references: [id], onDelete: Restrict)
   creator             User                   @relation("WorkspaceCreator", fields: [createdBy], references: [id], onDelete: Restrict)
   personalOwner       User?                  @relation("PersonalWorkspaceOwner", fields: [personalOwnerId], references: [id], onDelete: Restrict)
   memberships         WorkspaceMembership[]
@@ -629,6 +658,7 @@ model Workspace {
   billingInvoices     BillingInvoice[]
   paymentTransactions PaymentTransaction[]
 
+  @@index([billingAccountId, deletedAt])
   @@index([createdBy])
   @@index([deletedAt])
   @@index([personalOwnerId, deletedAt])
@@ -793,6 +823,7 @@ model PlatformMarketingPage {
 model PlatformIntegration {
   id                    String                    @id @default(uuid()) @db.Uuid
   kind                  PlatformIntegrationKind   @unique
+  activeSlot            String?                   @unique @db.VarChar(64)
   displayName           String
   status                PlatformIntegrationStatus @default(DRAFT)
   publicConfig          Json?
@@ -802,6 +833,7 @@ model PlatformIntegration {
   credentialFingerprint String?
   credentialMask        String?
   credentialVersion     Int                       @default(1)
+  configurationVersion  Int                       @default(1)
   version               Int                       @default(1)
   lastValidatedAt       DateTime?
   lastErrorCode         String?
@@ -811,6 +843,85 @@ model PlatformIntegration {
   updatedAt             DateTime                  @updatedAt
 
   @@index([status, kind])
+}
+
+/// Provider-neutral, privacy-minimized ledger for transactional email.
+/// Raw recipients, message bodies and authentication tokens must never be stored here.
+model EmailDelivery {
+  id                   String                @id @default(uuid()) @db.Uuid
+  provider             EmailDeliveryProvider
+  status               EmailDeliveryStatus   @default(PENDING)
+  idempotencyKey       String                @unique @db.VarChar(256)
+  payloadHash          String                @db.Char(64)
+  hashVersion          Int                   @default(1)
+  configurationVersion Int                   @default(0)
+  messageType          String                @db.VarChar(100)
+  recipientHash        String                @db.Char(64)
+  providerMessageId    String?               @db.VarChar(255)
+  attempts             Int                   @default(0)
+  lastAttemptAt        DateTime?
+  /// An expiring compare-and-swap claim held by the worker performing the send.
+  leaseToken           String?               @db.Uuid
+  leaseExpiresAt       DateTime?
+  /// Set immediately before the provider call; distinguishes a safely retryable claim from an ambiguous send.
+  dispatchStartedAt    DateTime?
+  /// End of the conservative provider-idempotency retry window (Resend only).
+  idempotencyExpiresAt DateTime?
+  uncertainAt          DateTime?
+  blockedAt            DateTime?
+  lifecycleOccurredAt  DateTime?
+  acceptedAt           DateTime?
+  sentAt               DateTime?
+  delayedAt            DateTime?
+  deliveredAt          DateTime?
+  bouncedAt            DateTime?
+  complainedAt         DateTime?
+  suppressedAt         DateTime?
+  failedAt             DateTime?
+  lastErrorCode        String?               @db.VarChar(100)
+  /// Metadata must be redacted before persistence.
+  metadata             Json?
+  createdAt            DateTime              @default(now())
+  updatedAt            DateTime              @updatedAt
+
+  events EmailDeliveryEvent[]
+
+  @@unique([provider, providerMessageId])
+  @@index([provider, status, createdAt])
+  @@index([status, updatedAt])
+  @@index([status, leaseExpiresAt])
+  @@index([status, idempotencyExpiresAt])
+  @@index([updatedAt])
+  @@index([messageType, createdAt])
+  @@index([recipientHash, createdAt])
+}
+
+/// Normalized provider lifecycle event. Payloads are represented only by a hash;
+/// optional metadata must be redacted and must not contain recipients or message content.
+model EmailDeliveryEvent {
+  id                String                @id @default(uuid()) @db.Uuid
+  deliveryId        String?               @db.Uuid
+  provider          EmailDeliveryProvider
+  providerEventId   String                @db.VarChar(255)
+  providerMessageId String?               @db.VarChar(255)
+  eventType         String                @db.VarChar(100)
+  status            EmailDeliveryStatus?
+  payloadHash       String                @db.Char(64)
+  occurredAt        DateTime
+  receivedAt        DateTime              @default(now())
+  processedAt       DateTime?
+  /// Metadata must be redacted before persistence.
+  metadata          Json?
+
+  delivery EmailDelivery? @relation(fields: [deliveryId], references: [id], onDelete: SetNull)
+
+  @@unique([provider, providerEventId])
+  @@index([deliveryId, occurredAt])
+  @@index([provider, providerMessageId])
+  @@index([provider, providerMessageId, processedAt, occurredAt])
+  @@index([eventType, occurredAt])
+  @@index([status, occurredAt])
+  @@index([receivedAt])
 }
 
 model AiBuilderSession {
@@ -916,12 +1027,31 @@ model WorkspaceSubscription {
   @@index([currentPeriodEnd])
 }
 
-/// SmartWeb SaaS subscription owned by a platform user. This is intentionally
-/// separate from WorkspaceSubscription, which belongs to commerce created by a
-/// customer's own workspace.
+/// Explicit SmartWeb SaaS billing authority. Workspaces bind to this stable
+/// account instead of inferring billing ownership from mutable memberships.
+model PlatformBillingAccount {
+  id          String                     @id @default(uuid()) @db.Uuid
+  key         String                     @unique
+  type        PlatformBillingAccountType @default(PERSONAL)
+  name        String
+  ownerUserId String?                    @db.Uuid
+  version     Int                        @default(1)
+  createdAt   DateTime                   @default(now())
+  updatedAt   DateTime                   @updatedAt
+
+  owner        User?                        @relation("PlatformBillingAccountOwner", fields: [ownerUserId], references: [id], onDelete: SetNull)
+  workspaces   Workspace[]
+  subscription PlatformAccountSubscription?
+  payments     PlatformAccountPayment[]
+
+  @@index([ownerUserId, type])
+}
+
+/// SmartWeb SaaS subscription owned by an explicit billing account. This is
+/// separate from WorkspaceSubscription and generated-application commerce.
 model PlatformAccountSubscription {
   id                 String                      @id @default(uuid()) @db.Uuid
-  userId             String                      @unique @db.Uuid
+  billingAccountId   String                      @unique @db.Uuid
   planId             String                      @db.Uuid
   status             WorkspaceSubscriptionStatus @default(ACTIVE)
   currentPeriodStart DateTime?
@@ -931,9 +1061,9 @@ model PlatformAccountSubscription {
   createdAt          DateTime                    @default(now())
   updatedAt          DateTime                    @updatedAt
 
-  user     User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  plan     BillingPlan              @relation(fields: [planId], references: [id], onDelete: Restrict)
-  payments PlatformAccountPayment[]
+  billingAccount PlatformBillingAccount   @relation(fields: [billingAccountId], references: [id], onDelete: Restrict)
+  plan           BillingPlan              @relation(fields: [planId], references: [id], onDelete: Restrict)
+  payments       PlatformAccountPayment[]
 
   @@index([planId, status])
   @@index([currentPeriodEnd])
@@ -943,7 +1073,8 @@ model PlatformAccountSubscription {
 /// audited and clearly marked; no fake external provider is presented as live.
 model PlatformAccountPayment {
   id                String                   @id @default(uuid()) @db.Uuid
-  userId            String                   @db.Uuid
+  billingAccountId  String                   @db.Uuid
+  initiatedByUserId String?                  @db.Uuid
   subscriptionId    String                   @db.Uuid
   planId            String                   @db.Uuid
   providerId        String                   @db.Uuid
@@ -959,13 +1090,15 @@ model PlatformAccountPayment {
   createdAt         DateTime                 @default(now())
   updatedAt         DateTime                 @updatedAt
 
-  user         User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  subscription PlatformAccountSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
-  plan         BillingPlan                 @relation(fields: [planId], references: [id], onDelete: Restrict)
-  provider     PlatformPaymentProvider     @relation(fields: [providerId], references: [id], onDelete: Restrict)
+  billingAccount PlatformBillingAccount      @relation(fields: [billingAccountId], references: [id], onDelete: Restrict)
+  initiatedBy    User?                       @relation("PlatformAccountPaymentInitiator", fields: [initiatedByUserId], references: [id], onDelete: SetNull)
+  subscription   PlatformAccountSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Restrict)
+  plan           BillingPlan                 @relation(fields: [planId], references: [id], onDelete: Restrict)
+  provider       PlatformPaymentProvider     @relation(fields: [providerId], references: [id], onDelete: Restrict)
 
   @@unique([providerId, externalPaymentId])
-  @@index([userId, status, createdAt])
+  @@index([billingAccountId, status, createdAt])
+  @@index([initiatedByUserId, createdAt])
   @@index([subscriptionId])
 }
 
@@ -1486,13 +1619,17 @@ model ApplicationDraft {
 }
 
 model PublishedVersion {
-  id            String   @id @default(uuid()) @db.Uuid
-  applicationId String   @db.Uuid
-  version       Int
-  draftRevision Int
-  snapshot      Json
-  publishedBy   String   @db.Uuid
-  publishedAt   DateTime @default(now())
+  id                   String   @id @default(uuid()) @db.Uuid
+  applicationId        String   @db.Uuid
+  version              Int
+  draftRevision        Int
+  releaseFormatVersion Int      @default(1)
+  snapshot             Json
+  uiSnapshot           Json     @default("{}")
+  schemaSnapshot       Json     @default("{}")
+  capabilityManifest   Json     @default("{}")
+  publishedBy          String   @db.Uuid
+  publishedAt          DateTime @default(now())
 
   application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 

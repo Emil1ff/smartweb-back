@@ -1,6 +1,10 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
+import {
+  cleanupAuditBillingAccounts,
+  grantAuditPlan,
+} from './lib/platform-account-audit-fixture.mjs';
 
 const baseUrl =
   process.env.RECORD_AUDIT_BASE_URL ?? 'http://127.0.0.1:3000/api';
@@ -80,8 +84,10 @@ async function cleanup() {
       where: { userId: { in: state.users } },
     });
   }
-  if (state.users.length)
+  if (state.users.length) {
+    await cleanupAuditBillingAccounts(prisma, state.users);
     await prisma.user.deleteMany({ where: { id: { in: state.users } } });
+  }
 }
 
 async function main() {
@@ -89,6 +95,7 @@ async function main() {
   const member = await register('member');
   const outsider = await register('outsider');
   const platformRoot = await register('platformroot');
+  await grantAuditPlan(prisma, owner.id);
   const rootRole = await prisma.role.findFirstOrThrow({
     where: { isRoot: true, isActive: true },
     select: { id: true },
@@ -532,6 +539,24 @@ async function main() {
     },
   );
   relation = relationUpdate.payload.data.relation;
+  await request(
+    'DELETE',
+    `/az/applications/${applicationId}/data/customer/${ownerRecord.id}`,
+    {
+      token: owner.token,
+      expected: [409],
+    },
+  );
+  const relationDraft = await request(
+    'GET',
+    `/az/applications/${applicationId}/draft`,
+    { token: owner.token },
+  );
+  await request('POST', `/az/applications/${applicationId}/publish`, {
+    token: owner.token,
+    expected: [201],
+    body: { expectedRevision: relationDraft.payload.data.draft.revision },
+  });
   await request(
     'DELETE',
     `/az/applications/${applicationId}/data/customer/${ownerRecord.id}`,

@@ -127,7 +127,9 @@ export class PlatformBillingController {
   @Post('transactions/:transactionId/confirm-manual')
   @HttpCode(200)
   @ApiOperation({
-    summary: 'Confirm a MANUAL payment and activate its workspace subscription',
+    deprecated: true,
+    summary:
+      'Legacy replay only: pending workspace payments can no longer be confirmed',
   })
   @Permissions('Billing.Manage')
   confirmManual(
@@ -143,7 +145,7 @@ export class PlatformBillingController {
   @HttpCode(200)
   @ApiOperation({
     summary:
-      'Mark overdue ACTIVE/TRIALING subscriptions as PAST_DUE and notify workspace owners',
+      'Expire authoritative account subscriptions and reconcile legacy overdue subscriptions',
   })
   @Permissions('Billing.Manage')
   runDunning(

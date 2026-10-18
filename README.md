@@ -18,6 +18,8 @@ vahid API daxilində saxlayır.
 - [Tam texniki spesifikasiya və endpoint/database xəritəsi](docs/technical/README.md)
 - [Backend folder strukturu](docs/technical/FOLDER-STRUCTURE.md)
 - [Production foundation](docs/technical/PRODUCTION-FOUNDATION.md)
+- [Transactional e-poçt və Resend runbook-u](docs/technical/EMAIL-DELIVERY.md)
+- [Azure backend deployment runbook-u](docs/technical/AZURE-DEPLOYMENT.md)
 - [Lokal təqdimat ssenarisi](docs/technical/PRESENTATION-RUNBOOK.md)
 - Swagger: tətbiq işləyərkən `/docs`
 
@@ -35,12 +37,50 @@ Environment dəyişənləri üçün `.env.example` faylından istifadə edin.
 ## Yoxlamalar
 
 ```bash
+npm run check
+```
+
+Bu komanda Prisma client generation və schema validation, dəyişiklik etməyən
+lint, bütün unit testlər və production build-i ardıcıl işlədir. Ayrı yoxlamalar:
+
+```bash
 npm run build
 npm test -- --runInBand
-npx eslint "{src,test}/**/*.ts"
+npm run lint:check
 npm run audit:openapi
 npm run check:presentation
 ```
+
+Eyni əsas gate-lər pull request və `main`/`master` push-larında GitHub Actions
+tərəfindən məcburi işlədilir.
+
+### İzolyasiya olunmuş API test bazası
+
+E2E testlər development bazasını istifadə etmir. Ayrı, müvəqqəti PostgreSQL və
+Redis instansiyalarını başladın, migration/seed tətbiq edin və testləri işlədin:
+
+```bash
+npm run test:db:up
+npm run test:db:upgrade
+npm run test:db:prepare
+npm run test:e2e
+npm run test:db:down
+```
+
+Test üçün canonical dəyişən `TEST_DATABASE_URL`-dır. Lokal override lazım olduqda
+`.env.test.example` faylını `.env.test` kimi kopyalamaq olar; shell/CI-də əvvəlcədən
+verilmiş dəyişənlər bu fayl tərəfindən əvəz edilmir. Test runner və database
+skriptləri database adının `_test` ilə bitməsini məcburi yoxlayır və əks halda
+fail-closed dayanır.
+
+`test:db:upgrade` ayrıca, təsadüfi adlı disposable `*_test` database yaradır:
+schema-nı `20260808184500_platform_marketing_page` cutpoint-inə qədər qaldırır,
+legacy billing/release fixture-ləri yazır, qalan migration-ları deploy edir və
+billing-account backfill, release projection və immutable trigger invariantlarını
+yoxladıqdan sonra həmin bazanı silir. Əsas E2E bazasını reset etmir.
+`test/fixtures` daxilindəki deterministik fixture factory yaratdığı auth
+aggregate-lərini suite sonunda təmizləyir. CI eyni upgrade, migration, seed və E2E
+axınını disposable service container-lərdə işlədir.
 
 `check:presentation` backend, PostgreSQL, Redis, Swagger/OpenAPI və frontend
 sign-in səthinin lokal təqdimata hazır olduğunu read-only şəkildə yoxlayır.

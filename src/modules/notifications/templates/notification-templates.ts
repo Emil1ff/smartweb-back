@@ -36,7 +36,7 @@ export const NOTIFICATION_TEMPLATES: Record<
     title: 'Payment overdue: {{workspaceName}}',
     message:
       'Your subscription for {{workspaceName}} is past due. Update payment details to restore full access.',
-    actionUrl: '/studio/workspaces',
+    actionUrl: '/studio/plans',
     marketing: false,
     variables: ['workspaceName'],
   },

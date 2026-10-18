@@ -5,7 +5,10 @@ import { AuthController } from '@/modules/auth/controllers/auth.controller';
 import { AuthService } from '@/modules/auth/services/auth.service';
 import { BullModule } from '@nestjs/bullmq';
 import { EmailVerificationService } from '@/modules/auth/services/verification/email-verification.service';
-import { AUTH_MAIL_QUEUE } from '@/modules/auth/queues/auth-mail.types';
+import {
+  AUTH_MAIL_DEFAULT_JOB_OPTIONS,
+  AUTH_MAIL_QUEUE,
+} from '@/modules/auth/queues/auth-mail.types';
 import { AuthMailProcessor } from '@/modules/auth/queues/processors/auth-mail.processor';
 import { MailDeliveryService } from '@/modules/auth/mail/mail-delivery.service';
 import { PasswordService } from '@/modules/auth/services/password/password.service';
@@ -49,7 +52,10 @@ import { IntegrationsModule } from '@/modules/integrations/integrations.module';
         },
       }),
     }),
-    BullModule.registerQueue({ name: AUTH_MAIL_QUEUE }),
+    BullModule.registerQueue({
+      name: AUTH_MAIL_QUEUE,
+      defaultJobOptions: AUTH_MAIL_DEFAULT_JOB_OPTIONS,
+    }),
   ],
   controllers: [
     AuthController,

@@ -16,7 +16,10 @@
 - [x] BullMQ/Redis E2E teardown ve open-handle problemi baglanib
 - [x] Real lokal PostgreSQL/Redis ile Auth E2E paketi
 
-Xarici Gmail/SMTP delivery ve real Google provider callback qebulu credential/infra asili inteqrasiya testidir; kod provider serhedinde kontrollu error ve queue muqavilesi ile yoxlanir.
+Xarici Resend/SMTP delivery və real Google provider callback qəbulu
+credential/infra asılı inteqrasiya testidir; kod provider sərhədində kontrollu
+error, queue və delivery-ledger müqaviləsi ilə yoxlanır. Production mail rollout
+və real test qaydası [EMAIL-DELIVERY.md](../technical/EMAIL-DELIVERY.md)-dədir.
 
 ## Məsuliyyət
 

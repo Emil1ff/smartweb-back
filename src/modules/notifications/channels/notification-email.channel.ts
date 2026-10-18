@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { NotificationType } from '@prisma/client';
-import { MailDeliveryService } from '@/modules/auth/mail/mail-delivery.service';
+import { AuthMailProducer } from '@/modules/auth/queues/producers/auth-mail.producer';
 import {
   allowsEmailNotification,
   type NotificationChannelPrefs,
@@ -13,14 +13,14 @@ type EmailRecipient = {
 };
 
 /**
- * Platform notification email channel (auth mail stays on AuthMailProducer).
- * Direct MailDeliveryService send — no separate queue for v1.
+ * Platform notification email channel. A successful delivery here means the
+ * durable mail queue accepted the job; the worker owns SMTP delivery/retries.
  */
 @Injectable()
 export class NotificationEmailChannel {
   private readonly logger = new Logger(NotificationEmailChannel.name);
 
-  constructor(private readonly mail: MailDeliveryService) {}
+  constructor(private readonly mailProducer: AuthMailProducer) {}
 
   async deliver(input: {
     title: string;
@@ -30,7 +30,7 @@ export class NotificationEmailChannel {
     marketing?: boolean;
     recipients: EmailRecipient[];
   }): Promise<number> {
-    let sent = 0;
+    let queued = 0;
     for (const recipient of input.recipients) {
       if (
         !allowsEmailNotification(recipient.notificationPreferences, {
@@ -42,38 +42,24 @@ export class NotificationEmailChannel {
       }
       if (!recipient.email?.includes('@')) continue;
       try {
-        const actionLine = input.actionUrl
-          ? `\n\nOpen: ${input.actionUrl}`
-          : '';
-        await this.mail.send({
+        await this.mailProducer.enqueue('platform-notification', {
+          type: 'PLATFORM_NOTIFICATION',
           to: recipient.email,
-          subject: input.title,
-          text: `${input.message}${actionLine}`,
-          html: `<p>${escapeHtml(input.message)}</p>${
-            input.actionUrl
-              ? `<p><a href="${escapeHtml(input.actionUrl)}">${escapeHtml(input.actionUrl)}</a></p>`
-              : ''
-          }`,
+          title: input.title,
+          message: input.message,
+          ...(input.actionUrl ? { actionUrl: input.actionUrl } : {}),
         });
-        sent += 1;
+        queued += 1;
       } catch (error) {
         this.logger.warn(
           JSON.stringify({
-            event: 'NOTIFICATION_EMAIL_FAILED',
+            event: 'NOTIFICATION_EMAIL_ENQUEUE_FAILED',
             userId: recipient.id,
             message: error instanceof Error ? error.message : 'unknown',
           }),
         );
       }
     }
-    return sent;
+    return queued;
   }
-}
-
-function escapeHtml(value: string): string {
-  return value
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
 }

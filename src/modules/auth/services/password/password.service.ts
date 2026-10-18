@@ -23,6 +23,7 @@ import { ForgotPasswordDto } from '@/modules/auth/dto/password/forgot-password.d
 import { ResetPasswordDto } from '@/modules/auth/dto/password/reset-password.dto';
 import { ChangePasswordDto } from '@/modules/auth/dto/password/change-password.dto';
 import {
+  AUTH_MAIL_DEFAULT_JOB_OPTIONS,
   AUTH_MAIL_QUEUE,
   type AuthMailJob,
 } from '@/modules/auth/queues/auth-mail.types';
@@ -141,8 +142,8 @@ export class PasswordService {
         expiresAt: expiresAt.toISOString(),
       },
       {
-        attempts: 5,
-        backoff: { type: 'exponential', delay: 1000 },
+        ...AUTH_MAIL_DEFAULT_JOB_OPTIONS,
+        jobId: randomUUID(),
         removeOnComplete: 1000,
       },
     );
@@ -311,8 +312,8 @@ export class PasswordService {
         ipAddress: this.requestContext.get()?.ip ?? undefined,
       },
       {
-        attempts: 5,
-        backoff: { type: 'exponential', delay: 1000 },
+        ...AUTH_MAIL_DEFAULT_JOB_OPTIONS,
+        jobId: randomUUID(),
         removeOnComplete: 1000,
       },
     );

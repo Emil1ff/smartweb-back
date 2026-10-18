@@ -94,7 +94,7 @@ export class PlatformCapabilitiesService {
           status: dto.status,
           reason:
             dto.reason === undefined
-              ? current?.reason ?? null
+              ? (current?.reason ?? null)
               : dto.reason.trim() || null,
           version: { increment: 1 },
           updatedBy: actor.id,

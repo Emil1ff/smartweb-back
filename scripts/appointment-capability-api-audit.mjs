@@ -1,6 +1,10 @@
 import 'dotenv/config';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
+import {
+  cleanupAuditBillingAccounts,
+  grantAuditPlan,
+} from './lib/platform-account-audit-fixture.mjs';
 
 const baseUrl =
   process.env.APPOINTMENT_AUDIT_BASE_URL ?? 'http://127.0.0.1:3000/api';
@@ -19,11 +23,7 @@ function assert(condition, message, details) {
     );
 }
 
-async function request(
-  method,
-  path,
-  { token, body, expected = [200] } = {},
-) {
+async function request(method, path, { token, body, expected = [200] } = {}) {
   const response = await fetch(`${baseUrl}${path}`, {
     method,
     headers: {
@@ -106,8 +106,10 @@ async function cleanup() {
       where: { userId: { in: state.userIds } },
     });
   }
-  if (state.userIds.length)
+  if (state.userIds.length) {
+    await cleanupAuditBillingAccounts(prisma, state.userIds);
     await prisma.user.deleteMany({ where: { id: { in: state.userIds } } });
+  }
 }
 
 async function main() {
@@ -115,6 +117,7 @@ async function main() {
   const provider = await register('provider');
   const customerA = await register('customer-a');
   const customerB = await register('customer-b');
+  await grantAuditPlan(prisma, owner.id);
 
   const workspace = await request('POST', '/az/workspaces', {
     token: owner.token,
@@ -300,7 +303,10 @@ async function main() {
     }),
   ]);
   assert(
-    concurrent.map(({ status }) => status).sort().join() === '201,409',
+    concurrent
+      .map(({ status }) => status)
+      .sort()
+      .join() === '201,409',
     'Concurrent bookings did not produce exactly one winner',
     concurrent.map(({ status, payload }) => ({
       status,

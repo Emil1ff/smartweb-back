@@ -1,7 +1,11 @@
-# Google OAuth və SMTP quraşdırılması
+# Google OAuth və lokal Gmail SMTP quraşdırılması
 
-Bu sənəd local development üçün real Google login və Gmail inbox-a real auth məktubu
-göndərilməsini tamamlayır. Secret-lər repoya yazılmır; yalnız `.env` fayllarında saxlanılır.
+Bu sənəd local development üçün real Google login və Gmail inbox-a real auth
+məktubu göndərilməsini tamamlayır. Gmail SMTP legacy/lokal test yoludur;
+production transactional mail üçün [Resend runbook-u](EMAIL-DELIVERY.md) əsas
+kontraktdır. Chrome-da Google hesabına interaktiv giriş etmək backend üçün
+production mail transport-u yaratmır. Secret-lər repoya yazılmır və yalnız
+lokal `.env` fayllarında saxlanılır.
 
 ## 1. Google OAuth — istifadəçinin etməli olduğu hissə
 
@@ -60,7 +64,7 @@ GOOGLE_CALLBACK_URL=https://api.example.com/api/az/auth/google/callback
 Production-da home page, privacy policy və istifadə edilən domainlərin Google tərəfdə
 verification-u tələb oluna bilər.
 
-## 2. Gmail SMTP — istifadəçinin etməli olduğu hissə
+## 2. Gmail SMTP — yalnız lokal development
 
 Mailtrap Sandbox real Gmail inbox-a məktub göndərmir; məktubu yalnız Mailtrap inbox-da tutur.
 Development üçün real Gmail delivery lazım olduqda aşağıdakı addımları edin.
@@ -78,6 +82,7 @@ SMTP_PORT=587
 SMTP_SECURE=false
 SMTP_REQUIRE_TLS=true
 SMTP_VERIFY_ON_START=true
+SMTP_CONFIGURATION_VERSION=1
 SMTP_USER=YOUR_GMAIL_ADDRESS
 SMTP_PASSWORD=YOUR_16_CHARACTER_APP_PASSWORD
 SMTP_FROM=SmartWeb <YOUR_GMAIL_ADDRESS>
@@ -86,8 +91,26 @@ SMTP_FROM=SmartWeb <YOUR_GMAIL_ADDRESS>
 ## Provider xətası zamanı davranış
 
 - `SMTP_VERIFY_ON_START=true` connection/auth yoxlamasını startup zamanı aparır.
+- Host, port, TLS, sender və ya credential material şəkildə dəyişəndə
+  `SMTP_CONFIGURATION_VERSION` rəqəmini monoton artırın. Eyni rəqəmi yeni config
+  üçün təkrar istifadə etməyin; yalnız daha yüksək versiya əvvəlki config-də
+  `BLOCKED` olmuş delivery-ni reclaim edə bilər.
 - Provider quota, müvəqqəti şəbəkə və ya auth xətası backend HTTP/WebSocket prosesini dayandırmır; strukturlaşdırılmış `SMTP_STARTUP_VERIFY_FAILED` log-u yazılır.
-- Faktiki mail job-u uğursuz olduqda `SMTP_SEND_FAILED` log-u yazılır və xəta BullMQ-ya qaytarılır. Auth mail job-ları exponential backoff ilə 5 dəfə sınanır.
+- Hər yeni logical e-poçt stabil UUID v4 Bull `jobId` alır; retry-lər həmin
+  ID-ni və `auth-mail:<jobId>` ledger identity-sini saxlayır.
+- Faktiki mail job-u qəti və təhlükəsiz retryable xətayla uğursuz olduqda
+  `SMTP_SEND_FAILED` log-u yazılır və xəta BullMQ-ya qaytarılır. Auth mail
+  job-ları ümumilikdə 8 attempt edir; exponential backoff 5 saniyədən başlayır
+  və queue təxminən 10 dəqiqə 35 saniyəlik bounded retry pəncərəsi yaradır.
+- Konfiqurasiya xətası `BLOCKED` olur və yalnız həmin bounded queue büdcəsi
+  daxilində gözləyir. Düzəlişdən sonra `SMTP_CONFIGURATION_VERSION` artırılmasa
+  provider call yenidən başlamır. Failed Bull job-ları operator araşdırması və
+  replay üçün 7 gün/5,000 job həddinədək saxlanır.
+- SMTP provider çağırışından əvvəl delivery `PENDING` lease-dən
+  `DISPATCHING`-ə compare-and-set ilə keçir. Dispatch-dən sonra timeout,
+  connection reset və ya nəticəsi məlum olmayan başqa xəta `UNCERTAIN` olur;
+  SMTP remote idempotency vermədiyi üçün bu delivery auto-resend edilmir və
+  manual yoxlama tələb edir.
 - `535 ... email limit is reached` credential xətası deyil; Mailtrap plan limitidir. Mailtrap planını yeniləmək, yeni sandbox istifadə etmək və ya Gmail SMTP-yə keçmək lazımdır.
 - Mail funksiyasını müvəqqəti söndürmək üçün `SMTP_ENABLED=false` yazın. `SMTP_HOST` qalsa belə explicit `false` üstün tutulur.
 
@@ -111,8 +134,11 @@ App passwords görünmürsə səbəb adətən Workspace administrator məhdudiyy
 Protection və ya yalnız security-key ilə qurulmuş 2FA-dır. Belə halda şəxsi Gmail hesabı və ya
 transactional email provider istifadə edin.
 
-Production üçün şəxsi Gmail əvəzinə domain verification, SPF, DKIM və DMARC dəstəyi olan
-transactional provider (məsələn Postmark, Resend, Brevo və ya Mailgun) tövsiyə olunur.
+Production-da şəxsi Gmail, Chrome session və app password istifadə etməyin.
+SmartWeb-in production yolu verified custom domain, SPF/DKIM, full public HTTPS
+`/api/webhooks/email/resend` endpoint-i, signed webhook və delivery ledger ilə
+Resend-dir; quraşdırma üçün
+[Transactional e-poçt və Resend runbook-u](EMAIL-DELIVERY.md)-nu izləyin.
 
 ## Rəsmi mənbələr
 

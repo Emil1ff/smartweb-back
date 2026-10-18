@@ -74,6 +74,11 @@ export class WorkspaceBillingController {
 
   @ApiBearerAuth()
   @Get('workspaces/:workspaceId/billing')
+  @ApiOperation({
+    deprecated: true,
+    summary:
+      'Inspect entitlement-neutral legacy workspace billing data for reconciliation',
+  })
   overview(
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,
@@ -85,7 +90,9 @@ export class WorkspaceBillingController {
   @ApiBearerAuth()
   @Post('workspaces/:workspaceId/billing/checkout')
   @ApiOperation({
-    summary: 'Create an idempotent workspace subscription checkout',
+    deprecated: true,
+    summary:
+      'Deprecated: use POST /:lang/billing/me/checkout for SmartWeb plans',
   })
   checkout(
     @Param('lang', SupportedLanguagePipe) lang: string,
@@ -99,6 +106,11 @@ export class WorkspaceBillingController {
   @ApiBearerAuth()
   @Post('workspaces/:workspaceId/billing/cancel')
   @HttpCode(200)
+  @ApiOperation({
+    deprecated: true,
+    summary:
+      'Cancel entitlement-neutral legacy workspace subscription data after reconciliation',
+  })
   cancel(
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,

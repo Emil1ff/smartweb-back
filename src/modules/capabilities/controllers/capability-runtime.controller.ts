@@ -28,7 +28,9 @@ import {
   AppointmentRuntimeQueryDto,
   BookAppointmentDto,
   CreateAppointmentAvailabilityDto,
+  ListAppointmentSlotsDto,
   ListAppointmentsDto,
+  RescheduleAppointmentDto,
   TransitionAppointmentDto,
   UpdateAppointmentAvailabilityDto,
 } from '@/modules/capabilities/dto/appointment-capability.dto';
@@ -132,6 +134,19 @@ export class CapabilityRuntimeController {
     );
   }
 
+  @Get('scheduling.appointments/slots')
+  @ApiOperation({
+    summary: 'List bookable appointment slots for a provider day',
+  })
+  appointmentSlots(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Query() query: ListAppointmentSlotsDto,
+  ) {
+    return this.appointments.slots(lang, actor, applicationId, query);
+  }
+
   @Post('scheduling.appointments/availability')
   @ApiOperation({ summary: 'Create provider appointment availability' })
   createAppointmentAvailability(
@@ -171,7 +186,11 @@ export class CapabilityRuntimeController {
   }
 
   @Post('scheduling.appointments/appointments')
-  @ApiOperation({ summary: 'Book an appointment in an available slot' })
+  @ApiOperation({
+    summary: 'Request an appointment and reserve an available slot',
+    description:
+      'Creates a PENDING appointment. The provider and customer slot is reserved atomically until the request is cancelled, rescheduled or completed.',
+  })
   bookAppointment(
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,
@@ -183,6 +202,30 @@ export class CapabilityRuntimeController {
       lang,
       actor,
       applicationId,
+      dto,
+      query.panelId,
+    );
+  }
+
+  @Patch('scheduling.appointments/appointments/:appointmentId/reschedule')
+  @ApiOperation({
+    summary: 'Reschedule an appointment into a generated available slot',
+    description:
+      'Only PENDING or CONFIRMED appointments can be rescheduled. A successful reschedule returns the appointment to PENDING for provider confirmation.',
+  })
+  rescheduleAppointment(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('appointmentId', ParseUUIDPipe) appointmentId: string,
+    @Query() query: AppointmentRuntimeQueryDto,
+    @Body() dto: RescheduleAppointmentDto,
+  ) {
+    return this.appointments.reschedule(
+      lang,
+      actor,
+      applicationId,
+      appointmentId,
       dto,
       query.panelId,
     );
@@ -200,7 +243,9 @@ export class CapabilityRuntimeController {
   }
 
   @Patch('scheduling.appointments/appointments/:appointmentId/status')
-  @ApiOperation({ summary: 'Confirm, cancel or close an appointment' })
+  @ApiOperation({
+    summary: 'Confirm, check in, cancel, complete or mark no-show',
+  })
   transitionAppointment(
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,

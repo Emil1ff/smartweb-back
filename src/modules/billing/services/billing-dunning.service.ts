@@ -7,7 +7,6 @@ import {
 import { ConfigService } from '@nestjs/config';
 import {
   BillingInvoiceStatus,
-  NotificationType,
   WorkspaceMemberRole,
   WorkspaceSubscriptionStatus,
 } from '@prisma/client';
@@ -19,6 +18,7 @@ import {
 import { PrismaService } from '@/database/prisma.service';
 import { NotificationsService } from '@/modules/notifications/services/notifications.service';
 import { renderNotificationTemplate } from '@/modules/notifications/templates/notification-templates';
+import { PlatformBillingAccountService } from '@/modules/billing/services/platform-billing-account.service';
 
 /**
  * Billing overdue / dunning automation.
@@ -29,11 +29,11 @@ import { renderNotificationTemplate } from '@/modules/notifications/templates/no
  * 2) Root-only HTTP: POST /:lang/platform/billing/dunning/run
  *
  * Behavior:
- * - Finds ACTIVE/TRIALING subscriptions with unpaid OPEN invoices past dueAt
+ * - Finds legacy workspace subscriptions with unpaid OPEN invoices past dueAt
  *   (or past currentPeriodEnd when dueAt is null).
+ * - Finds authoritative PlatformAccountSubscription rows past currentPeriodEnd.
  * - Sets subscription status to PAST_DUE.
- * - Creates an in-app platform notification for workspace OWNER members.
- * - Emails owners when their email notification preference allows it.
+ * - Notifies legacy workspace owners or the platform billing-account owner.
  */
 @Injectable()
 export class BillingDunningService implements OnModuleInit, OnModuleDestroy {
@@ -46,6 +46,7 @@ export class BillingDunningService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
+    private readonly accounts: PlatformBillingAccountService,
     config: ConfigService,
   ) {
     this.intervalMs = Number(
@@ -85,7 +86,7 @@ export class BillingDunningService implements OnModuleInit, OnModuleDestroy {
       const result = await this.runOnce();
       if (result.marked > 0) {
         this.logger.log(
-          `Billing dunning marked ${result.marked} subscription(s) PAST_DUE; notified ${result.notified} owner(s).`,
+          `Billing dunning marked ${result.marked} subscription(s) PAST_DUE (${result.accountMarked} account, ${result.legacyMarked} legacy); notified ${result.notified} owner(s).`,
         );
       }
     } catch (error) {
@@ -97,61 +98,96 @@ export class BillingDunningService implements OnModuleInit, OnModuleDestroy {
 
   async runOnce(actorId?: string): Promise<{
     marked: number;
+    accountMarked: number;
+    legacyMarked: number;
     notified: number;
     emailsSent: number;
   }> {
-    if (this.running) return { marked: 0, notified: 0, emailsSent: 0 };
+    if (this.running)
+      return {
+        marked: 0,
+        accountMarked: 0,
+        legacyMarked: 0,
+        notified: 0,
+        emailsSent: 0,
+      };
     this.running = true;
     try {
       const now = new Date();
-      const candidates = await this.prisma.workspaceSubscription.findMany({
-        where: {
-          status: {
-            in: [
-              WorkspaceSubscriptionStatus.ACTIVE,
-              WorkspaceSubscriptionStatus.TRIALING,
+      const [legacyCandidates, accountCandidates] = await Promise.all([
+        this.prisma.workspaceSubscription.findMany({
+          where: {
+            status: {
+              in: [
+                WorkspaceSubscriptionStatus.ACTIVE,
+                WorkspaceSubscriptionStatus.TRIALING,
+              ],
+            },
+            OR: [
+              {
+                invoices: {
+                  some: {
+                    status: BillingInvoiceStatus.OPEN,
+                    dueAt: { lt: now },
+                  },
+                },
+              },
+              {
+                currentPeriodEnd: { lt: now },
+                invoices: {
+                  some: {
+                    status: BillingInvoiceStatus.OPEN,
+                    dueAt: null,
+                  },
+                },
+              },
             ],
           },
-          OR: [
-            {
-              invoices: {
-                some: {
-                  status: BillingInvoiceStatus.OPEN,
-                  dueAt: { lt: now },
+          select: {
+            id: true,
+            workspaceId: true,
+            workspace: {
+              select: {
+                name: true,
+                memberships: {
+                  where: {
+                    role: WorkspaceMemberRole.OWNER,
+                    isActive: true,
+                  },
+                  select: { userId: true },
                 },
-              },
-            },
-            {
-              currentPeriodEnd: { lt: now },
-              invoices: {
-                some: {
-                  status: BillingInvoiceStatus.OPEN,
-                  dueAt: null,
-                },
-              },
-            },
-          ],
-        },
-        select: {
-          id: true,
-          workspaceId: true,
-          workspace: {
-            select: {
-              name: true,
-              memberships: {
-                where: {
-                  role: WorkspaceMemberRole.OWNER,
-                  isActive: true,
-                },
-                select: { userId: true },
               },
             },
           },
-        },
-      });
+        }),
+        this.prisma.platformAccountSubscription.findMany({
+          where: {
+            status: {
+              in: [
+                WorkspaceSubscriptionStatus.ACTIVE,
+                WorkspaceSubscriptionStatus.TRIALING,
+              ],
+            },
+            currentPeriodEnd: { lt: now },
+          },
+          select: {
+            id: true,
+            billingAccountId: true,
+            billingAccount: {
+              select: { name: true, ownerUserId: true },
+            },
+          },
+        }),
+      ]);
 
-      if (!candidates.length) {
-        return { marked: 0, notified: 0, emailsSent: 0 };
+      if (!legacyCandidates.length && !accountCandidates.length) {
+        return {
+          marked: 0,
+          accountMarked: 0,
+          legacyMarked: 0,
+          notified: 0,
+          emailsSent: 0,
+        };
       }
 
       const root = await this.prisma.user.findFirst({
@@ -164,10 +200,12 @@ export class BillingDunningService implements OnModuleInit, OnModuleDestroy {
       });
 
       let marked = 0;
+      let accountMarked = 0;
+      let legacyMarked = 0;
       let notified = 0;
       let emailsSent = 0;
 
-      for (const subscription of candidates) {
+      for (const subscription of legacyCandidates) {
         const updated = await this.prisma.workspaceSubscription.updateMany({
           where: {
             id: subscription.id,
@@ -182,6 +220,7 @@ export class BillingDunningService implements OnModuleInit, OnModuleDestroy {
         });
         if (!updated.count) continue;
         marked += 1;
+        legacyMarked += 1;
 
         const ownerIds = [
           ...new Set(subscription.workspace.memberships.map((m) => m.userId)),
@@ -214,7 +253,109 @@ export class BillingDunningService implements OnModuleInit, OnModuleDestroy {
         }
       }
 
-      return { marked, notified, emailsSent };
+      for (const subscription of accountCandidates) {
+        const transitionActorId =
+          actorId ??
+          root?.id ??
+          subscription.billingAccount.ownerUserId ??
+          null;
+        const transition = await this.prisma.$transaction(async (tx) => {
+          await this.accounts.lock(tx, subscription.billingAccountId);
+          const current = await tx.platformAccountSubscription.findUnique({
+            where: { id: subscription.id },
+            select: { status: true, currentPeriodEnd: true },
+          });
+          if (
+            !current ||
+            (current.status !== WorkspaceSubscriptionStatus.ACTIVE &&
+              current.status !== WorkspaceSubscriptionStatus.TRIALING) ||
+            !current.currentPeriodEnd ||
+            current.currentPeriodEnd >= now
+          )
+            return { count: 0 };
+          const updated = await tx.platformAccountSubscription.updateMany({
+            where: {
+              id: subscription.id,
+              status: current.status,
+              currentPeriodEnd: { lt: now },
+            },
+            data: { status: WorkspaceSubscriptionStatus.PAST_DUE },
+          });
+          if (updated.count !== 1) return updated;
+          await Promise.all([
+            tx.auditLog.create({
+              data: {
+                userId: transitionActorId,
+                action: 'PLATFORM_ACCOUNT_SUBSCRIPTION_PAST_DUE',
+                resource: 'PlatformAccountSubscription',
+                resourceId: subscription.id,
+                oldValue: {
+                  status: current.status,
+                  currentPeriodEnd: current.currentPeriodEnd.toISOString(),
+                },
+                newValue: {
+                  status: WorkspaceSubscriptionStatus.PAST_DUE,
+                  billingAccountId: subscription.billingAccountId,
+                  reason: 'CURRENT_PERIOD_EXPIRED',
+                },
+                status: 'SUCCESS',
+              },
+            }),
+            tx.outboxEvent.create({
+              data: {
+                eventType: 'platform.account_subscription.past_due.v1',
+                aggregateType: 'PlatformAccountSubscription',
+                aggregateId: subscription.id,
+                payload: {
+                  billingAccountId: subscription.billingAccountId,
+                  previousStatus: current.status,
+                  status: WorkspaceSubscriptionStatus.PAST_DUE,
+                  reason: 'CURRENT_PERIOD_EXPIRED',
+                },
+              },
+            }),
+          ]);
+          return updated;
+        });
+        if (!transition.count) continue;
+        marked += 1;
+        accountMarked += 1;
+
+        const ownerId = subscription.billingAccount.ownerUserId;
+        if (!ownerId) continue;
+        const createdBy = actorId ?? root?.id ?? ownerId;
+        const rendered = renderNotificationTemplate('BILLING_OVERDUE', {
+          workspaceName: subscription.billingAccount.name,
+        });
+        try {
+          const result = await this.notifications.createForUsers({
+            createdBy,
+            userIds: [ownerId],
+            type: rendered.type,
+            title: rendered.title,
+            message: rendered.message,
+            actionUrl: '/studio/plans',
+            marketing: rendered.marketing,
+            sendEmail: true,
+          });
+          notified += result.recipientCount;
+          emailsSent += result.emailSent;
+        } catch (error) {
+          this.logger.warn(
+            `Failed to notify owner for account subscription ${subscription.id}: ${
+              error instanceof Error ? error.message : 'unknown'
+            }`,
+          );
+        }
+      }
+
+      return {
+        marked,
+        accountMarked,
+        legacyMarked,
+        notified,
+        emailsSent,
+      };
     } finally {
       this.running = false;
     }

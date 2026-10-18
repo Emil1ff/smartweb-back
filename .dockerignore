@@ -2,4 +2,7 @@ node_modules
 dist
 coverage
 .git
-.env
+.env*
+!.env.example
+!.env.production.example
+!.env.test.example

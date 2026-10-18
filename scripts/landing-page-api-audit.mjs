@@ -2,6 +2,10 @@ import 'dotenv/config';
 import { createHash } from 'node:crypto';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
+import {
+  cleanupAuditBillingAccounts,
+  grantAuditPlan,
+} from './lib/platform-account-audit-fixture.mjs';
 
 const baseUrl =
   process.env.LANDING_AUDIT_BASE_URL ?? 'http://127.0.0.1:3000/api';
@@ -185,10 +189,12 @@ async function cleanup() {
         where: { id: { in: [...new Set(state.workspaceIds)] } },
       });
 
-    if (state.userIds.length)
+    if (state.userIds.length) {
+      await cleanupAuditBillingAccounts(prisma, state.userIds);
       await prisma.user.deleteMany({
         where: { id: { in: [...new Set(state.userIds)] } },
       });
+    }
   } catch (error) {
     console.error('Cleanup failed:', error);
     throw error;
@@ -197,6 +203,7 @@ async function cleanup() {
 
 async function main() {
   const owner = await register('owner');
+  await grantAuditPlan(prisma, owner.id);
   const admin = await register('admin');
   const member = await register('member');
   const stranger = await register('stranger');
@@ -911,7 +918,7 @@ async function main() {
     `/az/applications/${applicationId}/runtime/landing/bootstrap`,
     { expected: [404] },
   );
-  assertCode(disabledRuntime, 'LANDING_RUNTIME_NOT_FOUND');
+  assertCode(disabledRuntime, 'LANDING_NOT_ENABLED');
 
   const enabledLanding = await request(
     'PATCH',
@@ -928,7 +935,7 @@ async function main() {
     `/az/applications/${applicationId}/runtime/landing/bootstrap`,
     { expected: [404] },
   );
-  assertCode(immutableDisabledRuntime, 'LANDING_RUNTIME_NOT_FOUND');
+  assertCode(immutableDisabledRuntime, 'LANDING_NOT_ENABLED');
 
   const publicDraft = await request(
     'GET',
@@ -1139,21 +1146,21 @@ async function main() {
     `/az/applications/${applicationId}/runtime/landing/bootstrap`,
     { expected: [404] },
   );
-  assertCode(anonymousPrivate, 'LANDING_RUNTIME_NOT_FOUND');
+  assertCode(anonymousPrivate, 'LANDING_ACCESS_REQUIRED');
 
   const workspaceAdminPrivate = await request(
     'GET',
     `/az/applications/${applicationId}/runtime/landing/bootstrap`,
     { token: admin.token, expected: [404] },
   );
-  assertCode(workspaceAdminPrivate, 'LANDING_RUNTIME_NOT_FOUND');
+  assertCode(workspaceAdminPrivate, 'LANDING_ACCESS_REQUIRED');
 
   const workspaceMemberPrivate = await request(
     'GET',
     `/az/applications/${applicationId}/runtime/landing/bootstrap`,
     { token: member.token, expected: [404] },
   );
-  assertCode(workspaceMemberPrivate, 'LANDING_RUNTIME_NOT_FOUND');
+  assertCode(workspaceMemberPrivate, 'LANDING_ACCESS_REQUIRED');
 
   const ownerPrivate = await request(
     'GET',
@@ -1228,7 +1235,7 @@ async function main() {
     `/az/applications/${applicationId}/runtime/landing/bootstrap`,
     { token: member.token, expected: [404] },
   );
-  assertCode(suspendedMemberRuntime, 'LANDING_RUNTIME_NOT_FOUND');
+  assertCode(suspendedMemberRuntime, 'LANDING_ACCESS_REQUIRED');
 
   const activeMembership = await request(
     'PATCH',

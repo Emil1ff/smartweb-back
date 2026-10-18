@@ -37,6 +37,16 @@ describe('PublishingService status materialization', () => {
       id: 'published-id',
       version: 3,
     });
+    const releaseArtifacts = {
+      snapshot: materialized,
+      uiSnapshot: { formatVersion: 1, content: { id: 'application-id' } },
+      schemaSnapshot: {
+        formatVersion: 1,
+        models: materialized.models,
+        relations: [],
+      },
+      capabilityManifest: { formatVersion: 1, capabilities: [] },
+    };
     const tx = {
       applicationDraft: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -45,7 +55,7 @@ describe('PublishingService status materialization', () => {
         create: publishedVersionCreate,
       },
       application: {
-        update: jest.fn().mockResolvedValue({ id: 'application-id' }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       builderPage: {
         updateMany: builderPageUpdateMany,
@@ -76,6 +86,7 @@ describe('PublishingService status materialization', () => {
       snapshot: jest.fn().mockResolvedValue(snapshot),
       validate: jest.fn().mockReturnValue([]),
       materializeForPublish: jest.fn().mockReturnValue(materialized),
+      releaseArtifacts: jest.fn().mockReturnValue(releaseArtifacts),
     } as unknown as PublishingCompilerService;
     const service = new PublishingService(prisma, policy, mutation, compiler);
     const actor = { id: 'actor-id' } as AuthenticatedUser;
@@ -85,11 +96,37 @@ describe('PublishingService status materialization', () => {
     });
 
     const publishCalls = publishedVersionCreate.mock.calls as unknown as Array<
-      [{ data: { applicationId: string; snapshot: unknown } }]
+      [
+        {
+          data: {
+            applicationId: string;
+            snapshot: unknown;
+            uiSnapshot: unknown;
+            schemaSnapshot: unknown;
+            capabilityManifest: unknown;
+          };
+        },
+      ]
     >;
     expect(publishCalls[0][0].data).toMatchObject({
       applicationId: 'application-id',
       snapshot: materialized,
+      uiSnapshot: releaseArtifacts.uiSnapshot,
+      schemaSnapshot: releaseArtifacts.schemaSnapshot,
+      capabilityManifest: releaseArtifacts.capabilityManifest,
+    });
+    expect(tx.application.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'application-id',
+        publishedVersion: 2,
+        deletedAt: null,
+        workspace: { deletedAt: null },
+      },
+      data: {
+        publishedVersion: 3,
+        status: 'ACTIVE',
+        version: { increment: 1 },
+      },
     });
     expect(builderPageUpdateMany).toHaveBeenCalledWith({
       where: {

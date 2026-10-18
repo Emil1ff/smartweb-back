@@ -24,6 +24,7 @@ export class ApplicationAccessPolicyService {
       where: {
         id: applicationId,
         deletedAt: null,
+        workspace: { deletedAt: null },
         ...(actor.isRoot
           ? {}
           : {

@@ -197,6 +197,7 @@ export class PreviewRuntimeService {
           select: {
             deletedAt: true,
             status: true,
+            workspace: { select: { deletedAt: true } },
           },
         },
       },
@@ -204,6 +205,7 @@ export class PreviewRuntimeService {
     if (!token) this.missing();
     if (
       token.application.deletedAt ||
+      token.application.workspace.deletedAt ||
       !PREVIEWABLE_APPLICATION_STATUSES.has(token.application.status)
     )
       this.missing();
