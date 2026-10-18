@@ -9,11 +9,16 @@ SmartCare platformanın nüvəsi deyil; ayrıca quraşdırılan optional capabil
 domain paketidir. Onun appointment və klinik command-ləri bu generic field
 migration axınının əvəzi deyil.
 
-> Cari status: implementasiya və
-> `20261018230000_release_safe_schema_change_plans` migration-u repository
-> source-da mövcuddur. Bu sənəd onların production-a deploy olunduğunu iddia
-> etmir. Production migration sayı, release SHA-sı, backup hash-ləri və live
-> yoxlamalar yalnız növbəti faktiki deploy zamanı qeyd edilməlidir.
+> Cari status: backend release
+> `889df070feb789fc8b104805c78071f7da399329` və
+> `20261018230000_release_safe_schema_change_plans` migration-u 2026-10-18-də
+> demo production VM-ə birlikdə deploy olunub; production `63/63` migration-dadır.
+> Uyğun frontend workflow-u feature commit-i
+> `0e269da3c97846aa138b8ead6eeee106bd85c59b` ilə Netlify-da canlıdır. Backup
+> yolları/hash-ləri, database invariant və live probe nəticələri
+> [Worklog-da](../WORKLOG.md#2026-10-18--generic-release-safe-schema-change-workflow-u)
+> qeyd edilib. Origin TLS və authenticated operator lifecycle smoke-u ayrıca
+> açıq release-readiness yoxlamalarıdır; bu status onları tamamlanmış saymır.
 
 ## Məqsəd və invariantlər
 
