@@ -20,6 +20,7 @@ import {
   QueryRecordPrincipalsDto,
   QueryRecordsDto,
   UpdateRecordDto,
+  DeleteRecordDto,
 } from '@/modules/records/dto/record.dto';
 import { RecordQueryService } from '@/modules/records/services/record-query.service';
 import { RecordsService } from '@/modules/records/services/records.service';
@@ -160,7 +161,15 @@ export class RecordsController {
     @Param('applicationId', ParseUUIDPipe) applicationId: string,
     @Param('modelKey') modelKey: string,
     @Param('recordId', ParseUUIDPipe) recordId: string,
+    @Body() dto: DeleteRecordDto,
   ) {
-    return this.records.remove(lang, actor, applicationId, modelKey, recordId);
+    return this.records.remove(
+      lang,
+      actor,
+      applicationId,
+      modelKey,
+      recordId,
+      dto.expectedVersion,
+    );
   }
 }

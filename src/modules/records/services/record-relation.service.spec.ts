@@ -96,7 +96,7 @@ describe('RecordRelationService published schema boundary', () => {
         },
       ])
       .mockResolvedValueOnce([]);
-    const updateMany = jest.fn();
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
     const tx = {
       recordRelation: { findMany, deleteMany: jest.fn() },
       recordIndexValue: { deleteMany: jest.fn() },
@@ -110,9 +110,44 @@ describe('RecordRelationService published schema boundary', () => {
       'source-record',
       actor.id,
       schema,
+      1,
     );
 
     expect(deleted).toEqual(['source-record', 'target-record']);
     expect(updateMany).toHaveBeenCalledTimes(2);
+    expect(updateMany.mock.invocationCallOrder[0]).toBeLessThan(
+      tx.recordIndexValue.deleteMany.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('does not treat retained edges for an unpublished relation as RESTRICT', async () => {
+    const tx = {
+      recordRelation: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            relationId: 'deprecated-relation',
+            targetRecordId: 'target-record',
+          },
+        ]),
+        deleteMany: jest.fn(),
+      },
+      recordIndexValue: { deleteMany: jest.fn() },
+      recordUniqueValue: { deleteMany: jest.fn() },
+      applicationRecord: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+
+    await expect(
+      service.deleteGraph(
+        tx as never,
+        'application-id',
+        'source-record',
+        actor.id,
+        { formatVersion: 1, models: [], relations: [] } as never,
+        2,
+      ),
+    ).resolves.toEqual(['source-record']);
+    expect(tx.recordRelation.deleteMany).toHaveBeenCalled();
   });
 });

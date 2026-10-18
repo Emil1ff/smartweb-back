@@ -3,8 +3,9 @@
 Son yenilənmə: 2026-10-18
 
 Bu sənəd SmartWeb-i demo səviyyəli no-code builder-dən production-səviyyəli,
-multi-tenant platformaya və onun üzərində işləyən SmartCare kimi real biznes
-sistemlərinə aparan normativ icra planıdır. Köhnə roadmap-larda `done` görünən
+multi-tenant platformaya və onun üzərində optional capability kimi işləyən
+SmartCare tipli real biznes sistemlərinə aparan normativ icra planıdır. SmartCare
+generic platformanın core-u deyil. Köhnə roadmap-larda `done` görünən
 funksiya təhlükəsizlik, concurrency, migration və runtime contract gate-lərini
 keçməyibsə burada tamamlanmış hesab edilmir.
 
@@ -45,7 +46,10 @@ Bir iş yalnız aşağıdakılar birlikdə hazır olduqda tamamlanır:
 - [x] Backend/frontend lint borcunu sıfırla.
 - [ ] Plaintext test credential-ları repository-dən çıxar və rotate et
       (`hospital.txt` artıq root `.gitignore`-dadır; rotation ayrıca qalır).
-- [x] CI-də build, lint, unit və Prisma validate məcburi gate olsun.
+- [x] Repository CI workflow-larında build, lint, unit, Prisma validate,
+      database/E2E və release-audit job-ları tərif olunsun.
+- [ ] Remote GitHub run-ları və branch protection required-check policy-si exact
+      repository settings ilə ayrıca təsdiqlənsin.
 - [x] Ayrı disposable PostgreSQL/Redis test mühiti, `_test` safety guard və
       təkrarlana bilən fixture factory qur; API E2E və legacy-data migration
       upgrade gate-lərini CI-yə daxil et.
@@ -108,19 +112,26 @@ capability production-a çıxmır.
 - [x] Release update və direct delete DB-də bloklansın; yalnız parent application
       lifecycle cascade-i tarixçəni silə bilsin.
 - [x] Runtime record resolver yalnız active release schema-sını oxusun.
-- [ ] Schema change workflow:
+- [x] Generic field schema change workflow:
       `PROPOSED -> VALIDATED -> BACKFILLING -> READY -> ACTIVE | FAILED`.
-- [ ] Required/unique/index change üçün impact preview, resumable backfill və rollback.
+- [x] Required/unique/index/search/sort strengthening üçün bounded impact
+      preview, 1–500-lük resumable authoritative backfill, write fence və
+      non-destructive rollback.
+- [ ] Constraint zəiflətmə, type change və relation migration üçün dual-schema
+      forward/reverse adapter workflow-u.
 - [ ] Integer daxil bütün field constraint-lər server və database-də tətbiq edilsin.
 - [ ] Tenant-owned graph üçün composite foreign key-lər əlavə olunsun.
 - [ ] PostgreSQL RLS və request transaction tenant context-i tətbiq edilsin.
-- [ ] Record delete/update `expectedVersion` tələb etsin.
+- [x] Record update `{ version }`, DELETE isə `{ expectedVersion }` optimistic
+      contract-ı tələb etsin.
 - [ ] Relation cardinality, required relation və delete policy DB səviyyəsində qorunsun.
 
-## R4 — SmartCare biznes nüvəsi
+## R4 — Optional SmartCare capability/domain paketi
 
-Generic CRUD yalnız reference/master data üçündür. Klinik və maliyyə əməliyyatları
-explicit command handler-lərdən keçir.
+Bu paket yalnız capability quraşdırıldıqda tətbiq olunur və SmartWeb platform
+nüvəsini hospital sisteminə çevirmir. Paket daxilində generic CRUD yalnız
+reference/master data üçündür; klinik və maliyyə əməliyyatları explicit command
+handler-lərdən keçir.
 
 ### Identity və care relationship
 
@@ -192,8 +203,9 @@ Request appointment -> reserve slot -> confirm -> check in
 
 1. R0 test baseline və R1 release blocker-ləri.
 2. R2 billing/lifecycle və R3 immutable release.
-3. SmartCare scheduling + principal mapping.
-4. Clinical, admission və finance bounded context-ləri.
-5. Capability ecosystem və production scale.
+3. Generic release-safe schema operator/observability gate-ləri.
+4. Optional SmartCare scheduling + principal mapping.
+5. Optional clinical, admission və finance bounded context-ləri.
+6. Capability ecosystem və production scale.
 
 Yeni feature bu ardıcıllığı yalnız ayrıca risk qərarı ilə qabaqlaya bilər.

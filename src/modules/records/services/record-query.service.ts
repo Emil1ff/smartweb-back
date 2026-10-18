@@ -135,7 +135,7 @@ export class RecordQueryService {
       data: {
         records: records.map((record) => ({
           id: record.id,
-          ...this.object(record.data),
+          ...this.schema.project(record.data, model.fields),
           ownerId: record.ownerId,
           assignedTo: record.assignedTo,
           schemaVersion: record.schemaVersion,

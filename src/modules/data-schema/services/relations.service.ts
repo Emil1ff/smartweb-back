@@ -13,6 +13,7 @@ import {
 } from '@/modules/data-schema/dto/data-schema.dto';
 import { SchemaSupportService } from '@/modules/data-schema/services/schema-support.service';
 import { SchemaImpactService } from '@/modules/data-schema/services/schema-impact.service';
+import { SchemaChangePlansService } from '@/modules/data-schema/services/schema-change-plans.service';
 
 @Injectable()
 export class RelationsService {
@@ -20,6 +21,7 @@ export class RelationsService {
     private readonly prisma: PrismaService,
     private readonly support: SchemaSupportService,
     private readonly impact: SchemaImpactService,
+    private readonly plans: SchemaChangePlansService,
   ) {}
 
   async list(lang: string, actor: AuthenticatedUser, applicationId: string) {
@@ -43,29 +45,58 @@ export class RelationsService {
     applicationId: string,
     dto: CreateRelationDto,
   ) {
-    const { application } = await this.support.write(actor, applicationId);
+    await this.support.write(actor, applicationId);
     this.cascade(dto.onDelete, dto.confirmCascade);
     if (dto.sourceModelId === dto.targetModelId)
       throw new BadRequestException({
         code: 'RELATION_SELF_REFERENCE_NOT_ALLOWED',
         message: 'A relation must connect two different models.',
       });
-    const models = await this.prisma.dataModel.findMany({
-      where: {
-        applicationId,
-        deletedAt: null,
-        id: { in: [dto.sourceModelId, dto.targetModelId] },
-      },
-      select: { id: true },
-    });
     const required = new Set([dto.sourceModelId, dto.targetModelId]);
-    if (models.length !== required.size)
-      throw new BadRequestException({
-        code: 'RELATION_MODEL_SCOPE_INVALID',
-        message: 'Both models must belong to the same active application.',
-      });
     try {
       const relation = await this.prisma.$transaction(async (tx) => {
+        await this.plans.assertSchemaMutable(tx, applicationId, [...required]);
+        const application = await tx.application.findUniqueOrThrow({
+          where: { id: applicationId },
+          select: { publishedVersion: true, workspaceId: true },
+        });
+        const models = await tx.dataModel.findMany({
+          where: {
+            applicationId,
+            deletedAt: null,
+            id: { in: [...required] },
+          },
+          select: { id: true },
+        });
+        if (models.length !== required.size)
+          throw new BadRequestException({
+            code: 'RELATION_MODEL_SCOPE_INVALID',
+            message: 'Both models must belong to the same active application.',
+          });
+        if (dto.required) {
+          const activeSchema = await this.plans.activeReleaseSchema(
+            tx,
+            applicationId,
+            application.publishedVersion,
+          );
+          const endpointWasPublished = Boolean(
+            activeSchema?.models.some(({ id }) => required.has(id)),
+          );
+          const record = await tx.applicationRecord.findFirst({
+            where: {
+              applicationId,
+              modelId: { in: [...required] },
+              deletedAt: null,
+            },
+            select: { id: true },
+          });
+          if (endpointWasPublished || record)
+            throw new ConflictException({
+              code: 'SCHEMA_CHANGE_KIND_UNSUPPORTED',
+              message:
+                'Required relation migrations for published or populated models need a dedicated relation migration plan.',
+            });
+        }
         const pairKey = [dto.sourceModelId, dto.targetModelId].sort().join(':');
         await tx.$executeRaw`
           SELECT pg_advisory_xact_lock(
@@ -203,7 +234,7 @@ export class RelationsService {
     relationId: string,
     dto: UpdateRelationDto,
   ) {
-    const { application } = await this.support.write(actor, applicationId);
+    await this.support.write(actor, applicationId);
     if (dto.onDelete) this.cascade(dto.onDelete, dto.confirmCascade);
     const changes = {
       ...(dto.name !== undefined ? { name: dto.name } : {}),
@@ -211,6 +242,90 @@ export class RelationsService {
       ...(dto.required !== undefined ? { required: dto.required } : {}),
     };
     const relation = await this.prisma.$transaction(async (tx) => {
+      const identity = await tx.dataRelation.findFirst({
+        where: { id: relationId, applicationId, deletedAt: null },
+        select: { sourceModelId: true, targetModelId: true },
+      });
+      if (!identity) this.support.notFound('relation');
+      await this.plans.assertSchemaMutable(tx, applicationId, [
+        identity.sourceModelId,
+        identity.targetModelId,
+      ]);
+      const current = await tx.dataRelation.findFirst({
+        where: { id: relationId, applicationId, deletedAt: null },
+        select: {
+          required: true,
+          onDelete: true,
+          sourceModelId: true,
+          targetModelId: true,
+        },
+      });
+      if (!current) this.support.notFound('relation');
+      const application = await tx.application.findUniqueOrThrow({
+        where: { id: applicationId },
+        select: { publishedVersion: true, workspaceId: true },
+      });
+      const changesConstraints =
+        (dto.required !== undefined && dto.required !== current.required) ||
+        (dto.onDelete !== undefined && dto.onDelete !== current.onDelete);
+      const requiredStrengthening =
+        dto.required === true && current.required === false;
+      const onDeleteChanged =
+        dto.onDelete !== undefined && dto.onDelete !== current.onDelete;
+      const activeSchema = changesConstraints
+        ? await this.plans.activeReleaseSchema(
+            tx,
+            applicationId,
+            application.publishedVersion,
+          )
+        : null;
+      const relationWasPublished = Boolean(
+        activeSchema?.relations.some(({ id }) => id === relationId),
+      );
+      const endpointWasPublished = Boolean(
+        activeSchema?.models.some(
+          ({ id }) =>
+            id === current.sourceModelId || id === current.targetModelId,
+        ),
+      );
+      if (
+        changesConstraints &&
+        (relationWasPublished ||
+          (requiredStrengthening && endpointWasPublished))
+      )
+        throw new ConflictException({
+          code: 'SCHEMA_CHANGE_KIND_UNSUPPORTED',
+          message:
+            'Required/on-delete changes for a published relation need a dedicated relation migration plan.',
+        });
+      if (changesConstraints) {
+        const [record, edge] = await Promise.all([
+          requiredStrengthening
+            ? tx.applicationRecord.findFirst({
+                where: {
+                  applicationId,
+                  modelId: {
+                    in: [current.sourceModelId, current.targetModelId],
+                  },
+                  deletedAt: null,
+                },
+                select: { id: true },
+              })
+            : Promise.resolve(null),
+          onDeleteChanged
+            ? tx.recordRelation.findFirst({
+                where: { applicationId, relationId },
+                select: { id: true },
+              })
+            : Promise.resolve(null),
+        ]);
+        if (record || edge)
+          throw new ConflictException({
+            code: 'SCHEMA_CHANGE_KIND_UNSUPPORTED',
+            message:
+              'Required/on-delete changes for a populated relation need a dedicated relation migration plan.',
+          });
+      }
       const updated = await tx.dataRelation.updateMany({
         where: {
           id: relationId,
@@ -248,15 +363,21 @@ export class RelationsService {
   ) {
     const { application } = await this.support.write(actor, applicationId);
     await this.prisma.$transaction(async (tx) => {
+      const relation = await tx.dataRelation.findFirst({
+        where: { id: relationId, applicationId, deletedAt: null },
+        select: { sourceModelId: true, targetModelId: true },
+      });
+      if (!relation) this.support.notFound('relation');
+      await this.plans.assertSchemaMutable(tx, applicationId, [
+        relation.sourceModelId,
+        relation.targetModelId,
+      ]);
       const impact = await this.impact.verifyRelation(
         tx,
         applicationId,
         relationId,
         dto,
       );
-      await tx.recordRelation.deleteMany({
-        where: { applicationId, relationId },
-      });
       await tx.dataRelation.update({
         where: { id: relationId },
         data: { deletedAt: new Date(), version: { increment: 1 } },

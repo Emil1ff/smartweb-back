@@ -20,6 +20,7 @@ import { LandingRuntimePresenter } from '@/modules/publishing/services/landing-r
 import { LandingRuntimeService } from '@/modules/publishing/services/landing-runtime.service';
 import { PublicSitesController } from '@/modules/publishing/controllers/public-sites.controller';
 import { PublicSitesService } from '@/modules/publishing/services/public-sites.service';
+import { DataSchemaModule } from '@/modules/data-schema/data-schema.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { PublicSitesService } from '@/modules/publishing/services/public-sites.s
     BuilderModule,
     ApplicationAccessModule,
     CapabilitiesModule,
+    DataSchemaModule,
   ],
   controllers: [
     PublishingController,

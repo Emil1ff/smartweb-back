@@ -8,6 +8,7 @@ import {
   ParseUUIDPipe,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
@@ -27,6 +28,10 @@ import {
   UpdateFieldDto,
   UpdateModelDto,
   UpdateRelationDto,
+  BackfillSchemaChangePlanDto,
+  ExpectedSchemaChangePlanVersionDto,
+  ProposeFieldChangeDto,
+  QuerySchemaChangePlansDto,
 } from '@/modules/data-schema/dto/data-schema.dto';
 import { SchemaSqlExportDto } from '@/modules/data-schema/dto/schema-sql-export.dto';
 import { FieldsService } from '@/modules/data-schema/services/fields.service';
@@ -34,6 +39,7 @@ import { ModelsService } from '@/modules/data-schema/services/models.service';
 import { RelationsService } from '@/modules/data-schema/services/relations.service';
 import { SchemaImpactService } from '@/modules/data-schema/services/schema-impact.service';
 import { SchemaSqlExportService } from '@/modules/data-schema/services/schema-sql-export.service';
+import { SchemaChangePlansService } from '@/modules/data-schema/services/schema-change-plans.service';
 
 @ApiTags('Dashboard builder / Data schema')
 @ApiBearerAuth()
@@ -46,7 +52,95 @@ export class DataSchemaController {
     private readonly relations: RelationsService,
     private readonly impact: SchemaImpactService,
     private readonly sqlExport: SchemaSqlExportService,
+    private readonly schemaChanges: SchemaChangePlansService,
   ) {}
+
+  @Get('schema-change-plans')
+  listSchemaChangePlans(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Query() query: QuerySchemaChangePlansDto,
+  ) {
+    return this.schemaChanges.list(lang, actor, applicationId, query.modelId);
+  }
+
+  @Get('schema-change-plans/:planId')
+  getSchemaChangePlan(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('planId', ParseUUIDPipe) planId: string,
+  ) {
+    return this.schemaChanges.get(lang, actor, applicationId, planId);
+  }
+
+  @Post('models/:modelId/fields/:fieldId/change-plans')
+  proposeSchemaChange(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('modelId', ParseUUIDPipe) modelId: string,
+    @Param('fieldId', ParseUUIDPipe) fieldId: string,
+    @Body() dto: ProposeFieldChangeDto,
+  ) {
+    return this.schemaChanges.propose(
+      lang,
+      actor,
+      applicationId,
+      modelId,
+      fieldId,
+      dto,
+    );
+  }
+
+  @Post('schema-change-plans/:planId/validate')
+  @HttpCode(200)
+  validateSchemaChange(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('planId', ParseUUIDPipe) planId: string,
+    @Body() dto: ExpectedSchemaChangePlanVersionDto,
+  ) {
+    return this.schemaChanges.validate(lang, actor, applicationId, planId, dto);
+  }
+
+  @Post('schema-change-plans/:planId/backfill')
+  @HttpCode(200)
+  backfillSchemaChange(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('planId', ParseUUIDPipe) planId: string,
+    @Body() dto: BackfillSchemaChangePlanDto,
+  ) {
+    return this.schemaChanges.backfill(lang, actor, applicationId, planId, dto);
+  }
+
+  @Post('schema-change-plans/:planId/retry')
+  @HttpCode(200)
+  retrySchemaChange(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('planId', ParseUUIDPipe) planId: string,
+    @Body() dto: ExpectedSchemaChangePlanVersionDto,
+  ) {
+    return this.schemaChanges.retry(lang, actor, applicationId, planId, dto);
+  }
+
+  @Post('schema-change-plans/:planId/rollback')
+  @HttpCode(200)
+  rollbackSchemaChange(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Param('planId', ParseUUIDPipe) planId: string,
+    @Body() dto: ExpectedSchemaChangePlanVersionDto,
+  ) {
+    return this.schemaChanges.rollback(lang, actor, applicationId, planId, dto);
+  }
 
   @Post('schema/sql-export')
   @HttpCode(200)

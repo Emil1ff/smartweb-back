@@ -37,11 +37,12 @@ beləliklə aktiv version pointer-i direct delete ilə dangling qala bilməz.
 ```text
 Acquire publish lock
 → validate draft
-→ calculate schema/data impact
+→ reject unresolved PROPOSED/VALIDATED/BACKFILLING/FAILED schema plans
+→ verify READY plan source/target version bindings
 → check entitlements
 → compile normalized snapshot
-→ run required data migration/backfill
 → persist immutable version
+→ activate READY schema plans
 → atomically switch active version
 → invalidate cache
 → emit outbox event
@@ -49,6 +50,20 @@ Acquire publish lock
 ```
 
 Publish uğursuz olduqda əvvəlki published version işləməyə davam edir.
+
+Release-safe field backfill publish transaction-ında başlamır: operator onu
+əvvəlcədən 1–500 record-luq resumable batch-lərlə `READY` vəziyyətinə çatdırır.
+`READY` publish blocker deyil, lakin source published version, target draft
+minimum provenance-i, model/field version və target constraint snapshot-ları
+publish zamanı yenidən yoxlanır. Unrelated builder dəyişiklikləri planı stale
+etmir: publish-in `expectedRevision` dəyəri planın `targetDraftRevision` dəyərindən
+kiçik ola bilməz; affected model/field version və constraint-lər isə exact
+qalmalıdır. Immutable release insert-i, planın `ACTIVE` olması və
+application active version switch-i eyni transaction-da commit edir.
+
+Plan siyahısını yeniləmək mümkün deyilsə frontend “plan yoxdur” fərz etməməli
+və publish-i fail-closed saxlamalıdır. Tam kontrakt
+[SCHEMA-CHANGE-WORKFLOW.md](../technical/SCHEMA-CHANGE-WORKFLOW.md)-dədir.
 
 ## Preview
 
@@ -66,6 +81,12 @@ istifadəçi başqa səhifəyə atılmır. Uğursuzluqda banner qalır və valid
 ## Rollback
 
 Rollback köhnə configuration snapshot-ı yenidən aktiv edir. Əgər arada breaking data migration olubsa compatibility check və reverse/forward adapter tələb olunur. “Versiyanı dəyiş” əməliyyatı record-ları səssiz silmir.
+
+Bu release rollback-u schema plan rollback-u ilə eyni deyil. Non-ACTIVE schema
+plan rollback-u target constraint/projection və activation niyyətini geri
+çevirir, amma default-la doldurulmuş və canonicalized record dəyərlərinin əvvəlki
+JSON preimage-ını bərpa etmir. `ACTIVE` plan immutable-dır; onun üçün köhnə
+release-ə keçid ayrıca compatibility qərarı tələb edir.
 
 ## Domain mapping
 

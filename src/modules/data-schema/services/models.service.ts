@@ -9,6 +9,8 @@ import {
 } from '@/modules/data-schema/dto/data-schema.dto';
 import { SchemaSupportService } from '@/modules/data-schema/services/schema-support.service';
 import { SchemaImpactService } from '@/modules/data-schema/services/schema-impact.service';
+import { SchemaChangePlansService } from '@/modules/data-schema/services/schema-change-plans.service';
+import { assertFieldValidationConfig } from '@/modules/data-schema/services/record-value.service';
 
 const SYSTEM_FIELDS = [
   {
@@ -64,6 +66,7 @@ export class ModelsService {
     private readonly prisma: PrismaService,
     private readonly support: SchemaSupportService,
     private readonly impact: SchemaImpactService,
+    private readonly plans: SchemaChangePlansService,
   ) {}
 
   async list(lang: string, actor: AuthenticatedUser, applicationId: string) {
@@ -111,8 +114,16 @@ export class ModelsService {
         code: 'SYSTEM_FIELD_KEY_RESERVED',
         message: 'One of the field keys is reserved by the system.',
       });
+    dto.fields.forEach((field) =>
+      assertFieldValidationConfig({
+        key: field.key,
+        type: field.type,
+        validation: (field.validation ?? null) as Prisma.JsonValue | null,
+      }),
+    );
     try {
       const model = await this.prisma.$transaction(async (tx) => {
+        await this.plans.lockSchemaMutation(tx, applicationId, []);
         const created = await tx.dataModel.create({
           data: {
             applicationId,
@@ -199,6 +210,7 @@ export class ModelsService {
     const { application } = await this.support.write(actor, applicationId);
     const { version, ...changes } = dto;
     const model = await this.prisma.$transaction(async (tx) => {
+      await this.plans.assertSchemaMutable(tx, applicationId, [modelId]);
       const updated = await tx.dataModel.updateMany({
         where: { id: modelId, applicationId, version, deletedAt: null },
         data: { ...changes, version: { increment: 1 } },
@@ -237,6 +249,7 @@ export class ModelsService {
   ) {
     const { application } = await this.support.write(actor, applicationId);
     await this.prisma.$transaction(async (tx) => {
+      await this.plans.assertSchemaMutable(tx, applicationId, [modelId]);
       const impact = await this.impact.verifyModel(
         tx,
         applicationId,

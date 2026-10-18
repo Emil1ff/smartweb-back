@@ -124,6 +124,13 @@ export class UpdateRecordDto {
   version!: number;
 }
 
+export class DeleteRecordDto {
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  expectedVersion!: number;
+}
+
 export class RecordFilterDto {
   @ApiProperty({ example: 'status' })
   @IsString()

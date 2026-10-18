@@ -8,6 +8,8 @@ import { SchemaSupportService } from '@/modules/data-schema/services/schema-supp
 import { SchemaImpactService } from '@/modules/data-schema/services/schema-impact.service';
 import { PostgresqlDdlRendererService } from '@/modules/data-schema/services/postgresql-ddl-renderer.service';
 import { SchemaSqlExportService } from '@/modules/data-schema/services/schema-sql-export.service';
+import { RecordValueService } from '@/modules/data-schema/services/record-value.service';
+import { SchemaChangePlansService } from '@/modules/data-schema/services/schema-change-plans.service';
 
 @Module({
   imports: [ApplicationsModule],
@@ -20,6 +22,9 @@ import { SchemaSqlExportService } from '@/modules/data-schema/services/schema-sq
     SchemaImpactService,
     PostgresqlDdlRendererService,
     SchemaSqlExportService,
+    RecordValueService,
+    SchemaChangePlansService,
   ],
+  exports: [RecordValueService, SchemaChangePlansService],
 })
 export class DataSchemaModule {}

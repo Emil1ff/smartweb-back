@@ -188,6 +188,7 @@ export class RecordRelationService {
     recordId: string,
     actorId: string,
     schema: PublishedSchemaSnapshot,
+    expectedVersion: number,
   ) {
     const visited = new Set<string>();
     const deleteBehaviors = new Map(
@@ -202,6 +203,7 @@ export class RecordRelationService {
       actorId,
       visited,
       deleteBehaviors,
+      expectedVersion,
     );
     return [...visited];
   }
@@ -213,6 +215,7 @@ export class RecordRelationService {
     actorId: string,
     visited: Set<string>,
     deleteBehaviors: ReadonlyMap<string, RelationDeleteBehavior>,
+    expectedVersion?: number,
   ) {
     if (visited.has(recordId)) return;
     if (visited.size >= 100)
@@ -227,13 +230,30 @@ export class RecordRelationService {
     });
     const restricted = outgoing.find(
       ({ relationId }) =>
-        (deleteBehaviors.get(relationId) ?? RelationDeleteBehavior.RESTRICT) ===
-        RelationDeleteBehavior.RESTRICT,
+        deleteBehaviors.get(relationId) === RelationDeleteBehavior.RESTRICT,
     );
     if (restricted)
       throw new ConflictException({
         code: 'RECORD_RELATION_RESTRICTED',
         message: 'Record is referenced by a RESTRICT relation.',
+      });
+    const deleted = await tx.applicationRecord.updateMany({
+      where: {
+        id: recordId,
+        applicationId,
+        deletedAt: null,
+        ...(expectedVersion !== undefined ? { version: expectedVersion } : {}),
+      },
+      data: {
+        deletedAt: new Date(),
+        deletedBy: actorId,
+        version: { increment: 1 },
+      },
+    });
+    if (expectedVersion !== undefined && !deleted.count)
+      throw new ConflictException({
+        code: 'RECORD_VERSION_CONFLICT',
+        message: 'Record was changed or deleted by another request.',
       });
     for (const edge of outgoing) {
       if (
@@ -246,6 +266,7 @@ export class RecordRelationService {
           actorId,
           visited,
           deleteBehaviors,
+          undefined,
         );
     }
     await tx.recordRelation.deleteMany({
@@ -256,14 +277,6 @@ export class RecordRelationService {
     });
     await tx.recordIndexValue.deleteMany({ where: { recordId } });
     await tx.recordUniqueValue.deleteMany({ where: { recordId } });
-    await tx.applicationRecord.updateMany({
-      where: { id: recordId, applicationId, deletedAt: null },
-      data: {
-        deletedAt: new Date(),
-        deletedBy: actorId,
-        version: { increment: 1 },
-      },
-    });
   }
 
   private invalid(code: string, message: string): never {

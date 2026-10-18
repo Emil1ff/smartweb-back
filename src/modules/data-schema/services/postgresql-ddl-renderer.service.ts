@@ -537,10 +537,12 @@ export class PostgresqlDdlRendererService {
       );
     if (typeof validation.pattern === 'string')
       warnings.push({
+        // Kept as a legacy response code for existing export clients. Runtime
+        // patterns now use the RE2 dialect, never native JavaScript RegExp.
         code: 'JAVASCRIPT_PATTERN_NOT_EXPORTED',
         path,
         message:
-          'JavaScript regular-expression validation was not converted because PostgreSQL uses a different regex dialect.',
+          'RE2 pattern validation was not converted because PostgreSQL uses a different regex dialect.',
       });
     return expressions.map((expression, index) => {
       const name = this.constraintName(

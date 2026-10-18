@@ -12,13 +12,14 @@ Bu qovluq kod yazılmadan əvvəl sistemin icra kontraktıdır. Məhsul qərarla
 | [API-IAM.md](API-IAM.md)                                     | Auth, Users, Roles, Permissions endpoint → cədvəl → transaction axını           |
 | [API-PLATFORM.md](API-PLATFORM.md)                           | Workspace, Application, Panel, Domain, membership və settings                   |
 | [API-BUILDER-RUNTIME.md](API-BUILDER-RUNTIME.md)             | data schema, record, relation, page builder, publish və runtime API             |
+| [SCHEMA-CHANGE-WORKFLOW.md](SCHEMA-CHANGE-WORKFLOW.md)       | release-safe field planı, bounded preflight, backfill, fence və rollback         |
 | [STATE-TRANSACTIONS-EVENTS.md](STATE-TRANSACTIONS-EVENTS.md) | state machine, kritik transaction, lock, audit, outbox və cache invalidation    |
 | [TRACEABILITY.md](TRACEABILITY.md)                           | endpoint/table/event/test coverage matrisi və implementasiya qapıları           |
 | [PRODUCTION-FOUNDATION.md](PRODUCTION-FOUNDATION.md)         | health/readiness, durable outbox, retry/dead-letter və data retention kontraktı |
 | [EMAIL-DELIVERY.md](EMAIL-DELIVERY.md)                       | Resend rollout-u, hash rotation, dispatch uncertainty və webhook lifecycle-i    |
 | [AZURE-DEPLOYMENT.md](AZURE-DEPLOYMENT.md)                   | backup, no-old-binary migration, HTTPS və post-deploy production runbook-u      |
 | [APPLICATION-CAPABILITIES.md](APPLICATION-CAPABILITIES.md)   | application-native funksiya kataloqu, provider lifecycle, binding və runtime    |
-| [SMARTCARE-IDENTITY.md](SMARTCARE-IDENTITY.md)               | patient/practitioner mapping, care-team authority və strict appointment policy  |
+| [SMARTCARE-IDENTITY.md](SMARTCARE-IDENTITY.md)               | optional SmartCare capability-si üçün identity və strict appointment policy     |
 | [BACKEND-MVP-AUDIT.md](BACKEND-MVP-AUDIT.md)                 | təmiz database üzərində yekun 28-suite backend buraxılış qapısı                 |
 | [FRONTEND-HANDOFF.md](FRONTEND-HANDOFF.md)                   | OpenAPI, auth, tenant scope, live socket və frontend inteqrasiya qaydaları      |
 
@@ -31,9 +32,35 @@ Builder Studio və müstəqil application runtime məhsul/UX kontraktı texniki 
 CONVENTIONS
 → DATABASE
 → uyğun API sənədi
+→ lazım olduqda SCHEMA-CHANGE-WORKFLOW
 → STATE/TRANSACTIONS/EVENTS
 → TRACEABILITY
 ```
+
+## Repository CI xəritəsi
+
+Backend [`Backend CI`](../../.github/workflows/ci.yml) workflow-u pull request
+və `main`/`master` push-larında üç müstəqil job müəyyən edir:
+
+- `quality`: locked install, Prisma generate/validate, dəyişmiş TypeScript
+  faylları üçün Prettier check, non-mutating lint, production type-check, unit
+  test, build, production dependency audit və Compose config validation;
+- `database-contracts`: isolated PostgreSQL 16 + Redis 7 üzərində legacy
+  migration upgrade, clean E2E database prepare, release-safe schema-plan DB
+  guard auditi, API E2E və immutable release DB guard auditi;
+- `release-audit`: iki isolated test database-i migrate/seed edir, compiled
+  backend-i health gate ilə başladır, tam MVP HTTP matrisi və account-billing
+  auditini işlədir. Schema-change API happy path-i MVP matrisinin record-engine
+  fazasına daxildir; ayrıca API aliasını çağırmaq həmin tam auditi təkrarlayardı.
+
+Frontend-in ayrıca repository-dəki [`Frontend CI`](https://github.com/Emil1ff/smartweb-front/blob/main/.github/workflows/ci.yml)
+workflow-u locked install, lint, tam test suite, AZ/EN/RU JSON + leaf-key parity,
+production build və production dependency auditini müəyyən edir.
+
+Workflow faylının repository-də olması remote run-un uğurunu, branch
+protection-da required status check-i və ya production deployment-i sübut etmir.
+Bunlar GitHub run, repository settings, hosting provider statusu və live health
+probe ilə ayrıca təsdiqlənməlidir.
 
 ## Normativ sözlər
 

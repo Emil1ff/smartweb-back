@@ -260,8 +260,8 @@ async function main() {
   assert(
     (await prisma.recordRelation.count({
       where: { relationId: relation.id },
-    })) === 0,
-    'Relation edges were not deleted',
+    })) === 1,
+    'Draft relation deletion removed an edge still used by the active release',
   );
 
   const fieldPath = `/az/applications/${applicationId}/models/${customer.id}/fields/${nickname.id}`;

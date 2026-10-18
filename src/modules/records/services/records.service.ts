@@ -21,6 +21,7 @@ import {
 } from '@/common/i18n/translations';
 import { FileAssetReferenceService } from '@/modules/files/services/file-asset-reference.service';
 import { RecordPrincipalService } from '@/modules/records/services/record-principal.service';
+import { SchemaChangePlansService } from '@/modules/data-schema/services/schema-change-plans.service';
 
 @Injectable()
 export class RecordsService {
@@ -32,6 +33,7 @@ export class RecordsService {
     private readonly mutation: ApplicationMutationService,
     private readonly fileReferences: FileAssetReferenceService,
     private readonly recordPrincipals: RecordPrincipalService,
+    private readonly schemaChanges: SchemaChangePlansService,
   ) {}
 
   async principals(
@@ -123,6 +125,7 @@ export class RecordsService {
       recordScopes,
       runtimeScope,
       schema: releaseSchema,
+      releaseVersion,
     } = await this.schema.resolve(actor, applicationId, modelKey, 'Create');
     const data = this.schema.normalize(dto.data, model.fields);
     const fileReferences = await this.fileReferences.validate(
@@ -141,6 +144,12 @@ export class RecordsService {
     });
     try {
       const createdRecord = await this.prisma.$transaction(async (tx) => {
+        await this.schemaChanges.assertRuntimeWritable(
+          tx,
+          applicationId,
+          model.id,
+          releaseVersion,
+        );
         const record = await tx.applicationRecord.create({
           data: {
             applicationId,
@@ -196,7 +205,7 @@ export class RecordsService {
         return record;
       });
       return this.response(lang, 'records.created', {
-        record: this.view(createdRecord),
+        record: this.view(createdRecord, model.fields),
       });
     } catch (error) {
       this.unique(error);
@@ -235,6 +244,7 @@ export class RecordsService {
       recordScopes,
       runtimeScope,
       schema: releaseSchema,
+      releaseVersion,
     } = await this.schema.resolve(actor, applicationId, modelKey, 'Update');
     const current = await this.access.find(
       actor,
@@ -249,10 +259,15 @@ export class RecordsService {
     const patch = dto.data
       ? this.schema.normalize(dto.data, model.fields, true)
       : {};
-    const data = { ...currentData, ...patch } as Prisma.InputJsonValue;
+    const activeCurrent = this.schema.project(current.data, model.fields);
+    const normalized = this.schema.normalize(
+      { ...activeCurrent, ...patch },
+      model.fields,
+    );
+    const data = { ...currentData, ...normalized } as Prisma.InputJsonValue;
     const fileReferences = await this.fileReferences.validate(
       applicationId,
-      data as Record<string, Prisma.JsonValue>,
+      normalized,
       model.fields,
     );
     const manager = this.access.isManager(actor, role, recordScopes);
@@ -264,6 +279,12 @@ export class RecordsService {
     );
     try {
       const updatedRecord = await this.prisma.$transaction(async (tx) => {
+        await this.schemaChanges.assertRuntimeWritable(
+          tx,
+          applicationId,
+          model.id,
+          releaseVersion,
+        );
         const result = await tx.applicationRecord.updateMany({
           where: {
             id: recordId,
@@ -295,7 +316,7 @@ export class RecordsService {
           applicationId,
           model.id,
           recordId,
-          data as Record<string, Prisma.JsonValue>,
+          normalized,
           model.fields,
         );
         await this.fileReferences.sync(tx, recordId, fileReferences);
@@ -339,7 +360,7 @@ export class RecordsService {
         });
       });
       return this.response(lang, 'records.updated', {
-        record: this.view(updatedRecord),
+        record: this.view(updatedRecord, model.fields),
       });
     } catch (error) {
       this.unique(error);
@@ -434,7 +455,7 @@ export class RecordsService {
         type: relation.type,
         modelKey: relatedModel.key,
       },
-      records: records.map((record) => this.view(record)),
+      records: records.map((record) => this.view(record, relatedModel.fields)),
     });
   }
 
@@ -444,6 +465,7 @@ export class RecordsService {
     applicationId: string,
     modelKey: string,
     recordId: string,
+    expectedVersion: number,
   ) {
     const {
       application,
@@ -451,6 +473,7 @@ export class RecordsService {
       role,
       recordScopes,
       schema: releaseSchema,
+      releaseVersion,
     } = await this.schema.resolve(actor, applicationId, modelKey, 'Delete');
     await this.access.find(
       actor,
@@ -462,12 +485,20 @@ export class RecordsService {
       recordScopes,
     );
     const deletedIds = await this.prisma.$transaction(async (tx) => {
+      await this.schemaChanges.assertRuntimeWritable(
+        tx,
+        applicationId,
+        model.id,
+        releaseVersion,
+        true,
+      );
       const ids = await this.relations.deleteGraph(
         tx,
         applicationId,
         recordId,
         actor.id,
         releaseSchema,
+        expectedVersion,
       );
       await this.mutation.audit(tx, {
         actorId: actor.id,
@@ -523,7 +554,9 @@ export class RecordsService {
       recordId,
       recordScopes,
     );
-    return this.response(lang, key, { record: this.view(record) });
+    return this.response(lang, key, {
+      record: this.view(record, model.fields),
+    });
   }
 
   private async syncValues(
@@ -556,7 +589,7 @@ export class RecordsService {
               modelId,
               recordId,
               fieldId: field.id,
-              valueHash: this.schema.uniqueHash(value),
+              valueHash: this.schema.uniqueHash(field, value),
             },
           ]
         : [];
@@ -564,21 +597,24 @@ export class RecordsService {
     if (unique.length) await tx.recordUniqueValue.createMany({ data: unique });
   }
 
-  private view(record: {
-    id: string;
-    data: Prisma.JsonValue;
-    ownerId: string | null;
-    assignedTo: string | null;
-    schemaVersion: number;
-    version: number;
-    createdBy: string;
-    updatedBy: string;
-    createdAt: Date;
-    updatedAt: Date;
-  }) {
+  private view(
+    record: {
+      id: string;
+      data: Prisma.JsonValue;
+      ownerId: string | null;
+      assignedTo: string | null;
+      schemaVersion: number;
+      version: number;
+      createdBy: string;
+      updatedBy: string;
+      createdAt: Date;
+      updatedAt: Date;
+    },
+    fields: Prisma.DataFieldGetPayload<Record<string, never>>[],
+  ) {
     return {
       id: record.id,
-      ...this.object(record.data),
+      ...this.schema.project(record.data, fields),
       ownerId: record.ownerId,
       assignedTo: record.assignedTo,
       schemaVersion: record.schemaVersion,

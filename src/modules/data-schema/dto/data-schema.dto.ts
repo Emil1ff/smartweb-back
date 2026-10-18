@@ -21,6 +21,7 @@ import {
   MaxLength,
   Min,
   IsIn,
+  Max,
   ValidateNested,
 } from 'class-validator';
 
@@ -155,6 +156,75 @@ export class UpdateFieldDto {
     unknown
   >;
   @ApiProperty({ minimum: 1 }) @IsInt() @Min(1) version!: number;
+}
+
+export class ProposeFieldChangeDto {
+  @ApiProperty({ minimum: 0 })
+  @IsInt()
+  @Min(0)
+  expectedPublishedVersion!: number;
+
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  expectedDraftRevision!: number;
+
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  expectedModelVersion!: number;
+
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  expectedFieldVersion!: number;
+
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() required?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() unique?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() indexed?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() searchable?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() sortable?: boolean;
+  @ApiPropertyOptional() @IsOptional() @IsObject() validation?: Record<
+    string,
+    unknown
+  >;
+  @ApiPropertyOptional({
+    description:
+      'Whether backfillDefault is intentionally supplied, including null.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  backfillDefaultProvided = false;
+
+  @ApiPropertyOptional({
+    description:
+      'Explicit value used only to fill missing values during this plan.',
+  })
+  @IsOptional()
+  backfillDefault?: unknown;
+}
+
+export class ExpectedSchemaChangePlanVersionDto {
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  expectedVersion!: number;
+}
+
+export class BackfillSchemaChangePlanDto extends ExpectedSchemaChangePlanVersionDto {
+  @ApiPropertyOptional({ minimum: 1, maximum: 500, default: 100 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  batchSize = 100;
+}
+
+export class QuerySchemaChangePlansDto {
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  modelId?: string;
 }
 
 export class CreateRelationDto {

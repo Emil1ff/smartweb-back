@@ -70,6 +70,9 @@ ApplicationRecord
 ```
 
 Hər model üçün runtime Prisma model/migration yaradılmır. Validation metadata schema-dan compile edilərək write zamanı server-side tətbiq olunur.
+Record update optimistic body-də `{ version }`, record DELETE isə məcburi
+`{ expectedVersion }` göndərir; stale delete `RECORD_VERSION_CONFLICT` ilə
+fail-closed olur.
 
 ## Query və indeks
 
@@ -157,7 +160,23 @@ RELATION                                         → scalar field deyil
 ```
 
 `required`, `unique`, typed default, numeric/length/options check-ləri və istəyə bağlı indekslər DDL-ə çevrilir.
-JavaScript regex-i PostgreSQL regex-i kimi kor-koranə yazılmır; warning verilir.
+Runtime `validation.pattern` JavaScript regex dialekti deyil: maksimum 256
+simvolluq RE2 dialektidir və linear-time `re2js` engine-i ilə compile/test olunur.
+Backreference, lookaround və RE2-nin dəstəkləmədiyi başqa syntax
+`FIELD_VALIDATION_CONFIG_INVALID` ilə rədd edilir; tenant pattern-i native
+JavaScript `RegExp` ilə record üzərində icra olunmur. SQL export da RE2 pattern-
+ini PostgreSQL regex-i kimi kor-koranə yazmır və compatibility warning-i verir;
+mövcud client contract-ını qırmamaq üçün warning code-u legacy
+`JAVASCRIPT_PATTERN_NOT_EXPORTED` adı ilə saxlanılır, message isə RE2 dialektini
+aydın göstərir.
+
+Validation config field type üzrə fail-closed-dur: text/phone/email/url/file/image
+üçün yalnız `minLength`, `maxLength`, `pattern`; integer/decimal/currency/percent
+üçün yalnız `min`, `max`; select/multi-select üçün yalnız unikal string
+`options` qəbul edilir. Digər tiplərdə yalnız boş config qanunidir. Unknown key,
+yanlış shape, mənfi/fractional length, tərs range, duplicate və həddən böyük
+options proposal və birbaşa field create/update sərhədində data-dan asılı
+olmadan rədd edilir.
 
 Relation mapping:
 
@@ -173,24 +192,52 @@ saxlamadan audit olunur; draft revision və outbox dəyişmir.
 
 ## Schema dəyişiklikləri
 
-Schema dəyişməsi iki kateqoriyadır:
+Compatible dəyişikliklər — məsələn label və presentation metadata-sı — normal
+optimistic field update kimi qala bilər. Cari active release-də olan və ya
+record-u olan modeldə `required`, `unique`, `indexed`, `searchable`, `sortable`
+və yeni validation qaydasının gücləndirilməsi isə birbaşa save edilmir. Köhnə
+release-i olan application daxilində yeni, recordsuz draft-only model bu plan
+məcburiyyətinə daxil deyil:
 
-- compatible: optional field əlavə etmək, label dəyişmək;
-- breaking: required field, type dəyişmək, field/relation silmək.
+```text
+PROPOSED → VALIDATED → BACKFILLING → READY → ACTIVE
+    └──────── failure at any pre-active stage ───────→ FAILED
+FAILED → RETRY | ROLLBACK
+```
 
-Breaking change üçün:
+`VALIDATED` maksimum 5,000 record-luq bounded preflight-dır, dataset-wide
+zəmanət deyil. Impact-dakı `validationScannedRecords` və `validationComplete`
+operatora bu sərhədi göstərir. Runtime ilə eyni value codec-dən və DB unique
+registry-sindən istifadə edən 1–500-lük resumable backfill final authority-dir.
+Backfill publish-dən əvvəl bitir; `READY` plan növbəti uğurlu publish transaction-
+ında `ACTIVE` olur.
 
-1. impact analysis;
-2. existing record validation;
-3. default/backfill və ya migration rule;
-4. preview;
-5. publish zamanı background migration;
-6. uğursuzluqda rollback.
+V1 yalnız monoton gücləndirməni dəstəkləyir. Constraint zəiflətmək, field type
+dəyişmək və published/populated relation-un `required`/`onDelete` qaydasını
+dəyişmək gələcək dual-schema/relation migration axını tələb edir. FAILED plan
+retry və ya rollback olunana qədər eyni modeldə yeni planı və publish-i bloklayır.
+System və `RELATION` field-ləri bu planın hədəfi deyil. `FILE`, `IMAGE` və
+`MULTIPLE_FILES` də generic JSON backfill-dən kənardır; onlar asset reference və
+tenant ownership invariantlərini qoruyan ayrıca asset-aware migration tələb
+edir.
+Hər unresolved plan affected model-in builder field/model/relation mutation-
+larını bloklayır; digər modellərin Studio idarələri açıq qalır. Bundan fərqli
+olaraq runtime record write fence yalnız
+`BACKFILLING`, `READY` və unresolved `FAILED` affected model üçün runtime write
+fence yaradır; read-lər immutable active release ilə davam edir.
+
+Rollback schema/projection/release activation-u geri çevirir, record preimage-ı
+deyil. Default-la doldurulmuş və runtime codec tərəfindən canonicalized edilmiş
+JSON dəyərləri source schema altında etibarlı data kimi qalır. Ətraflı API,
+state, lock, error və operator kontraktı
+[SCHEMA-CHANGE-WORKFLOW.md](../technical/SCHEMA-CHANGE-WORKFLOW.md)-dədir.
 
 Model, field və relation deletion üçün impact preview artıq runtime contract-dır. Preview ilə DELETE arasında
 resource row-u lock olunur, optimistic version və dependency-lər yenidən hesablanır; köhnə impact token qəbul
 edilmir. Draft reference-lər blocker, immutable published snapshot reference-ləri isə warning-dir. Relation
-edge-lərinin silinməsi atomikdir; deprecated field-in record JSON dəyəri saxlanılır.
+soft-delete zamanı runtime `RecordRelation` edge-ləri saxlanılır; yeni active release onları policy qərarlarında
+görmür və edge yalnız bağlı record real silinəndə cleanup olunur. Deprecated field-in record JSON dəyəri də
+saxlanılır.
 
 Field dərhal hard delete edilmir; əvvəl deprecated/hidden olur. Published version köhnə field identity-sini tələb etdikcə metadata qorunur.
 

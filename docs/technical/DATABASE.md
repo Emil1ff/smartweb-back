@@ -68,7 +68,11 @@ deleted_at IS NULL` paralel ikinci canonical create-i bloklayır. Legacy
 - `application_member_roles`: composite membership+role, assigned metadata.
 - `application_record_policies`: id/application_id/role_id?/permission_code/scope ALL|OWN|ASSIGNED|TEAM|CUSTOM_FILTER/filter JSON/audit.
 
-### SmartCare klinik identity və care-team
+### Optional SmartCare capability: klinik identity və care-team
+
+Bu cədvəllər generic SmartWeb application builder nüvəsinin məcburi hissəsi
+deyil; SmartCare capability-si quraşdırılıb aktivləşdirildikdə istifadə olunan
+domain-specific əlavələrdir.
 
 - `PatientProfile`: id/applicationId/membershipId/medicalRecordNumber/status
   `ACTIVE|SUSPENDED`/version/createdBy/updatedBy/timestamps. Application daxilində
@@ -113,8 +117,14 @@ deleted_at IS NULL` paralel ikinci canonical create-i bloklayır. Legacy
 - `application_records`: id/application_id/model_id/schema_version/data JSONB/owner_id?/assigned_to?/created_by/updated_by/timestamps/deleted_at/version. Index app+model+deleted, owner, assigned; partition-ready.
 - `record_relations`: id/application_id/relation_id/source_record_id/target_record_id/created metadata; unique relation+source+target; relation-specific cardinality unique indexes.
 - `record_index_values`: id/application/model/record/field/value_text/value_numeric/value_time/value_bool; only configured indexed fields, typed indexes.
+- `record_unique_values`: application/model/field/value_hash üzrə dataset-wide unique registry; record+field də unikaldır.
 - `file_assets`: id/workspace/application/storage_key/original_name/mime/size/checksum/status/access/createdBy/timestamps/deletedAt; unique storageKey.
 - `file_asset_references`: id/asset_id/record_id/field_id/position/created_at; unique `(record_id,field_id,position)`, asset usage və təhlükəsiz delete invariant-i.
+
+Relation soft-delete `record_relations` edge-lərini dərhal purge etmir. Yeni
+active release deprecated relation-u policy-dən çıxarır; retained edge bağlı
+record silinəndə cleanup olunur. Beləliklə immutable köhnə release identity-si
+və data tarixçəsi publish zamanı səssiz itmir.
 
 ## Builder və publishing
 
@@ -124,7 +134,17 @@ deleted_at IS NULL` paralel ikinci canonical create-i bloklayır. Legacy
 - `navigation_items`: id/application/draft/panel/parent?/type/page_id?/label/icon/url/order/visibility JSON/audit+version.
 - `published_versions`: id/application_id/version_number/status/snapshot JSONB/schema_hash/published_by/published_at/source_draft_revision/notes; unique app+number; immutable.
 - `publish_jobs`: id/application/draft/idempotency/status/stage/progress/validation JSON/error/started/completed/actor; unique app+idempotency.
-- `schema_change_plans`: id/application/from/to versions/changes JSON/impact JSON/backfill JSON/status/audit.
+- `schema_change_plans`: id/application/model/field, status
+  `PROPOSED|VALIDATED|BACKFILLING|READY|ACTIVE|FAILED`, source published/draft/
+  model/field version-ları, nullable target version binding-ləri, immutable
+  source/target constraint və backfill JSON snapshot-ları, impact, resumable
+  cursor/counter-lər, stable failure metadata, optimistic version və lifecycle/
+  rollback/activation actor-timestamp-ləri. Composite tenant/model/field/release
+  FK-ləri, bir model üçün bir unresolved plan partial unique index-i, counter/
+  timestamp check-ləri və legal transition/immutability trigger-i DB boundary-
+  sində tətbiq olunur. Rolled-back plan `FAILED + rolledBackAt` terminal state-
+  idir; activated release FK-si `RESTRICT`-dir. Ətraflı contract
+  [SCHEMA-CHANGE-WORKFLOW.md](SCHEMA-CHANGE-WORKFLOW.md)-dədir.
 - `preview_tokens`: id/application/draft/token_hash/status/expires/createdBy/usage limits.
 
 ## System features

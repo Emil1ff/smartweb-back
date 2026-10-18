@@ -14,8 +14,11 @@ Builder Studio, Preview Runtime və Published Runtime UX/route sərhədinin sour
 - Dəstəklənən dillər: `az`, `en`, `ru`
 - Lokalizasiya olunan endpoint forması: `/api/{lang}/...`
 
-Cari kontrakt `312 operation` və `147 schema` ehtiva edir. `npm run audit:openapi`
-bu sayları, operation ID/tag əhatəsini və auth metadata-sını yoxlayır.
+`312 operation / 147 schema` əvvəlki verified release baseline-ıdır. Cari source
+release-safe schema endpoint-ləri ilə genişləndiyi üçün yeni exact say
+`npm run audit:openapi` və deploy verification zamanı yenidən ölçülməlidir;
+baseline rəqəmi production-a yeni contract-ın çıxdığını sübut etmir. Audit
+operation ID/tag əhatəsini və auth metadata-sını da yoxlayır.
 
 ## Authentication
 
@@ -86,6 +89,57 @@ runtime   → published application state/layout
 - Domain event-lərin deduplication açarı event `id`-dir; çatdırılma modeli `at-least-once`-dır.
 - Session revoke olduqda həmin sessiyanın socket-i server tərəfindən disconnect edilir.
 
+## Release-safe schema change UX
+
+Active published schema-da olan və ya populated modeldə field constraint/index
+dəyişəndə frontend birbaşa `PATCH`-ə güvənməməlidir. Record sayı məlum deyilsə
+preflight fail-safe plan axınını seçməli; server `SCHEMA_CHANGE_PLAN_REQUIRED`
+qaytararsa eyni `SchemaChangeDialog`-u açmalıdır. Application-un əvvəlki release-i
+olsa belə, active release-də olmayan recordsuz draft-only model normal field
+create/update axınında qala bilər; son qərar serverindir.
+
+Əsas endpoint-lər və flat propose DTO
+[SCHEMA-CHANGE-WORKFLOW.md](SCHEMA-CHANGE-WORKFLOW.md)-dədir. Frontend üçün
+məcburi davranış:
+
+- source published/draft/model/field version-larını propose request-ə birlikdə
+  göndər;
+- server `allowedActions` qaytarırsa statusdan local action uydurma;
+- backfill default-un göndərilməməsi, typed dəyər və explicit JSON `null`-u ayrı
+  saxla; required target üçün explicit `null` seçimini blokla, amma default-u
+  qabaqcadan məcburi etmə;
+- `MULTI_SELECT` default-u string elementli JSON array kimi göndər; server type
+  normalization-u son authority-dir;
+- system field və `RELATION`, `FILE`, `IMAGE`, `MULTIPLE_FILES` üçün schema-plan
+  control-larını göstərmə. Server yenə uyğun olaraq
+  `SCHEMA_CHANGE_SYSTEM_FIELD_UNSUPPORTED`,
+  `SCHEMA_CHANGE_RELATION_FIELD_UNSUPPORTED` və
+  `SCHEMA_CHANGE_ASSET_FIELD_UNSUPPORTED` ilə fail-closed rədd edir;
+- impact-da `validationComplete=false` olduqda scanned/total warning göstər:
+  `VALIDATED` bounded preflight-dır, final dataset authority-si backfill-dir;
+- növbəti 1–500-lük batch-i yalnız explicit/controlled action-la başlat; sonsuz
+  polling etmə;
+- `FAILED` plan retry və ya rollback olunmadan yeni plan təklif etmə;
+- optimistic conflict-də plan/source snapshot-ını yenilə və köhnə request-i
+  avtomatik təkrarlama;
+- `READY` publish blocker deyil və növbəti uğurlu publish-də `ACTIVE` olur;
+- affected model üçün bütün unresolved statuslarda field/model/relation schema
+  mutation control-larını disable et; digər model və Studio bölmələrini qlobal
+  dondurma;
+- runtime record-write freeze copy-sini builder freeze ilə qarışdırma: runtime
+  yalnız `BACKFILLING`, `READY` və unresolved `FAILED` statuslarında bağlıdır;
+- digər unresolved plan və ya plan-list refresh xətası publish-i fail-closed
+  saxlamalıdır.
+
+Live refresh üçün `builder.schema_change_plan.*.v1` event-i yalnız invalidation
+siqnalıdır; client event payload-ını state authority etmədən GET ilə planı yenidən
+oxumalıdır.
+
+Runtime record optimistic contract-ında PATCH `{ version }`, DELETE isə ayrıca
+`{ expectedVersion: record.version }` body-si istifadə edir.
+`409 RECORD_VERSION_CONFLICT` xətası local item-i səssiz silməməli, server
+state-ni yenidən yükləməlidir.
+
 ## Application capability center
 
 - Kataloq `GET /api/{lang}/capabilities/catalog` endpoint-indən alınır.
@@ -114,7 +168,10 @@ runtime   → published application state/layout
 Ətraflı kontrakt:
 [APPLICATION-CAPABILITIES.md](APPLICATION-CAPABILITIES.md).
 
-## SmartCare identity və klinik appointment axını
+## Optional SmartCare capability: identity və klinik appointment axını
+
+SmartCare generic app-builder-in core runtime-ı deyil. Aşağıdakı contract yalnız
+capability quraşdırılıb uyğun strict rejim aktivləşdirildikdə tətbiq olunur.
 
 - Klinik şəxsiyyət generic member metadata-sından çıxarılmamalıdır. Bütün yollar
   `/api/{lang}` altındadır: cari member üçün
@@ -151,5 +208,7 @@ Tam authority və error kontraktı
 8. Contextual Data Model Designer və PK/FK field-anchor diagramını qurmaq.
 9. Preview token ilə müstəqil runtime shell-i açmaq və preview banner publish axınını qoşmaq.
 10. Runtime navigation-u published bootstrap-dakı panel/page/system-page access nəticəsindən qurmaq.
-11. Capability Center kataloqunu status-aware şəkildə göstərmək və yalnız real
+11. Schema field edit-də release-safe plan dialog-u, bounded-preflight warning-i,
+    write/publish blocker-ləri və optimistic refresh-i qoşmaq.
+12. Capability Center kataloqunu status-aware şəkildə göstərmək və yalnız real
     provider-backed `AVAILABLE/BETA` maddələr üçün installation wizard qurmaq.

@@ -48,6 +48,7 @@ describe('PublishingService status materialization', () => {
       capabilityManifest: { formatVersion: 1, capabilities: [] },
     };
     const tx = {
+      $executeRaw: jest.fn(),
       applicationDraft: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
@@ -88,7 +89,17 @@ describe('PublishingService status materialization', () => {
       materializeForPublish: jest.fn().mockReturnValue(materialized),
       releaseArtifacts: jest.fn().mockReturnValue(releaseArtifacts),
     } as unknown as PublishingCompilerService;
-    const service = new PublishingService(prisma, policy, mutation, compiler);
+    const schemaChanges = {
+      assertPublishable: jest.fn().mockResolvedValue([]),
+      activateForRelease: jest.fn(),
+    };
+    const service = new PublishingService(
+      prisma,
+      policy,
+      mutation,
+      compiler,
+      schemaChanges as never,
+    );
     const actor = { id: 'actor-id' } as AuthenticatedUser;
 
     await service.publish('az', actor, 'application-id', {

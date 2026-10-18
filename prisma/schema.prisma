@@ -348,6 +348,15 @@ enum DataModelStatus {
   DEPRECATED
 }
 
+enum SchemaChangePlanStatus {
+  PROPOSED
+  VALIDATED
+  BACKFILLING
+  READY
+  ACTIVE
+  FAILED
+}
+
 enum DataOwnershipMode {
   SHARED
   OWNER
@@ -718,6 +727,7 @@ model Application {
   recordRelations         RecordRelation[]
   recordIndexValues       RecordIndexValue[]
   recordUniqueValues      RecordUniqueValue[]
+  schemaChangePlans       SchemaChangePlan[]
   draft                   ApplicationDraft?
   versions                PublishedVersion[]
   previewTokens           PreviewToken[]
@@ -1420,8 +1430,10 @@ model DataModel {
   records            ApplicationRecord[]
   recordIndexValues  RecordIndexValue[]
   recordUniqueValues RecordUniqueValue[]
+  schemaChangePlans  SchemaChangePlan[]
 
   @@unique([applicationId, key])
+  @@unique([applicationId, id])
   @@index([applicationId, status, deletedAt])
 }
 
@@ -1450,9 +1462,59 @@ model DataField {
   recordIndexValues  RecordIndexValue[]
   recordUniqueValues RecordUniqueValue[]
   fileReferences     FileAssetReference[]
+  schemaChangePlans  SchemaChangePlan[]
 
   @@unique([modelId, key])
+  @@unique([modelId, id])
   @@index([modelId, order])
+}
+
+model SchemaChangePlan {
+  id                     String                 @id @default(uuid()) @db.Uuid
+  applicationId          String                 @db.Uuid
+  modelId                String                 @db.Uuid
+  fieldId                String                 @db.Uuid
+  status                 SchemaChangePlanStatus @default(PROPOSED)
+  sourcePublishedVersion Int
+  sourceDraftRevision    Int
+  targetDraftRevision    Int?
+  sourceModelVersion     Int
+  targetModelVersion     Int?
+  sourceFieldVersion     Int
+  targetFieldVersion     Int?
+  sourceConstraints      Json
+  targetConstraints      Json
+  impact                 Json                   @default("{}")
+  backfill               Json                   @default("{}")
+  cursorRecordId         String?                @db.Uuid
+  totalRecords           Int                    @default(0)
+  processedRecords       Int                    @default(0)
+  lastErrorCode          String?
+  lastErrorMessage       String?
+  lastErrorMetadata      Json?
+  version                Int                    @default(1)
+  createdBy              String                 @db.Uuid
+  updatedBy              String                 @db.Uuid
+  createdAt              DateTime               @default(now())
+  updatedAt              DateTime               @updatedAt
+  validatedAt            DateTime?
+  backfillStartedAt      DateTime?
+  readyAt                DateTime?
+  activatedAt            DateTime?
+  failedAt               DateTime?
+  rolledBackAt           DateTime?
+  rolledBackBy           String?                @db.Uuid
+  activatedVersionId     String?                @db.Uuid
+
+  application      Application       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  model            DataModel         @relation(fields: [applicationId, modelId], references: [applicationId, id], onDelete: Cascade)
+  field            DataField         @relation(fields: [modelId, fieldId], references: [modelId, id], onDelete: Cascade)
+  activatedVersion PublishedVersion? @relation(fields: [applicationId, activatedVersionId], references: [applicationId, id], onDelete: Restrict)
+
+  @@index([applicationId, status, createdAt])
+  @@index([modelId, status])
+  @@index([fieldId, status])
+  @@index([activatedVersionId])
 }
 
 model DataRelation {
@@ -1650,9 +1712,11 @@ model PublishedVersion {
   publishedBy          String   @db.Uuid
   publishedAt          DateTime @default(now())
 
-  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  application       Application        @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  schemaChangePlans SchemaChangePlan[]
 
   @@unique([applicationId, version])
+  @@unique([applicationId, id])
   @@index([applicationId, publishedAt])
 }
 

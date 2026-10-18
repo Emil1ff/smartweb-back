@@ -4,21 +4,25 @@ import {
   RecordSchemaService,
   type RecordPermissionAction,
 } from '@/modules/records/services/record-schema.service';
+import { RecordValueService } from '@/modules/data-schema/services/record-value.service';
 
 describe('RecordSchemaService runtime authorization', () => {
   const resolveRuntime = jest.fn();
   const assertMutationAccess = jest.fn();
   const assertPermission = jest.fn();
   const findRelease = jest.fn();
+  const findPlan = jest.fn().mockResolvedValue(null);
   const service = new RecordSchemaService(
     {
       publishedVersion: { findUnique: findRelease },
+      schemaChangePlan: { findFirst: findPlan },
     } as never,
     {
       resolve: resolveRuntime,
       assertMutationAccess,
       assertPermission,
     } as never,
+    new RecordValueService(),
   );
   const actor = { id: 'user-id', isRoot: false } as AuthenticatedUser;
 

@@ -9,9 +9,15 @@ import { RecordSchemaService } from '@/modules/records/services/record-schema.se
 import { RecordsService } from '@/modules/records/services/records.service';
 import { FilesModule } from '@/modules/files/files.module';
 import { RecordPrincipalService } from '@/modules/records/services/record-principal.service';
+import { DataSchemaModule } from '@/modules/data-schema/data-schema.module';
 
 @Module({
-  imports: [ApplicationsModule, ApplicationAccessModule, FilesModule],
+  imports: [
+    ApplicationsModule,
+    ApplicationAccessModule,
+    FilesModule,
+    DataSchemaModule,
+  ],
   controllers: [RecordsController],
   providers: [
     RecordSchemaService,

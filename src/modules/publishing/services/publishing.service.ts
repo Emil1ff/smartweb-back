@@ -16,6 +16,7 @@ import {
   buildLocalizedResponse,
   resolveLanguage,
 } from '@/common/i18n/translations';
+import { SchemaChangePlansService } from '@/modules/data-schema/services/schema-change-plans.service';
 
 @Injectable()
 export class PublishingService {
@@ -24,6 +25,7 @@ export class PublishingService {
     private readonly policy: ApplicationPolicyService,
     private readonly mutation: ApplicationMutationService,
     private readonly compiler: PublishingCompilerService,
+    private readonly schemaChanges: SchemaChangePlansService,
   ) {}
 
   async draft(lang: string, actor: AuthenticatedUser, applicationId: string) {
@@ -85,6 +87,22 @@ export class PublishingService {
     const publishSnapshot = this.compiler.materializeForPublish(snapshot);
     const release = this.compiler.releaseArtifacts(publishSnapshot);
     const version = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(
+          hashtextextended(${`${applicationId}:publish-schema`}, 0)
+        )
+      `;
+      await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(
+          hashtextextended(${`${applicationId}:data-migration`}, 0)
+        )
+      `;
+      const readyPlans = await this.schemaChanges.assertPublishable(
+        tx,
+        applicationId,
+        dto.expectedRevision,
+        application.publishedVersion,
+      );
       const locked = await tx.applicationDraft.updateMany({
         where: { applicationId, revision: dto.expectedRevision },
         data: {
@@ -113,6 +131,13 @@ export class PublishingService {
           publishedBy: actor.id,
         },
       });
+      await this.schemaChanges.activateForRelease(
+        tx,
+        readyPlans,
+        actor.id,
+        published.id,
+        application.workspaceId,
+      );
       const activated = await tx.application.updateMany({
         where: {
           id: applicationId,

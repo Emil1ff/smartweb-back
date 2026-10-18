@@ -5,11 +5,22 @@ PostgreSQL and Redis remain inside the Docker network. The repository Nginx
 configuration currently exposes the API over port `80`; production OAuth and
 Resend webhooks require a public domain with HTTPS termination. Terminate TLS at
 an Azure/Cloudflare edge or extend Nginx with a managed certificate before
-enabling either integration.
+enabling either integration. The Netlify browser edge being HTTPS does **not**
+encrypt Netlify-to-origin traffic when its rewrite target is an `http://` VM
+address. Bearer tokens and tenant payloads still cross that hop in cleartext;
+therefore authenticated production traffic remains a security/release-readiness
+blocker until the origin uses standard `443` TLS or a private/authenticated
+managed TLS path. Do not describe an HTTP-origin rollout as transport-hardened
+or production-ready.
 
 Transactional email has an additional rollout contract. Read
 [EMAIL-DELIVERY.md](EMAIL-DELIVERY.md) before deploying the Resend migrations or
 activating the provider.
+
+Release-safe field migrations also have a separate state, write-fence and
+operator contract. Read
+[SCHEMA-CHANGE-WORKFLOW.md](SCHEMA-CHANGE-WORKFLOW.md) before deploying
+`20261018230000_release_safe_schema_change_plans` or enabling its Studio UX.
 
 ## Target VM
 
@@ -20,6 +31,34 @@ activating the provider.
   VM. If an external edge terminates TLS, restrict the VM origin according to
   that provider's network guidance.
 - Azure spending limit must remain enabled
+
+### Remaining origin-TLS gate
+
+The current demo VM is not yet on this target: Azure effective network rules do
+not admit public `443`, the Compose Nginx service publishes only `80`, and the
+frontend rewrite still targets the origin with HTTP. Close the gate as a
+separate two-phase change so a missing certificate cannot prevent Nginx from
+starting:
+
+1. confirm the Azure public IP is static and add an inbound TCP `443` allow rule
+   to every effective NIC/subnet NSG before advertising HTTPS;
+2. keep `80` available for HTTP-01 and first add a dedicated ACME webroot mount
+   and `/.well-known/acme-challenge/` location without redirecting existing
+   traffic;
+3. obtain a certificate and verify direct origin HTTPS without `-k`; a normal
+   API domain with managed renewal is preferred;
+4. only after that switch both Netlify proxy targets to the HTTPS origin and
+   verify health, docs and authenticated traffic through the edge;
+5. retain the ACME exception, enable renew/reload automation and alert before
+   expiry, then redirect non-ACME HTTP traffic.
+
+Let's Encrypt also supports public-IP certificates, but they are short-lived
+(160 hours) and require Certbot `5.4+` for IP webroot issuance. Ubuntu 24.04's
+older apt package is not sufficient for that path. Use the current snap client,
+an explicit deploy hook that validates and reloads Nginx, and a successful
+renewal dry run before relying on an IP certificate. See the official
+[IP-certificate/Certbot guidance](https://letsencrypt.org/2026/03/11/shorter-certs-certbot)
+and [general-availability notice](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability).
 
 ## First deployment
 
@@ -74,6 +113,33 @@ https://api.your-domain.tld/docs
 ```
 
 ## Updates
+
+### Repository CI and release evidence
+
+The backend `Backend CI` workflow runs on pull requests and pushes to `main` or
+`master`, with read-only repository permissions and superseded-run cancellation.
+Its current jobs are:
+
+- `quality`: locked install, Prisma generate/validate, changed-TypeScript
+  formatting check, non-mutating lint, production type-check, unit tests, build,
+  production dependency audit and Compose manifest validation;
+- `database-contracts`: PostgreSQL 16 + Redis 7, legacy-upgrade verification,
+  clean E2E database preparation, release-safe schema-plan DB guard audit, API
+  E2E and immutable-release DB audit;
+- `release-audit`: isolated main/retention test databases, compiled server health
+  gate, MVP HTTP matrix and account-billing audit. The MVP record-engine phase
+  includes the schema-change API happy path; the focused schema-plan DB trigger/
+  partial-index audit runs separately in `database-contracts` after database
+  preparation. The standalone schema-change API alias is intentionally not run
+  again because it invokes the same full record-engine audit.
+
+The frontend workflow independently runs locked install, lint, its complete test
+suite, AZ/EN/RU locale JSON/key parity, build and production dependency audit.
+
+Workflow YAML is not deployment evidence. Do not write “all checks green”,
+“required status check enabled” or “production live” without the corresponding
+GitHub run, branch-protection setting, hosting-provider result and live probes.
+A push may trigger those systems; it does not prove their outcome.
 
 ### Preflight and recoverable backup
 
@@ -240,6 +306,16 @@ with `npm ci --omit=dev`; test/build tools are not shipped. Do not use `npx` wit
 an unpinned download, do not use `prisma db push` in production, and do not
 restart an old image after the new migration chain has been applied.
 
+The repository now also contains the later
+`20261018230000_release_safe_schema_change_plans` migration. It is not claimed as
+applied to production by this document. Before the next deployment, the Root
+operator must record the exact target commit, current/target migration status
+and fresh backup checksums; migration counts and hashes must be measured rather
+than copied from an older Worklog entry. Deploy the migration and the backend
+that understands its DB guards as one controlled release, then verify the
+schema-plan table, trigger and partial unresolved-plan index before enabling the
+frontend workflow.
+
 ### Post-deploy verification
 
 Replace the host below with the real public API domain:
@@ -255,6 +331,30 @@ curl -fsS https://api.your-domain.tld/docs-json >/dev/null
 All containers must be healthy and every `curl` command must exit successfully.
 Inspect logs for migration, environment validation and startup failures without
 copying secret-bearing environment data into tickets or chat.
+
+For a release containing the schema-change migration, also verify it from the
+target database without printing record/default data:
+
+```bash
+docker compose -f docker-compose.prod.yml exec -T postgres \
+  sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 -At' <<'SQL'
+SELECT migration_name || ':' || (finished_at IS NOT NULL)
+  FROM "_prisma_migrations"
+ WHERE migration_name = '20261018230000_release_safe_schema_change_plans';
+SELECT to_regclass('"SchemaChangePlan"'),
+       to_regclass('"SchemaChangePlan_one_nonterminal_per_model"'),
+       EXISTS (
+         SELECT 1 FROM pg_trigger
+          WHERE tgname = 'SchemaChangePlan_guard_update'
+            AND NOT tgisinternal
+       );
+SQL
+```
+
+Only after these checks, an authenticated OWNER/ADMIN smoke test and a successful
+READY-to-ACTIVE publish probe may the feature be recorded as deployed. Avoid
+including plan backfill defaults, validation JSON or record data in deployment
+logs and tickets.
 
 If the frontend proxies the backend under `/api`, verify both the origin and the
 frontend edge. Netlify needs an exact `/api/docs-json -> ORIGIN/docs-json` rule

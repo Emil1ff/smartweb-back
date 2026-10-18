@@ -1,5 +1,73 @@
 # Smart Back iş jurnalı
 
+## 2026-10-18 — Generic release-safe schema-change workflow-u
+
+- SmartWeb-in generic multi-tenant application builder-i üçün field constraint/
+  index dəyişiklikləri versiyaya bağlı plan axınına keçirildi:
+  `PROPOSED → VALIDATED → BACKFILLING → READY → ACTIVE`, failure zamanı explicit
+  retry və ya non-destructive rollback. SmartCare bu platformanın core-u kimi
+  deyil, ayrıca optional capability/domain paketi kimi saxlanılır.
+- Plan source published version, draft revision, model version və field version-
+  ını immutable snapshot kimi saxlayır. PostgreSQL composite tenant foreign key-
+  ləri, bir model üçün bir unresolved plan partial unique index-i, status/
+  timestamp check-ləri və transition/immutability trigger-i əlavə olunub.
+  Propose request cari draft-a exact bağlı olsa da lifecycle və publish zamanı
+  draft revision minimum provenance-dir; unrelated builder edit-i planı brick
+  etmir, affected model/field version və constraint-lər exact qalır.
+- V1 yalnız monoton `required/unique/indexed/searchable/sortable` strengthening və
+  boş validation-a yeni qayda əlavə etməyi dəstəkləyir. Weakening, type change və
+  published/populated relation `required/onDelete` dəyişikliyi gələcək dual-
+  schema/relation migration işi kimi fail-closed bloklanır.
+- Plan eligibility application-un ümumi published version-u ilə deyil, affected
+  model-in active release snapshot-da olması və ya record daşıması ilə müəyyən
+  edilir; recordsuz yeni draft-only model normal builder axını ilə konfiqurasiya
+  olunur. Birbaşa proposal endpoint-i də bu model üçün
+  `SCHEMA_CHANGE_PLAN_NOT_REQUIRED` qaytararaq lazımsız freeze/publish lifecycle-ı
+  yaratmır. System, `RELATION`, `FILE`, `IMAGE` və `MULTIPLE_FILES` plan hədəfi
+  deyil; asset field-lər ayrıca asset-aware migration tələb edir.
+- Validation 500-lük page-lərlə maksimum 5,000 record scan edən bounded
+  preflight-dır. `validationComplete` və scanned/total impact-ı bu sərhədi
+  göstərir; dataset-wide authority runtime ilə eyni codec və DB unique registry
+  istifadə edən 1–500-lük resumable backfill-dir.
+- `BACKFILLING`, `READY` və unresolved `FAILED` affected model write-larını
+  dondurur; cascade delete application-wide fence istifadə edir. Runtime read
+  immutable active release-də qalır. READY publish blocker deyil və immutable
+  release insert-i ilə eyni transaction-da ACTIVE olur; digər unresolved planlar
+  publish-i bloklayır.
+- Builder schema mutation fence-i runtime write fence-dən ayrıca saxlanılır:
+  affected model-in field/model/relation dəyişiklikləri bütün unresolved
+  statuslarda bloklanır, unrelated modellər və Studio bölmələri işləməyə davam
+  edir.
+- Rollback schema/projection/release activation-u geri çevirir, record preimage-
+  ını yox. Default-filled data, email/URL/datetime/numeric canonicalization və
+  `MULTI_SELECT` dedupe nəticələri source schema altında saxlanılır. Asset-backed
+  array field-lər V1 planında qəbul edilmir. Relation soft-delete də edge-ləri
+  publish zamanı purge etmir; inactive retained edge record silinəndə cleanup
+  olunur.
+- Runtime record DELETE body-si `{ expectedVersion }` tələb edir və stale
+  əməliyyat `RECORD_VERSION_CONFLICT` qaytarır; PATCH geriyə uyğun `{ version }`
+  contract-ını saxlayır.
+- Authoritative operator/developer sənədi
+  [SCHEMA-CHANGE-WORKFLOW.md](technical/SCHEMA-CHANGE-WORKFLOW.md) əlavə olundu;
+  data engine, publishing, database, transaction/event, frontend handoff,
+  traceability, roadmap və Azure runbook-u cari source contract-ına bağlandı.
+- Backend CI repository-də quality, database-contracts və release-audit job-
+  larını müəyyən edir; schema API happy path-i MVP record-engine fazasına
+  daxildir. Focused raw schema-plan DB auditi də isolated database prepare-dan
+  sonra `database-contracts` job-unda ayrıca step kimi wire olunub.
+  Frontend CI lint/test/locale parity/build/dependency auditini müəyyən edir.
+
+Deployment statusu:
+
+- `20261018230000_release_safe_schema_change_plans` migration-u və cari kod bu
+  qeydin yazıldığı anda yalnız repository source state-dir; production deploy
+  təsdiqlənməyib.
+- Remote CI run-u, branch protection, push, Azure/hosting rollout və live probe
+  bu sənədləşmə işinin tərkibində edilməyib.
+- Production migration sayı, target release SHA-sı və backup hash-ləri növbəti
+  faktiki deploydan əvvəl/sonra operator tərəfindən ölçülüb ayrıca yazılmalıdır;
+  bu qeyddə əvvəlcədən təxmin edilmir.
+
 ## 2026-10-18 — SmartCare identity və klinik appointment buraxılış hazırlığı
 
 - Application-scoped `PatientProfile`, `PractitionerProfile` və tarixçəsi

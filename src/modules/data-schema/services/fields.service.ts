@@ -13,6 +13,8 @@ import {
 } from '@/modules/data-schema/dto/data-schema.dto';
 import { SchemaSupportService } from '@/modules/data-schema/services/schema-support.service';
 import { SchemaImpactService } from '@/modules/data-schema/services/schema-impact.service';
+import { SchemaChangePlansService } from '@/modules/data-schema/services/schema-change-plans.service';
+import { assertFieldValidationConfig } from '@/modules/data-schema/services/record-value.service';
 
 @Injectable()
 export class FieldsService {
@@ -20,6 +22,7 @@ export class FieldsService {
     private readonly prisma: PrismaService,
     private readonly support: SchemaSupportService,
     private readonly impact: SchemaImpactService,
+    private readonly plans: SchemaChangePlansService,
   ) {}
 
   async create(
@@ -30,9 +33,19 @@ export class FieldsService {
     dto: CreateFieldDto,
   ) {
     const { application } = await this.support.write(actor, applicationId);
-    await this.model(applicationId, modelId);
+    assertFieldValidationConfig({
+      key: dto.key,
+      type: dto.type,
+      validation: (dto.validation ?? null) as Prisma.JsonValue | null,
+    });
     try {
       const field = await this.prisma.$transaction(async (tx) => {
+        await this.plans.assertSchemaMutable(tx, applicationId, [modelId]);
+        const model = await tx.dataModel.findFirst({
+          where: { id: modelId, applicationId, deletedAt: null },
+          select: { id: true },
+        });
+        if (!model) this.support.notFound('model');
         await tx.$executeRaw`
           SELECT pg_advisory_xact_lock(
             hashtextextended(
@@ -58,6 +71,20 @@ export class FieldsService {
             message:
               'This key is already used by a relation. Relation keys are selected as linked records and cannot be ordinary fields.',
           });
+        if (
+          dto.required ||
+          dto.unique ||
+          dto.indexed ||
+          dto.searchable ||
+          dto.sortable ||
+          dto.validation !== undefined
+        )
+          await this.requirePlanWhenRecordsExist(
+            tx,
+            applicationId,
+            modelId,
+            true,
+          );
         const order = await tx.dataField.count({ where: { modelId } });
         const created = await tx.dataField.create({
           data: {
@@ -106,15 +133,49 @@ export class FieldsService {
     dto: UpdateFieldDto,
   ) {
     const { application } = await this.support.write(actor, applicationId);
-    await this.model(applicationId, modelId);
-    const current = await this.field(modelId, fieldId);
-    if (current.isSystem && (dto.required === false || dto.unique === false))
-      throw new BadRequestException({
-        code: 'SYSTEM_FIELD_INVARIANT',
-        message: 'System field constraints cannot be weakened.',
-      });
     const { version, ...changes } = dto;
     const field = await this.prisma.$transaction(async (tx) => {
+      await this.plans.assertSchemaMutable(tx, applicationId, [modelId]);
+      const model = await tx.dataModel.findFirst({
+        where: { id: modelId, applicationId, deletedAt: null },
+        select: { id: true },
+      });
+      if (!model) this.support.notFound('model');
+      const current = await tx.dataField.findFirst({
+        where: { id: fieldId, modelId, isDeprecated: false },
+      });
+      if (!current) this.support.notFound('field');
+      if (changes.validation !== undefined)
+        assertFieldValidationConfig({
+          key: current.key,
+          type: current.type,
+          validation: changes.validation as Prisma.JsonValue,
+        });
+      if (current.isSystem && (dto.required === false || dto.unique === false))
+        throw new BadRequestException({
+          code: 'SYSTEM_FIELD_INVARIANT',
+          message: 'System field constraints cannot be weakened.',
+        });
+      const constraintsChanged =
+        (changes.required !== undefined &&
+          changes.required !== current.required) ||
+        (changes.unique !== undefined && changes.unique !== current.unique) ||
+        (changes.indexed !== undefined &&
+          changes.indexed !== current.indexed) ||
+        (changes.searchable !== undefined &&
+          changes.searchable !== current.searchable) ||
+        (changes.sortable !== undefined &&
+          changes.sortable !== current.sortable) ||
+        (changes.validation !== undefined &&
+          JSON.stringify(changes.validation) !==
+            JSON.stringify(current.validation));
+      if (constraintsChanged)
+        await this.requirePlanWhenRecordsExist(
+          tx,
+          applicationId,
+          modelId,
+          false,
+        );
       const result = await tx.dataField.updateMany({
         where: { id: fieldId, modelId, version, isDeprecated: false },
         data: {
@@ -168,6 +229,7 @@ export class FieldsService {
         message: 'System fields cannot be deleted.',
       });
     await this.prisma.$transaction(async (tx) => {
+      await this.plans.assertSchemaMutable(tx, applicationId, [modelId]);
       const impact = await this.impact.verifyField(
         tx,
         applicationId,
@@ -222,5 +284,37 @@ export class FieldsService {
         message: 'Field key is already used in this model.',
       });
     throw error;
+  }
+
+  private async requirePlanWhenRecordsExist(
+    tx: Prisma.TransactionClient,
+    applicationId: string,
+    modelId: string,
+    creating: boolean,
+  ) {
+    const application = await tx.application.findUniqueOrThrow({
+      where: { id: applicationId },
+      select: { publishedVersion: true },
+    });
+    const activeSchema = await this.plans.activeReleaseSchema(
+      tx,
+      applicationId,
+      application.publishedVersion,
+    );
+    const modelWasPublished = Boolean(
+      activeSchema?.models.some(({ id }) => id === modelId),
+    );
+    const record = await tx.applicationRecord.findFirst({
+      where: { applicationId, modelId, deletedAt: null },
+      select: { id: true },
+    });
+    if (modelWasPublished || record)
+      throw new ConflictException({
+        code: 'SCHEMA_CHANGE_PLAN_REQUIRED',
+        message: creating
+          ? 'Create the field as optional and unindexed, then propose its release-safe constraint/index plan.'
+          : 'Constraint and index changes for a published model require a release-safe schema change plan.',
+        modelId,
+      });
   }
 }

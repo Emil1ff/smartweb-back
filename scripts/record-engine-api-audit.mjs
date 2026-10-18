@@ -19,12 +19,121 @@ const prisma = new PrismaClient({
 });
 const state = { users: [], workspaceIds: [], aggregateIds: [] };
 const checks = [];
+const publishFailpoint = {
+  functionName: `record_audit_fail_schema_activation_${runId}`,
+  triggerName: `zz_record_audit_fail_schema_activation_${runId}`,
+};
 
 function assert(condition, message, details) {
   if (!condition)
     throw new Error(
       `${message}${details ? `: ${JSON.stringify(details)}` : ''}`,
     );
+}
+
+function assertSnapshotEqual(actual, expected, message) {
+  assert(JSON.stringify(actual) === JSON.stringify(expected), message, {
+    expected,
+    actual,
+  });
+}
+
+async function publishState(applicationId, planId) {
+  const [
+    application,
+    draft,
+    releaseCount,
+    latestRelease,
+    plan,
+    auditCount,
+    outboxCount,
+  ] = await Promise.all([
+    prisma.application.findUniqueOrThrow({
+      where: { id: applicationId },
+      select: { publishedVersion: true, status: true, version: true },
+    }),
+    prisma.applicationDraft.findUniqueOrThrow({
+      where: { applicationId },
+      select: {
+        revision: true,
+        lastValidation: true,
+        lastValidatedAt: true,
+        lastValidationValid: true,
+        updatedBy: true,
+        updatedAt: true,
+      },
+    }),
+    prisma.publishedVersion.count({ where: { applicationId } }),
+    prisma.publishedVersion.findFirst({
+      where: { applicationId },
+      orderBy: { version: 'desc' },
+      select: { id: true, version: true, draftRevision: true },
+    }),
+    prisma.schemaChangePlan.findUniqueOrThrow({
+      where: { id: planId },
+      select: {
+        status: true,
+        version: true,
+        activatedVersionId: true,
+        activatedAt: true,
+        updatedAt: true,
+      },
+    }),
+    prisma.auditLog.count({ where: { applicationId } }),
+    prisma.outboxEvent.count({
+      where: { aggregateId: { in: [applicationId, planId] } },
+    }),
+  ]);
+  return {
+    application,
+    draft,
+    releaseCount,
+    latestRelease,
+    plan,
+    auditCount,
+    outboxCount,
+  };
+}
+
+async function installPublishFailpoint(planId) {
+  assert(
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+      planId,
+    ),
+    'Publish failpoint requires a UUID plan id',
+  );
+  await prisma.$executeRawUnsafe(`
+    CREATE FUNCTION "${publishFailpoint.functionName}"()
+    RETURNS trigger
+    LANGUAGE plpgsql
+    AS $function$
+    BEGIN
+      RAISE EXCEPTION 'record audit forced schema activation failure'
+        USING ERRCODE = 'P0001';
+      RETURN NEW;
+    END;
+    $function$
+  `);
+  await prisma.$executeRawUnsafe(`
+    CREATE TRIGGER "${publishFailpoint.triggerName}"
+    BEFORE UPDATE ON "SchemaChangePlan"
+    FOR EACH ROW
+    WHEN (
+      OLD."id" = '${planId}'::uuid AND
+      OLD."status" = 'READY' AND
+      NEW."status" = 'ACTIVE'
+    )
+    EXECUTE FUNCTION "${publishFailpoint.functionName}"()
+  `);
+}
+
+async function dropPublishFailpoint() {
+  await prisma.$executeRawUnsafe(
+    `DROP TRIGGER IF EXISTS "${publishFailpoint.triggerName}" ON "SchemaChangePlan"`,
+  );
+  await prisma.$executeRawUnsafe(
+    `DROP FUNCTION IF EXISTS "${publishFailpoint.functionName}"()`,
+  );
 }
 
 async function request(method, path, { token, body, expected = [200] } = {}) {
@@ -251,7 +360,7 @@ async function main() {
       },
     },
   );
-  let relation = relationResult.payload.data.relation;
+  const relation = relationResult.payload.data.relation;
   state.aggregateIds.push(relation.id);
   const draftResult = await request(
     'GET',
@@ -528,23 +637,42 @@ async function main() {
     {
       token: owner.token,
       expected: [409],
+      body: { expectedVersion: ownerRecord.version },
     },
   );
-  const relationUpdate = await request(
+  await request(
     'PATCH',
     `/az/applications/${applicationId}/relations/${relation.id}`,
     {
       token: owner.token,
+      expected: [409],
       body: { onDelete: 'SET_NULL', version: relation.version },
     },
   );
-  relation = relationUpdate.payload.data.relation;
+  const relationImpact = await request(
+    'POST',
+    `/az/applications/${applicationId}/relations/${relation.id}/deletion-impact`,
+    { token: owner.token },
+  );
+  await request(
+    'DELETE',
+    `/az/applications/${applicationId}/relations/${relation.id}`,
+    {
+      token: owner.token,
+      body: {
+        version: relationImpact.payload.data.impact.resource.version,
+        impactToken: relationImpact.payload.data.impactToken,
+        confirmation: relationImpact.payload.data.requiredConfirmation,
+      },
+    },
+  );
   await request(
     'DELETE',
     `/az/applications/${applicationId}/data/customer/${ownerRecord.id}`,
     {
       token: owner.token,
       expected: [409],
+      body: { expectedVersion: ownerRecord.version },
     },
   );
   const relationDraft = await request(
@@ -552,16 +680,595 @@ async function main() {
     `/az/applications/${applicationId}/draft`,
     { token: owner.token },
   );
-  await request('POST', `/az/applications/${applicationId}/publish`, {
-    token: owner.token,
-    expected: [201],
-    body: { expectedRevision: relationDraft.payload.data.draft.revision },
+  const relationRelease = await request(
+    'POST',
+    `/az/applications/${applicationId}/publish`,
+    {
+      token: owner.token,
+      expected: [201],
+      body: { expectedRevision: relationDraft.payload.data.draft.revision },
+    },
+  );
+  const stagedFieldResult = await request(
+    'POST',
+    `/az/applications/${applicationId}/models/${customerModel.id}/fields`,
+    {
+      token: owner.token,
+      expected: [201],
+      body: {
+        key: 'migration_marker',
+        label: 'Migration marker',
+        type: 'TEXT',
+      },
+    },
+  );
+  const stagedField = stagedFieldResult.payload.data.field;
+  state.aggregateIds.push(stagedField.id);
+  await request(
+    'PATCH',
+    `/az/applications/${applicationId}/models/${customerModel.id}/fields/${stagedField.id}`,
+    {
+      token: owner.token,
+      expected: [409],
+      body: { required: true, version: stagedField.version },
+    },
+  );
+  const migrationModelResult = await request(
+    'GET',
+    `/az/applications/${applicationId}/models/${customerModel.id}`,
+    { token: owner.token },
+  );
+  const migrationModel = migrationModelResult.payload.data.model;
+  const migrationField = migrationModel.fields.find(
+    (field) => field.id === stagedField.id,
+  );
+  const migrationDraft = await request(
+    'GET',
+    `/az/applications/${applicationId}/draft`,
+    { token: owner.token },
+  );
+  const proposed = await request(
+    'POST',
+    `/az/applications/${applicationId}/models/${customerModel.id}/fields/${stagedField.id}/change-plans`,
+    {
+      token: owner.token,
+      expected: [201],
+      body: {
+        expectedPublishedVersion: relationRelease.payload.data.version.version,
+        expectedDraftRevision: migrationDraft.payload.data.draft.revision,
+        expectedModelVersion: migrationModel.version,
+        expectedFieldVersion: migrationField.version,
+        required: true,
+        indexed: true,
+        backfillDefaultProvided: true,
+        backfillDefault: 'migrated',
+      },
+    },
+  );
+  let migrationPlan = proposed.payload.data.plan;
+  state.aggregateIds.push(migrationPlan.id);
+  const migrationRecords = await prisma.applicationRecord.findMany({
+    where: {
+      applicationId,
+      modelId: customerModel.id,
+      deletedAt: null,
+    },
+    orderBy: { id: 'asc' },
+    select: { id: true },
   });
+  assert(
+    migrationRecords.length >= 3,
+    'Schema-change resumability fixture requires at least three records',
+    migrationRecords,
+  );
+  const validated = await request(
+    'POST',
+    `/az/applications/${applicationId}/schema-change-plans/${migrationPlan.id}/validate`,
+    {
+      token: owner.token,
+      body: { expectedVersion: migrationPlan.version },
+    },
+  );
+  migrationPlan = validated.payload.data.plan;
+  const validatedVersion = migrationPlan.version;
+  const firstBackfill = await request(
+    'POST',
+    `/az/applications/${applicationId}/schema-change-plans/${migrationPlan.id}/backfill`,
+    {
+      token: owner.token,
+      body: { expectedVersion: migrationPlan.version, batchSize: 1 },
+    },
+  );
+  migrationPlan = firstBackfill.payload.data.plan;
+  assert(
+    migrationPlan.status === 'BACKFILLING' &&
+      migrationPlan.processedRecords === 1 &&
+      migrationPlan.progress.processed === 1 &&
+      migrationPlan.cursorRecordId === migrationRecords[0].id &&
+      migrationPlan.version === validatedVersion + 2,
+    'First one-row batch did not persist its cursor, progress, and transition version',
+    migrationPlan,
+  );
+  const backfillingWrite = await request(
+    'PATCH',
+    `/az/applications/${applicationId}/data/customer/${ownerRecord.id}`,
+    {
+      token: owner.token,
+      expected: [409],
+      body: { data: { age: 36 }, version: ownerRecord.version },
+    },
+  );
+  assert(
+    backfillingWrite.payload.code === 'SCHEMA_CHANGE_WRITE_FROZEN',
+    'BACKFILLING did not expose the model write fence',
+    backfillingWrite.payload,
+  );
+  const resumedPlanResult = await request(
+    'GET',
+    `/az/applications/${applicationId}/schema-change-plans/${migrationPlan.id}`,
+    { token: owner.token },
+  );
+  const resumedPlan = resumedPlanResult.payload.data.plan;
+  assert(
+    resumedPlan.status === 'BACKFILLING' &&
+      resumedPlan.version === migrationPlan.version &&
+      resumedPlan.processedRecords === migrationPlan.processedRecords &&
+      resumedPlan.cursorRecordId === migrationPlan.cursorRecordId,
+    'Reloaded schema-change plan lost its resumable cursor or version',
+    resumedPlan,
+  );
+  migrationPlan = resumedPlan;
+  for (
+    let batch = 1;
+    migrationPlan.status !== 'READY' && batch < 20;
+    batch += 1
+  ) {
+    const previous = migrationPlan;
+    const backfilled = await request(
+      'POST',
+      `/az/applications/${applicationId}/schema-change-plans/${migrationPlan.id}/backfill`,
+      {
+        token: owner.token,
+        body: { expectedVersion: migrationPlan.version, batchSize: 1 },
+      },
+    );
+    migrationPlan = backfilled.payload.data.plan;
+    assert(
+      migrationPlan.version === previous.version + 1 &&
+        migrationPlan.processedRecords === previous.processedRecords + 1 &&
+        migrationPlan.cursorRecordId > previous.cursorRecordId,
+      'A resumed one-row batch did not advance cursor, progress, and version monotonically',
+      { previous, current: migrationPlan },
+    );
+  }
+  assert(
+    migrationPlan.status === 'READY' &&
+      migrationPlan.progress.processed === migrationPlan.progress.total,
+    'Schema-change plan did not finish its resumable backfill',
+  );
+  const readyWrite = await request(
+    'PATCH',
+    `/az/applications/${applicationId}/data/customer/${ownerRecord.id}`,
+    {
+      token: owner.token,
+      expected: [409],
+      body: { data: { age: 36 }, version: ownerRecord.version },
+    },
+  );
+  assert(
+    readyWrite.payload.code === 'SCHEMA_CHANGE_WRITE_FROZEN',
+    'READY did not preserve the model write fence',
+    readyWrite.payload,
+  );
+  const migrationReadyDraft = await request(
+    'GET',
+    `/az/applications/${applicationId}/draft`,
+    { token: owner.token },
+  );
+  const beforeFailedPublish = await publishState(
+    applicationId,
+    migrationPlan.id,
+  );
+  let failedPublish;
+  try {
+    await installPublishFailpoint(migrationPlan.id);
+    failedPublish = await request(
+      'POST',
+      `/az/applications/${applicationId}/publish`,
+      {
+        token: owner.token,
+        expected: [500],
+        body: {
+          expectedRevision: migrationReadyDraft.payload.data.draft.revision,
+        },
+      },
+    );
+  } finally {
+    await dropPublishFailpoint();
+  }
+  assert(
+    failedPublish.payload.code === 'INTERNAL_ERROR',
+    'Scoped publish failpoint did not surface as an atomic server failure',
+    failedPublish.payload,
+  );
+  const afterFailedPublish = await publishState(
+    applicationId,
+    migrationPlan.id,
+  );
+  assertSnapshotEqual(
+    afterFailedPublish,
+    beforeFailedPublish,
+    'Failed plan activation changed a release pointer, draft, release row, plan, audit, or outbox row',
+  );
+  const activatedRelease = await request(
+    'POST',
+    `/az/applications/${applicationId}/publish`,
+    {
+      token: owner.token,
+      expected: [201],
+      body: {
+        expectedRevision: migrationReadyDraft.payload.data.draft.revision,
+      },
+    },
+  );
+  const activatedVersion = activatedRelease.payload.data.version;
+  state.aggregateIds.push(activatedVersion.id);
+  assert(
+    activatedVersion.version ===
+      relationRelease.payload.data.version.version + 1,
+    'Schema-change publish did not advance the release exactly once',
+    activatedVersion,
+  );
+  const activePlanResult = await request(
+    'GET',
+    `/az/applications/${applicationId}/schema-change-plans/${migrationPlan.id}`,
+    { token: owner.token },
+  );
+  migrationPlan = activePlanResult.payload.data.plan;
+  assert(
+    migrationPlan.status === 'ACTIVE' &&
+      migrationPlan.activatedVersionId === activatedVersion.id &&
+      migrationPlan.version === beforeFailedPublish.plan.version + 1,
+    'Successful publish did not bind the READY plan to its immutable release',
+    migrationPlan,
+  );
+  const migrationIndexRows = await prisma.recordIndexValue.findMany({
+    where: {
+      applicationId,
+      modelId: customerModel.id,
+      fieldId: stagedField.id,
+    },
+    orderBy: { recordId: 'asc' },
+    select: { recordId: true, normalizedValue: true },
+  });
+  assert(
+    migrationIndexRows.length === migrationRecords.length &&
+      migrationIndexRows.every(
+        (row, index) =>
+          row.recordId === migrationRecords[index].id &&
+          row.normalizedValue === 'migrated',
+      ),
+    'ACTIVE schema change did not retain a complete field index projection',
+    migrationIndexRows,
+  );
+  assert(
+    (await prisma.recordUniqueValue.count({
+      where: { applicationId, fieldId: stagedField.id },
+    })) === 0,
+    'Non-unique schema change created a unique projection',
+  );
+  const migratedOwner = await request(
+    'GET',
+    `/az/applications/${applicationId}/data/customer/${ownerRecord.id}`,
+    { token: owner.token },
+  );
+  ownerRecord = migratedOwner.payload.data.record;
+  assert(
+    ownerRecord.migration_marker === 'migrated',
+    'Published schema change did not expose the backfilled required value',
+  );
+
+  const rollbackFieldResult = await request(
+    'POST',
+    `/az/applications/${applicationId}/models/${customerModel.id}/fields`,
+    {
+      token: owner.token,
+      expected: [201],
+      body: {
+        key: 'rollback_marker',
+        label: 'Rollback marker',
+        type: 'TEXT',
+      },
+    },
+  );
+  const rollbackField = rollbackFieldResult.payload.data.field;
+  state.aggregateIds.push(rollbackField.id);
+  const rollbackModelResult = await request(
+    'GET',
+    `/az/applications/${applicationId}/models/${customerModel.id}`,
+    { token: owner.token },
+  );
+  const rollbackModel = rollbackModelResult.payload.data.model;
+  const currentRollbackField = rollbackModel.fields.find(
+    (field) => field.id === rollbackField.id,
+  );
+  const rollbackDraft = await request(
+    'GET',
+    `/az/applications/${applicationId}/draft`,
+    { token: owner.token },
+  );
+  const rollbackProposed = await request(
+    'POST',
+    `/az/applications/${applicationId}/models/${customerModel.id}/fields/${rollbackField.id}/change-plans`,
+    {
+      token: owner.token,
+      expected: [201],
+      body: {
+        expectedPublishedVersion: activatedVersion.version,
+        expectedDraftRevision: rollbackDraft.payload.data.draft.revision,
+        expectedModelVersion: rollbackModel.version,
+        expectedFieldVersion: currentRollbackField.version,
+        required: true,
+        indexed: true,
+        backfillDefaultProvided: true,
+        backfillDefault: 'rollback-retained',
+      },
+    },
+  );
+  let rollbackPlan = rollbackProposed.payload.data.plan;
+  state.aggregateIds.push(rollbackPlan.id);
+  const rollbackValidated = await request(
+    'POST',
+    `/az/applications/${applicationId}/schema-change-plans/${rollbackPlan.id}/validate`,
+    {
+      token: owner.token,
+      body: { expectedVersion: rollbackPlan.version },
+    },
+  );
+  rollbackPlan = rollbackValidated.payload.data.plan;
+  const partialBackfill = await request(
+    'POST',
+    `/az/applications/${applicationId}/schema-change-plans/${rollbackPlan.id}/backfill`,
+    {
+      token: owner.token,
+      body: { expectedVersion: rollbackPlan.version, batchSize: 1 },
+    },
+  );
+  rollbackPlan = partialBackfill.payload.data.plan;
+  assert(
+    rollbackPlan.status === 'BACKFILLING' &&
+      rollbackPlan.processedRecords === 1 &&
+      rollbackPlan.cursorRecordId === migrationRecords[0].id,
+    'Partial rollback fixture did not stop after one durable batch',
+    rollbackPlan,
+  );
+  const partialRowsBeforeRollback = await prisma.applicationRecord.findMany({
+    where: {
+      applicationId,
+      modelId: customerModel.id,
+      deletedAt: null,
+    },
+    orderBy: { id: 'asc' },
+    select: { id: true, data: true },
+  });
+  const defaultFilledRows = partialRowsBeforeRollback.filter(
+    ({ data }) => data?.rollback_marker === 'rollback-retained',
+  );
+  assert(
+    defaultFilledRows.length === 1 &&
+      defaultFilledRows[0].id === rollbackPlan.cursorRecordId &&
+      (await prisma.recordIndexValue.count({
+        where: { applicationId, fieldId: rollbackField.id },
+      })) === 1,
+    'Partial batch did not persist exactly one default and index projection',
+    { defaultFilledRows, rollbackPlan },
+  );
+  const rolledBackResult = await request(
+    'POST',
+    `/az/applications/${applicationId}/schema-change-plans/${rollbackPlan.id}/rollback`,
+    {
+      token: owner.token,
+      body: { expectedVersion: rollbackPlan.version },
+    },
+  );
+  rollbackPlan = rolledBackResult.payload.data.plan;
+  assert(
+    rollbackPlan.status === 'FAILED' &&
+      Boolean(rollbackPlan.rolledBackAt) &&
+      rollbackPlan.lastErrorCode === 'SCHEMA_CHANGE_ROLLED_BACK' &&
+      rollbackPlan.allowedActions.length === 0,
+    'Partial plan rollback did not become terminal',
+    rollbackPlan,
+  );
+  const partialRowsAfterRollback = await prisma.applicationRecord.findMany({
+    where: {
+      applicationId,
+      modelId: customerModel.id,
+      deletedAt: null,
+    },
+    orderBy: { id: 'asc' },
+    select: { id: true, data: true },
+  });
+  const retainedRows = partialRowsAfterRollback.filter(
+    ({ data }) => data?.rollback_marker === 'rollback-retained',
+  );
+  const restoredRollbackField = await prisma.dataField.findUniqueOrThrow({
+    where: { id: rollbackField.id },
+    select: { required: true, unique: true, indexed: true, version: true },
+  });
+  assert(
+    retainedRows.length === 1 &&
+      retainedRows[0].id === rollbackPlan.cursorRecordId &&
+      restoredRollbackField.required === false &&
+      restoredRollbackField.unique === false &&
+      restoredRollbackField.indexed === false &&
+      restoredRollbackField.version === currentRollbackField.version &&
+      (await prisma.recordIndexValue.count({
+        where: { applicationId, fieldId: rollbackField.id },
+      })) === 0 &&
+      (await prisma.recordUniqueValue.count({
+        where: { applicationId, fieldId: rollbackField.id },
+      })) === 0,
+    'Rollback did not retain safe data while removing additive projections and target constraints',
+    { retainedRows, restoredRollbackField },
+  );
+  const ownerAfterRollback = await request(
+    'GET',
+    `/az/applications/${applicationId}/data/customer/${ownerRecord.id}`,
+    { token: owner.token },
+  );
+  const unblockedAfterPartialRollback = await request(
+    'PATCH',
+    `/az/applications/${applicationId}/data/customer/${ownerRecord.id}`,
+    {
+      token: owner.token,
+      body: {
+        data: {},
+        version: ownerAfterRollback.payload.data.record.version,
+      },
+    },
+  );
+  ownerRecord = unblockedAfterPartialRollback.payload.data.record;
+
+  const uniqueModelResult = await request(
+    'GET',
+    `/az/applications/${applicationId}/models/${customerModel.id}`,
+    { token: owner.token },
+  );
+  const uniqueModel = uniqueModelResult.payload.data.model;
+  const statusField = uniqueModel.fields.find(({ key }) => key === 'status');
+  const uniqueDraft = await request(
+    'GET',
+    `/az/applications/${applicationId}/draft`,
+    { token: owner.token },
+  );
+  const uniqueProposed = await request(
+    'POST',
+    `/az/applications/${applicationId}/models/${customerModel.id}/fields/${statusField.id}/change-plans`,
+    {
+      token: owner.token,
+      expected: [201],
+      body: {
+        expectedPublishedVersion: activatedVersion.version,
+        expectedDraftRevision: uniqueDraft.payload.data.draft.revision,
+        expectedModelVersion: uniqueModel.version,
+        expectedFieldVersion: statusField.version,
+        unique: true,
+      },
+    },
+  );
+  let uniquePlan = uniqueProposed.payload.data.plan;
+  state.aggregateIds.push(uniquePlan.id);
+  const uniqueValidated = await request(
+    'POST',
+    `/az/applications/${applicationId}/schema-change-plans/${uniquePlan.id}/validate`,
+    {
+      token: owner.token,
+      body: { expectedVersion: uniquePlan.version },
+    },
+  );
+  uniquePlan = uniqueValidated.payload.data.plan;
+  assert(
+    uniquePlan.status === 'FAILED' &&
+      uniquePlan.lastErrorCode === 'SCHEMA_CHANGE_VALIDATION_FAILED' &&
+      uniquePlan.lastErrorMetadata?.duplicateValues > 0 &&
+      uniquePlan.lastErrorMetadata?.validationComplete === true &&
+      uniqueValidated.payload.data.preflightPassed === false,
+    'Duplicate unique preflight did not fail closed',
+    uniqueValidated.payload.data,
+  );
+  const failedPlanWrite = await request(
+    'PATCH',
+    `/az/applications/${applicationId}/data/customer/${ownerRecord.id}`,
+    {
+      token: owner.token,
+      expected: [409],
+      body: { data: {}, version: ownerRecord.version },
+    },
+  );
+  assert(
+    failedPlanWrite.payload.code === 'SCHEMA_CHANGE_WRITE_FROZEN',
+    'FAILED plan did not keep runtime writes frozen before rollback',
+    failedPlanWrite.payload,
+  );
+  const blockedUniquePublish = await request(
+    'POST',
+    `/az/applications/${applicationId}/publish`,
+    {
+      token: owner.token,
+      expected: [409],
+      body: { expectedRevision: uniqueDraft.payload.data.draft.revision },
+    },
+  );
+  assert(
+    blockedUniquePublish.payload.code === 'SCHEMA_CHANGE_PLAN_BLOCKS_PUBLISH',
+    'FAILED unique plan did not block publication',
+    blockedUniquePublish.payload,
+  );
+  const rolledBackUnique = await request(
+    'POST',
+    `/az/applications/${applicationId}/schema-change-plans/${uniquePlan.id}/rollback`,
+    {
+      token: owner.token,
+      body: { expectedVersion: uniquePlan.version },
+    },
+  );
+  uniquePlan = rolledBackUnique.payload.data.plan;
+  assert(
+    uniquePlan.status === 'FAILED' && Boolean(uniquePlan.rolledBackAt),
+    'FAILED unique plan did not release its unresolved slot',
+    uniquePlan,
+  );
+  const ownerAfterUniqueRollback = await request(
+    'GET',
+    `/az/applications/${applicationId}/data/customer/${ownerRecord.id}`,
+    { token: owner.token },
+  );
+  const unblockedAfterUniqueRollback = await request(
+    'PATCH',
+    `/az/applications/${applicationId}/data/customer/${ownerRecord.id}`,
+    {
+      token: owner.token,
+      body: {
+        data: {},
+        version: ownerAfterUniqueRollback.payload.data.record.version,
+      },
+    },
+  );
+  ownerRecord = unblockedAfterUniqueRollback.payload.data.record;
+  const postRollbackRelease = await request(
+    'POST',
+    `/az/applications/${applicationId}/publish`,
+    {
+      token: owner.token,
+      expected: [201],
+      body: { expectedRevision: uniqueDraft.payload.data.draft.revision },
+    },
+  );
+  state.aggregateIds.push(postRollbackRelease.payload.data.version.id);
+  assert(
+    postRollbackRelease.payload.data.version.version ===
+      activatedVersion.version + 1,
+    'Rolled-back unique plan did not unblock the next publication',
+    postRollbackRelease.payload.data.version,
+  );
+  const retainedAfterPublish = await request(
+    'GET',
+    `/az/applications/${applicationId}/data/customer/${retainedRows[0].id}`,
+    { token: owner.token },
+  );
+  assert(
+    retainedAfterPublish.payload.data.record.rollback_marker ===
+      'rollback-retained',
+    'Safe default-filled data was lost after rollback and a later publication',
+    retainedAfterPublish.payload.data.record,
+  );
   await request(
     'DELETE',
     `/az/applications/${applicationId}/data/customer/${ownerRecord.id}`,
     {
       token: owner.token,
+      body: { expectedVersion: ownerRecord.version },
     },
   );
   await request(
@@ -594,6 +1301,7 @@ async function main() {
           name: 'Alice Recreated',
           email: `alice.${runId}@example.test`,
           age: 36,
+          migration_marker: 'migrated',
         },
       },
     },
@@ -957,6 +1665,14 @@ try {
   );
   process.exitCode = 1;
 } finally {
+  try {
+    await dropPublishFailpoint();
+  } catch (error) {
+    console.error(
+      `Failed to remove the scoped publish failpoint: ${error instanceof Error ? error.message : error}`,
+    );
+    process.exitCode = 1;
+  }
   try {
     await cleanup();
   } finally {

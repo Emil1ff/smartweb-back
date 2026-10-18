@@ -49,7 +49,18 @@ PublishJob QUEUED → VALIDATING → MIGRATING → COMPILING
            → ACTIVATING → SUCCEEDED
            any stage → FAILED/CANCELLED
 PublishedVersion ACTIVE → SUPERSEDED (immutable)
+
+SchemaChangePlan PROPOSED → VALIDATED → BACKFILLING → READY → ACTIVE
+                 PROPOSED|VALIDATED|BACKFILLING → FAILED
+                 FAILED → PROPOSED|BACKFILLING (retry)
+                 any non-ACTIVE → FAILED + rolledBackAt (rollback)
 ```
+
+`VALIDATED` bounded preflight nəticəsidir, dataset-wide guarantee deyil;
+`validationComplete` və scanned/total impact-ı bunu göstərir. `READY` publish-
+able state-dir və publish transaction-ı onu `ACTIVE` edir. `ACTIVE` və rolled-
+back plan DB trigger-i ilə immutable-dır. Tam state/action contract-ı
+[SCHEMA-CHANGE-WORKFLOW.md](SCHEMA-CHANGE-WORKFLOW.md)-dədir.
 
 ### Transactional e-poçt delivery
 
@@ -103,6 +114,39 @@ audit + outbox
 
 Migration/compile uğursuzsa activation yoxdur.
 
+Release-safe schema backfill publish-dən əvvəl resumable batch-lərlə tamamlanır.
+Final publish transaction unresolved blocker planları rədd edir, hər READY
+planın active release və affected model/field/constraint binding-lərini exact,
+target draft revision-u isə minimum provenance kimi yoxlayır və immutable
+release insert-i ilə schema plan activation-unu eyni commit-ə daxil edir.
+
+### Release-safe schema planı
+
+Plan command-ləri bu advisory transaction lock sırasını exclusive alır:
+
+```text
+application publish-schema
+→ application data-migration
+→ model schema-change
+```
+
+Runtime record mutation eyni lock-ları shared alır və active release version-u
+yenidən yoxlayır. Builder schema mutation-ları affected model üçün bütün
+unresolved statuslarda bloklanır; unrelated model dəyişiklikləri açıq qalır.
+Runtime record write-ları isə ayrıca `BACKFILLING`, `READY` və unresolved
+`FAILED` statuslarında dondurulur; cascade delete application-wide plan fence-i
+yoxlayır. `PROPOSED` və `VALIDATED` runtime write-a icazə verir, buna görə
+BACKFILLING transition-u bounded preflight-ı lock altında təkrar edir.
+
+Hər backfill batch-i maksimum 500 record üçün ayrıca transaction-dır: record
+normalization/default, field index/unique projection və plan cursor/version
+birlikdə commit edir. Son batch field/model target version-larını, draft revision-
+ı və READY state-ni birlikdə yazır. Batch fail olduqda qismən cari transaction
+rollback olur, plan isə ayrıca transaction-da FAILED recovery state-nə keçirilir.
+
+Rollback record preimage restore etmir. Schema/projection/activation intent-i
+geri çevrilir; default-filled və canonicalized JSON dəyərləri qalır.
+
 ### Record mutation
 
 Record optimistic version + relation target check + record/edge/index value + audit/outbox atomik. Cross-record cascade bounded deyilsə background job və mutation freeze/status istifadə edir.
@@ -131,6 +175,7 @@ Consumer eventId ilə idempotentdir. PII minimumdur; event schema versiyalı və
 - `application.created/status_changed/access_mode_changed/published`.
 - `application.domain.*`.
 - `application.schema.model/field/relation_changed`.
+- `builder.schema_change_plan.{proposed|validated|backfilling|ready|failed|retried|rolled_back|active}.v1`.
 - `application.record.created/updated/deleted`.
 - `application.notification.requested`.
 - `billing.entitlement_changed/usage_threshold_reached`.

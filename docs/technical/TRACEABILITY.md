@@ -11,11 +11,11 @@
 | Workspace | workspaces, memberships, invitations | API-PLATFORM |
 | Application | applications, settings, panels, memberships | API-PLATFORM |
 | Domain | domain_mappings, auth configs, app sessions | API-PLATFORM |
-| Schema | data_models, fields, relations, change plans | API-BUILDER-RUNTIME |
+| Schema | data_models, fields, relations, change plans, index/unique projection | API-BUILDER-RUNTIME + SCHEMA-CHANGE-WORKFLOW |
 | Records | records, relation edges, index values, files | API-BUILDER-RUNTIME |
 | Builder | drafts, pages, components, navigation | API-BUILDER-RUNTIME |
 | Publish | versions, jobs, preview tokens | API-BUILDER-RUNTIME |
-| SmartCare | patient/practitioner profiles, care-team assignments, appointments | SMARTCARE-IDENTITY |
+| Optional SmartCare capability | patient/practitioner profiles, care-team assignments, appointments | SMARTCARE-IDENTITY |
 | Mail delivery | platform integrations, email deliveries/events | EMAIL-DELIVERY |
 | System | notifications, audit, outbox | bütün API sənədləri |
 
@@ -37,6 +37,8 @@
 - [ ] repository scope testləri
 - [ ] service invariant unit testləri
 - [ ] real PostgreSQL integration/concurrency testləri
+- [ ] bounded preview ilə dataset-wide authoritative backfill fərqi test olunur
+- [ ] publish/model/application write fence və rollback data-retention assertion-u
 - [ ] authorization/IDOR e2e
 - [ ] AZ/EN/RU success/error e2e
 - [ ] Swagger DTO/response/error nümunələri
@@ -53,7 +55,11 @@
 5. Application bootstrap bütün system page/panel/subdomain aggregate-i ilə atomikdir.
 6. Application A user/record/token/domain ilə Application B-yə keçə bilmir.
 7. Model→fields→relation→records→Table/Form binding→publish→runtime CRUD.
-8. Breaking field/relation dəyişməsi impact plan olmadan publish edilmir.
+8. Published/populated field strengthening direct PATCH ilə keçmir; planın
+   bounded preflight, resumable backfill, write fence, READY→ACTIVE publish və
+   FAILED retry/rollback yolları real PostgreSQL üzərində yoxlanır. Relation
+   soft-delete retained edge-ləri yeni release policy-sindən çıxarır, record
+   delete isə `{ expectedVersion }` olmadan keçmir.
 9. Draft mutation canlı published version-u dəyişmir; rollback immutable yeni activation yaradır.
 10. Custom domain verify→TLS→primary→branded login; Host poisoning/takeover bloklanır.
 11. SIMPLE→RBAC migration ownership itirmir; RBAC permission/record scope işləyir.
@@ -64,6 +70,21 @@
 14. SmartCare profile və care-team mutation-ları application scope-dan çıxa
     bilmir; strict appointment booking/reschedule/transition aktiv native profil,
     vaxt-müvafiq relationship, optimistic version, audit və outbox ilə atomikdir.
+
+## CI və release sübutu
+
+Backend CI-də `quality`, `database-contracts` və `release-audit` job-ları
+repository contract-ıdır. `release-audit` daxilindəki MVP record-engine fazası
+schema-plan API happy path-ini də icra edir; schema-plan DB trigger/partial-index
+focused auditi isə `database-contracts` job-unda E2E database prepare-dan sonra
+`npm run audit:schema-change-plans` ilə ayrıca işləyir. Frontend CI lint, tam test,
+AZ/EN/RU locale parity, build və production dependency auditini müəyyən edir.
+
+Checklist-in və workflow YAML-ın mövcudluğu remote job-un keçdiyini sübut etmir.
+Release evidence ən azı exact commit SHA, GitHub run nəticəsi, migration statusu,
+hosting provider nəticəsi və live health/contract probe-u ayırd etməlidir. Yeni
+schema migration-u üçün production count/hash faktiki deploydan əvvəl ayrıca
+ölçülüb Worklog-a yazılmalıdır; əvvəlcədən təxmin edilməməlidir.
 
 ## Açıq implementasiya ADR-ləri
 

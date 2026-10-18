@@ -44,8 +44,8 @@ async function main() {
   const schemas = Object.keys(document.components?.schemas ?? {});
 
   assert(document.openapi === '3.0.0', 'Unexpected OpenAPI version.');
-  assert(operations.length === 312, 'OpenAPI operation count drifted.');
-  assert(schemas.length === 147, 'OpenAPI schema count drifted.');
+  assert(operations.length === 319, 'OpenAPI operation count drifted.');
+  assert(schemas.length === 151, 'OpenAPI schema count drifted.');
   assert(
     operations.every((value) => value.operationId && value.tags?.length),
     'Every operation must have operationId and at least one tag.',
@@ -122,8 +122,7 @@ async function main() {
   );
   const parameter = (value, name, location) =>
     value.parameters?.find(
-      (candidate) =>
-        candidate.name === name && candidate.in === location,
+      (candidate) => candidate.name === name && candidate.in === location,
     );
   const slotProvider = parameter(
     appointmentSlots,
@@ -489,6 +488,104 @@ async function main() {
   assert(
     isBearerRequirement(resolvedSecurity(document, landingInbox)),
     'Landing submission inbox must require bearer auth.',
+  );
+
+  const schemaChangeList = operation(
+    document,
+    'get',
+    '/api/{lang}/applications/{applicationId}/schema-change-plans',
+  );
+  const schemaChangeGet = operation(
+    document,
+    'get',
+    '/api/{lang}/applications/{applicationId}/schema-change-plans/{planId}',
+  );
+  const schemaChangePropose = operation(
+    document,
+    'post',
+    '/api/{lang}/applications/{applicationId}/models/{modelId}/fields/{fieldId}/change-plans',
+  );
+  const schemaChangeValidate = operation(
+    document,
+    'post',
+    '/api/{lang}/applications/{applicationId}/schema-change-plans/{planId}/validate',
+  );
+  const schemaChangeBackfill = operation(
+    document,
+    'post',
+    '/api/{lang}/applications/{applicationId}/schema-change-plans/{planId}/backfill',
+  );
+  const schemaChangeRetry = operation(
+    document,
+    'post',
+    '/api/{lang}/applications/{applicationId}/schema-change-plans/{planId}/retry',
+  );
+  const schemaChangeRollback = operation(
+    document,
+    'post',
+    '/api/{lang}/applications/{applicationId}/schema-change-plans/{planId}/rollback',
+  );
+  const schemaChangeOperations = [
+    schemaChangeList,
+    schemaChangeGet,
+    schemaChangePropose,
+    schemaChangeValidate,
+    schemaChangeBackfill,
+    schemaChangeRetry,
+    schemaChangeRollback,
+  ];
+  assert(
+    schemaChangeOperations.every((value) =>
+      isBearerRequirement(resolvedSecurity(document, value)),
+    ),
+    'Every schema-change plan endpoint must require bearer authentication.',
+  );
+  const modelIdFilter = parameter(schemaChangeList, 'modelId', 'query');
+  assert(
+    modelIdFilter?.required !== true &&
+      modelIdFilter?.schema?.format === 'uuid',
+    'Schema-change list modelId filter contract drifted.',
+  );
+  assert(
+    requestRef(schemaChangePropose) ===
+      '#/components/schemas/ProposeFieldChangeDto' &&
+      requestRef(schemaChangeValidate) ===
+        '#/components/schemas/ExpectedSchemaChangePlanVersionDto' &&
+      requestRef(schemaChangeBackfill) ===
+        '#/components/schemas/BackfillSchemaChangePlanDto' &&
+      requestRef(schemaChangeRetry) ===
+        '#/components/schemas/ExpectedSchemaChangePlanVersionDto' &&
+      requestRef(schemaChangeRollback) ===
+        '#/components/schemas/ExpectedSchemaChangePlanVersionDto',
+    'Schema-change request body contracts drifted.',
+  );
+  const proposeFieldChangeDto =
+    document.components?.schemas?.ProposeFieldChangeDto;
+  assert(
+    [
+      'expectedPublishedVersion',
+      'expectedDraftRevision',
+      'expectedModelVersion',
+      'expectedFieldVersion',
+    ].every((key) => proposeFieldChangeDto?.required?.includes(key)) &&
+      proposeFieldChangeDto.properties?.expectedPublishedVersion?.minimum ===
+        0 &&
+      proposeFieldChangeDto.properties?.expectedFieldVersion?.minimum === 1,
+    'Schema-change proposal optimistic-version contract drifted.',
+  );
+  const deleteRecord = operation(
+    document,
+    'delete',
+    '/api/{lang}/applications/{applicationId}/data/{modelKey}/{recordId}',
+  );
+  assert(
+    requestRef(deleteRecord) === '#/components/schemas/DeleteRecordDto' &&
+      document.components?.schemas?.DeleteRecordDto?.required?.includes(
+        'expectedVersion',
+      ) &&
+      document.components.schemas.DeleteRecordDto.properties?.expectedVersion
+        ?.minimum === 1,
+    'Record DELETE expectedVersion contract drifted.',
   );
 
   console.log(
