@@ -138,6 +138,10 @@ Hər builder mutation `application_drafts.revision++`, aggregate version və aud
 
 Publish pipeline `STATE-TRANSACTIONS-EVENTS.md`-də normativdir.
 
+Publish və rollback activation final transaction-da application row-u yenidən
+oxuyur. Soft-deleted və ya platform-suspended application üçün activation
+bloklanır; paralel Root suspension-u `ACTIVE` statusu ilə overwrite edilmir.
+
 Hazırkı sync publish boundary-si `PublishedVersion` sətrində eyni release formatı ilə
 `uiSnapshot`, `schemaSnapshot` və `capabilityManifest` proyeksiyalarını, həmçinin geriyə
 uyğun tam `snapshot` envelope-unu bir transaction-da yaradır. `expectedRevision` draft
@@ -164,6 +168,11 @@ GET /api/runtime/models/{modelKey}/schema
 ```
 
 Bootstrap domain/application/publishedVersion resolve edir, user membership/access, theme, locales, allowed panels, navigation, system-page routes və CSRF/session metadata qaytarır. UI runtime yalnız release-in `uiSnapshot` proyeksiyasını, record/file/relation schema resolver-ləri yalnız həmin active version-un `schemaSnapshot` proyeksiyasını oxuyur. Hosted context, public site discovery və public-registration brand metadata-sı (`name`, `slug`, `defaultLanguage`, `theme`) də həmin `uiSnapshot`-dan gəlir; `/sites/{slug}` lookup-u live Application slug-u deyil, current release UI slug-ını seçir. Beləliklə draft slug publish-dən əvvəl route yaratmır və əvvəlki published URL işləyir. `visibility`, access və registration mode kimi təhlükəsizlik state-ləri isə request vaxtında canlı application authority-sindən yoxlanılır. Capability runtime config və binding-lər üçün eyni pinned release-in `capabilityManifest`-ini istifadə edir; bootstrap başlayan anda seçilmiş version request boyunca dəyişmir və paralel publish UI `N` ilə capability `N+1` qarışığı yarada bilmir. Hər request-də cari installation identity/status-un hələ `ACTIVE` olmasını per-application revocation sərhədi, platform disable policy-sini isə authoritative global kill-switch kimi ayrıca yoxlayır. Builder draft məlumatı növbəti publish-ə qədər runtime-a sızmır; malformed release proyeksiyası fail-closed cavablanır.
+
+Canlı application authority hər hosted və ID-li runtime request-də də yoxlanılır:
+`deletedAt != null` və `status=SUSPENDED` release/cache mövcud olsa belə access-i
+fail-closed bağlayır. Tenant domain və ya builder əməliyyatı bu platform fence-i
+aça bilməz.
 
 ## Runtime records
 
@@ -218,13 +227,18 @@ JSONB unique field yalnız application/model scope-da DB-backed unique registry/
 | `GET /api/{lang}/applications/{id}/assets` | Owner bütün asset-ləri; member yalnız öz PRIVATE və application-public asset-ləri görür |
 | `GET /api/{lang}/applications/{id}/assets/{assetId}` | eyni visibility policy ilə təhlükəsiz metadata |
 | `POST /api/{lang}/applications/{id}/assets/{assetId}/access-url` | HMAC-li, application-bound, 30–3600 saniyəlik content URL |
-| `GET /api/{lang}/applications/{id}/assets/content?token=...` | public bearer-link content stream; token, expiry, application və READY status yoxlanır |
+| `GET /api/{lang}/applications/{id}/assets/content?token=...` | public bearer-link content stream; token, expiry, live application authority və READY status yoxlanır |
 | `DELETE /api/{lang}/applications/{id}/assets/{assetId}` | uploader/Owner + optimistic version; active record reference varsa bloklanır |
 
 Binary local object-storage adapter-də, metadata PostgreSQL-də saxlanılır. Storage key client-dən qəbul edilmir.
 Application row lock altında quota atomik hesablanır. `IMAGE`, `FILE`, `MULTIPLE_FILES` record field-ləri yalnız
 həmin application-a məxsus `READY` asset UUID-lərini qəbul edir; reference registry record transaction-ı ilə
 birlikdə yenilənir. Production-da local adapter S3-compatible adapter ilə əvəz edilə bilər, API contract dəyişmir.
+
+Metadata/list/upload/access-url/delete və content stream soft-deleted və ya
+platform-suspended application üçün bloklanır. Signed content URL yalnız token
+verilən anda yox, stream zamanı da live application authority-ni yoxlayır; buna
+görə suspension/delete əvvəl verilmiş linki dərhal yararsız edir.
 
 ## Notifications/system runtime
 

@@ -71,6 +71,17 @@ export class PublishingService {
       WorkspaceMemberRole.OWNER,
       WorkspaceMemberRole.ADMIN,
     ]);
+    const publishableStatuses: ApplicationStatus[] = [
+      ApplicationStatus.DRAFT_ONLY,
+      ApplicationStatus.ACTIVE,
+      ApplicationStatus.MAINTENANCE,
+    ];
+    if (!publishableStatuses.includes(application.status))
+      throw new ConflictException({
+        code: 'PUBLISH_APPLICATION_STATE_FORBIDDEN',
+        message: 'This application lifecycle state cannot be published.',
+        status: application.status,
+      });
     const snapshot = await this.compiler.snapshot(applicationId);
     const issues = this.compiler.validate(snapshot);
     if (issues.length)
@@ -87,6 +98,11 @@ export class PublishingService {
     const publishSnapshot = this.compiler.materializeForPublish(snapshot);
     const release = this.compiler.releaseArtifacts(publishSnapshot);
     const version = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`
+        SELECT pg_advisory_xact_lock(
+          hashtext(${`${applicationId}:lifecycle`})
+        )
+      `;
       await tx.$executeRaw`
         SELECT pg_advisory_xact_lock(
           hashtextextended(${`${applicationId}:publish-schema`}, 0)
@@ -141,8 +157,12 @@ export class PublishingService {
       const activated = await tx.application.updateMany({
         where: {
           id: applicationId,
+          version: application.version,
           publishedVersion: application.publishedVersion,
           deletedAt: null,
+          status: { in: publishableStatuses },
+          suspendedAt: null,
+          suspensionSource: null,
           workspace: { deletedAt: null },
         },
         data: {
@@ -153,8 +173,9 @@ export class PublishingService {
       });
       if (!activated.count)
         throw new ConflictException({
-          code: 'PUBLISH_VERSION_CONFLICT',
-          message: 'Application publication changed while publishing.',
+          code: 'PUBLISH_LIFECYCLE_CONFLICT',
+          message:
+            'Application lifecycle changed while publishing; the release was rolled back.',
         });
       await tx.builderPage.updateMany({
         where: {

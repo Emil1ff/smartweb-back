@@ -34,6 +34,13 @@ export class DomainRoutingService {
         hostname,
         status: DomainMappingStatus.ACTIVE,
         deletedAt: null,
+        OR: [
+          { type: DomainMappingType.PLATFORM },
+          {
+            type: DomainMappingType.CUSTOM,
+            verifiedAt: { not: null },
+          },
+        ],
         application: {
           status: ApplicationStatus.ACTIVE,
           publishedVersion: { gte: 1 },
@@ -84,6 +91,13 @@ export class DomainRoutingService {
         status: DomainMappingStatus.ACTIVE,
         deletedAt: null,
         isPrimary: true,
+        OR: [
+          { type: DomainMappingType.PLATFORM },
+          {
+            type: DomainMappingType.CUSTOM,
+            verifiedAt: { not: null },
+          },
+        ],
       },
       select: { hostname: true, type: true },
     });

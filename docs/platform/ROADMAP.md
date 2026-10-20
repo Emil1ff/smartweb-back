@@ -31,6 +31,9 @@ asılı ola bilməz. Bax: [ADR-0001](../adr/0001-vertical-agnostic-core.md).
 ## P2 — Application core
 
 - [x] create wizard backend contract və lifecycle
+- [x] tenant Owner üçün explicit lifecycle matrix-i və optimistic version
+- [x] RootOnly platform suspend/reactivate, causal provenance və exact prior-status restore
+- [x] soft delete/30-day restore zamanı domain statusunu dəyişməyən lifecycle
 - [x] template/theme registry
 - [x] single/multiple panel
 - [x] navigation metadata və default home route
@@ -63,6 +66,7 @@ asılı ola bilməz. Bax: [ADR-0001](../adr/0001-vertical-agnostic-core.md).
 - [x] immutable snapshot compiler
 - [x] short-lived, revision-bound schema-only preview
 - [x] optimistic/concurrent publish lock və pipeline
+- [x] delete/platform suspension ilə yarışan publish/rollback activation fence-i
 - [x] immutable version history
 - [x] SmartWeb subdomain resolution
 
@@ -94,6 +98,7 @@ asılı ola bilməz. Bax: [ADR-0001](../adr/0001-vertical-agnostic-core.md).
 - [ ] retention/purge jobs
 - [ ] observability və operational dashboard
 - [ ] load, concurrency və tenant-isolation security testləri
+- [x] application suspension/delete üçün hosted+ID runtime və signed-file content revocation fence-i
 
 ## P9 — Domain və branded authentication
 

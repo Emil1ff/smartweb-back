@@ -22,16 +22,36 @@ Landing Page ayrıca application type olacaq, amma Dashboard MVP tamamlanmadan a
 ## Application state
 
 ```text
-DRAFT_ONLY
-ACTIVE
-MAINTENANCE
-SUSPENDED
-ARCHIVED
-SOFT_DELETED
-PURGE_SCHEDULED
+Owner lifecycle:
+DRAFT_ONLY → ARCHIVED
+ACTIVE ↔ MAINTENANCE
+ACTIVE | MAINTENANCE → ARCHIVED
+ARCHIVED → ACTIVE       (publishedVersion > 0)
+ARCHIVED → DRAFT_ONLY   (publishedVersion = 0)
+
+Platform enforcement:
+any non-deleted owner state → SUSPENDED → exact previous state
+
+Deletion overlay:
+DRAFT_ONLY | ACTIVE | MAINTENANCE | ARCHIVED
+  → SOFT_DELETED → exact previous state | PURGE_SCHEDULED
 ```
 
-Application status ilə version status qarışdırılmır. `ACTIVE` application-ın ayrıca draft və published version-u ola bilər.
+Application status ilə version status qarışdırılmır. `ACTIVE` application-ın
+ayrıca draft və published version-u ola bilər. `DRAFT_ONLY → ACTIVE` yalnız
+publish operation-ıdır; generic lifecycle update bunu edə bilməz.
+
+Tenant Owner explicit owner lifecycle edge-lərini `{version,status}` ilə idarə
+edir, amma `SUSPENDED`-ə daxil ola və ya ondan çıxa bilməz. Root suspend
+`statusBeforeSuspension`, `suspensionSource`, `suspensionReasonCode`,
+`suspendedAt` və `suspendedBy` saxlayır; Root reactivation exact previous statusu
+qaytarır. Eyni state və qanunsuz edge fail-closed conflict-dir.
+
+Application API hər authorized projection-da nested `lifecycle` və
+`allowedActions` qaytarır. Deleted application üçün `lifecycle.restorableUntil`
+server tərəfindən exact `deletedAt + 30 gün` kimi hesablanan UTC timestamp-dır;
+deleted deyilsə `null`-dır. Frontend grace müddətini və icazəli action-ları
+lokal status fərziyyəsi ilə yaratmır.
 
 ## Panel
 
@@ -78,10 +98,20 @@ Template data modelinə sahib deyil və sonradan theme dəyişməsi record/page 
 ## Application deletion
 
 ```text
-ACTIVE → SOFT_DELETED → 30 günlük grace period
-       → RESTORED
-       → PURGE_SCHEDULED → PERMANENTLY_DELETED
+DRAFT_ONLY | ACTIVE | MAINTENANCE | ARCHIVED
+  → deletedAt + deletedBy + statusBeforeDeletion
+  → 30 günlük grace daxilində exact statusBeforeDeletion restore
+  → PURGE_SCHEDULED → PERMANENTLY_DELETED
 ```
 
-Purge record, relation, version, file, cache və domain mapping-ləri background workflow ilə təmizləyir. Audit və hüquqi retention ayrıca siyasətə tabedir.
+Delete və restore Owner + recent auth və optimistic application `version` tələb
+edir. Delete preview tokenləri revoke edir və bütün publish/runtime/file
+surface-lərini canlı authority fence-i ilə bağlayır. Domain mapping statusları
+dəyişmir; restore də ayrıca suspend edilmiş domain-i aktivləşdirmir və revoke
+edilmiş preview tokenləri geri qaytarmır. `SUSPENDED` application delete edilə
+bilməz: əvvəlcə suspension-u yaradan platform authority hold-u araşdırıb uyğun
+Root remediation/reactivation endpoint-i ilə buraxmalıdır.
+
+Purge record, relation, version, file, cache və domain mapping-ləri background
+workflow ilə təmizləyir. Audit və hüquqi retention ayrıca siyasətə tabedir.
 

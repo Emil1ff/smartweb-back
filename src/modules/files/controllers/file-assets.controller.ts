@@ -117,10 +117,7 @@ export class FileAssetsController {
     response.setHeader('Content-Type', asset.mimeType);
     response.setHeader('Content-Length', content.length);
     response.setHeader('Content-Disposition', 'inline');
-    response.setHeader(
-      'Cache-Control',
-      'public, max-age=3600, stale-while-revalidate=86400, no-transform',
-    );
+    response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.send(content);
   }

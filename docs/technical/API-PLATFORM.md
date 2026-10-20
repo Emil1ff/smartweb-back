@@ -44,17 +44,91 @@ transferi üçün məhz bu optimistic metadata-nı istifadə edir.
 
 ## Applications
 
-| Endpoint                              | Policy                                 | Cədvəllər və transaction                                                                                                                      |
-| ------------------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /workspaces/{wid}/applications`  | workspace member                       | applications + domain/publish summary                                                                                                         |
-| `POST /workspaces/{wid}/applications` | `applications.max`, builder permission | app + settings + locales + default panel + draft + system pages/auth pages + owner membership + platform subdomain reservation + audit/outbox |
-| `GET /applications/{id}`              | builder membership                     | aggregate summary, no runtime bulk data                                                                                                       |
-| `PATCH /applications/{id}`            | Owner/Admin/Developer by field         | versioned update; dangerous access/registration changes separate policy                                                                       |
-| `DELETE /applications/{id}`           | Owner + recent auth                    | soft delete, domain suspend, sessions revoke, purge job schedule                                                                              |
-| `POST /applications/{id}/restore`     | Owner, grace period                    | restore app/subdomain if safe                                                                                                                 |
-| `POST /applications/{id}/maintenance` | Owner/Admin                            | status + message config + audit/event                                                                                                         |
-| `POST /applications/{id}/archive`     | Owner/Admin                            | runtime disabled, configuration retained                                                                                                      |
-| `POST /applications/{id}/duplicate`   | entitlement + Idempotency-Key          | background copy metadata/draft; records optional explicit flag                                                                                |
+| Endpoint                                                       | Policy                                 | Cədvəllər və transaction                                                                                                                      |
+| -------------------------------------------------------------- | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /workspaces/{wid}/applications`                           | workspace member                       | applications + domain/publish summary                                                                                                         |
+| `POST /workspaces/{wid}/applications`                          | `applications.max`, builder permission | app + settings + locales + default panel + draft + system pages/auth pages + owner membership + platform subdomain reservation + audit/outbox |
+| `GET /applications/{id}`                                       | builder membership                     | aggregate summary, no runtime bulk data                                                                                                       |
+| `PATCH /applications/{id}`                                     | Owner/Admin by field                    | presentation/settings update + optimistic `version`; lifecycle status qəbul edilmir                                                          |
+| `POST /applications/{id}/lifecycle` `{version,status}`         | tenant Owner                           | explicit owner state matrix; application row lock; `SUSPENDED` həmişə rədd edilir; audit/outbox atomik                                       |
+| `DELETE /applications/{id}` `{version}`                        | Owner + recent auth                    | soft delete; prior status/provenance; preview-token revoke; domain status dəyişmir                                                           |
+| `POST /applications/{id}/restore` `{version}`                  | Owner + recent auth + 30-day grace     | exact prior application status restore; domain status və revoked credentials dəyişmir                                                        |
+| `POST /applications/{id}/duplicate`                            | entitlement + Idempotency-Key          | background copy metadata/draft; records optional explicit flag                                                                                |
+
+Endpoint-lərin tam public prefix-i `/api/{lang}`-dır. Owner lifecycle üçün
+qanuni matrix:
+
+```text
+DRAFT_ONLY → ARCHIVED
+ACTIVE → MAINTENANCE | ARCHIVED
+MAINTENANCE → ACTIVE | ARCHIVED
+ARCHIVED → ACTIVE       yalnız publishedVersion > 0
+ARCHIVED → DRAFT_ONLY   yalnız publishedVersion = 0
+```
+
+`DRAFT_ONLY → ACTIVE` yalnız publish operation-ına məxsusdur. Same-state,
+cədvəldə olmayan edge və tenant tərəfindən `SUSPENDED`-ə daxil/çıxış `409`
+qaytarır. Bütün lifecycle/delete/restore command-ləri cari application
+`version`-unu tələb edir; stale request avtomatik retry edilmir.
+
+### Platform application enforcement
+
+| Endpoint                                                                 | Policy   | Davranış                                                                                                                   |
+| ------------------------------------------------------------------------ | -------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/{lang}/platform/applications`                                  | RootOnly | cross-workspace operational list + lifecycle/provenance; tenant membership fallback yoxdur                                |
+| `POST /api/{lang}/platform/applications/{applicationId}/suspend`         | RootOnly | body `{version,reasonCode}`; exact prior status və platform actor/reason/timestamp saxlanır; runtime/publish/file fence açılır |
+| `POST /api/{lang}/platform/applications/{applicationId}/reactivate`      | RootOnly | body `{version}`; yalnız platform-origin suspension-u exact `statusBeforeSuspension` vəziyyətinə qaytarır                   |
+
+Tenant Owner platform suspension-u generic update, owner lifecycle, publish,
+delete/restore və ya domain mutation ilə aça bilməz. Root reactivation da
+`LEGACY_UNKNOWN` və başqa causal source-u avtomatik buraxmır.
+
+Authorized application projection-u ayrıca `lifecycle` envelope-u qaytarır:
+
+```text
+status, version, publishedVersion,
+deletedAt, deletedBy, restorableUntil, statusBeforeDeletion,
+suspendedAt, suspendedBy, suspensionSource, suspensionReasonCode,
+statusBeforeSuspension
+```
+
+`restorableUntil` exact server-calculated UTC timestamp-dır
+(`deletedAt + 30 gün`), application deleted deyilsə `null`-dır. Client grace
+deadline-ını lokal hesablamır. Eyni response-dakı `allowedActions` actor və cari
+state üçün server-authoritative əməliyyat siyahısıdır; UI statusdan action
+icad etmir. Root platform list-i də həmin lifecycle/provenance contract-ını
+qaytarır.
+
+Soft delete application availability overlay-dir, domain lifecycle command-i
+deyil. Delete `statusBeforeDeletion`, `deletedAt` və `deletedBy` saxlayır və
+preview tokenləri geri dönməz şəkildə revoke edir, amma heç bir
+`DomainMapping.status`-u dəyişmir. Restore 30 günlük grace-i row lock altında
+yenidən yoxlayır, exact `statusBeforeDeletion`-ı qaytarır və domain statusu və
+revoke edilmiş preview tokenləri özbaşına aktivləşdirmir. Mövcud identity
+session-u saxlanılsa belə live application fence-i delete/suspension zamanı
+ondan runtime access üçün istifadə etməyə imkan vermir.
+
+`SUSPENDED` application üçün tenant update və delete fail-closed-dur; hold-u
+silinmə yolu ilə bypass etmək olmaz. Suspension yalnız provenance-ə uyğun Root
+reactivation/remediation-dan sonra owner lifecycle-a qaytarılır.
+
+Stable lifecycle error-ları minimum bunlardır:
+
+```text
+APPLICATION_VERSION_CONFLICT
+APPLICATION_STATUS_TRANSITION_INVALID
+APPLICATION_ARCHIVE_RESTORE_TARGET_INVALID
+APPLICATION_PLATFORM_SUSPENDED
+APPLICATION_ALREADY_SUSPENDED
+APPLICATION_SUSPENSION_SOURCE_MISMATCH
+APPLICATION_ALREADY_DELETED
+APPLICATION_NOT_DELETED
+APPLICATION_RESTORE_WINDOW_EXPIRED        (410)
+APPLICATION_DELETE_STATE_INVALID
+```
+
+Platform suspend `reasonCode` dəyəri 3–64 simvolluq uppercase stable code-dur
+(`^[A-Z][A-Z0-9_]{2,63}$`); sərbəst mətn, token və ya PII həmin field-ə yazılmır.
 
 ### Application create atomik bootstrap
 
@@ -162,12 +236,14 @@ transaction daxilində fiziki silir; field isə deprecated edilir və mövcud re
 | `POST /applications/{id}/domains/{did}/verify`      | Owner/Admin, rate limit     | DNS async/sync check; verified → TLS job; `202`              |
 | `POST /applications/{id}/domains/{did}/set-primary` | ACTIVE only                 | L app/domains; partial unique switch; cache/OAuth/link event |
 | `PATCH /applications/{id}/domains/{did}`            | Owner/Admin                 | redirect flag/presentation-safe config                       |
-| `DELETE /applications/{id}/domains/{did}`           | Owner/Admin + recent auth   | primary fallback required; suspend/remove/cache/TLS cleanup  |
+| `DELETE /applications/{id}/domains/{did}`           | Owner/Admin + `{version}`   | Root-suspended hostname reservation rədd edilir; primary fallback tələb olunur; intrinsic status saxlanaraq soft-delete olunur |
 | `GET /domains/search`                               | domain purchase entitlement | registrar read/cache; availability not reservation           |
 | `POST /domains/purchase`                            | Owner+billing+idempotency   | order/subscription/payment/provider workflow; async state    |
 | `POST /domains/{id}/renew`                          | owner/billing               | registrar idempotent renewal + subscription/audit            |
 
-Gateway runtime `Host → domain_mappings(ACTIVE) → applications(ACTIVE) → published_version`; unknown Host default tenant-a düşmür.
+Gateway runtime `Host → domain_mappings(ACTIVE) → non-deleted/non-suspended
+application → published_version`; unknown Host default tenant-a düşmür. Domain
+mapping-in `ACTIVE` olması application authority fence-ni əvəz etmir.
 
 Platform subdomain runtime endpoint-ləri:
 
@@ -177,6 +253,13 @@ Platform subdomain runtime endpoint-ləri:
 Bu endpoint-lərdə `applicationId` client-dən alınmır; tenant yalnız normalize edilmiş HTTP `Host` və aktiv
 `DomainMapping` ilə müəyyən edilir. PUBLIC application anonim oxuna bilər, PRIVATE application isə aktiv application
 membership tələb edir. Naməlum, suspend, publish edilməmiş və silinmiş mapping eyni təhlükəsiz `404` cavabını qaytarır.
+
+Application `SUSPENDED` və ya soft-deleted olduqda həm Host-based, həm ID-li
+runtime/bootstrap/registration/capability surface-ləri fail-closed bloklanır.
+Eyni qayda file metadata/upload/access-url və artıq verilmiş signed content token-
+in stream edilməsi zamanı canlı şəkildə yenidən yoxlanır. Publish/rollback
+activation final transaction-da application row/version/status-u yenidən
+yoxladığı üçün paralel Root suspension-u `ACTIVE` ilə overwrite edə bilməz.
 
 ## Record runtime authorization
 

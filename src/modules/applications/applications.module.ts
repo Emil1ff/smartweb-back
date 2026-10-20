@@ -12,11 +12,13 @@ import { ApplicationCatalogService } from '@/modules/applications/services/appli
 import { ApplicationCatalogValidatorService } from '@/modules/applications/services/application-catalog-validator.service';
 import { ApplicationTemplateMaterializerService } from '@/modules/applications/services/application-template-materializer.service';
 import { ApplicationUrlService } from '@/modules/applications/services/application-url.service';
+import { PlatformApplicationsController } from '@/modules/applications/controllers/platform-applications.controller';
 
 @Module({
   imports: [WorkspacesModule, BillingModule],
   controllers: [
     ApplicationsController,
+    PlatformApplicationsController,
     PanelsController,
     ApplicationCatalogController,
   ],

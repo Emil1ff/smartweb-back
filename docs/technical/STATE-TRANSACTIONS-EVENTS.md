@@ -16,11 +16,47 @@ Deleted/disabled login-refresh-authorization bloklanır. Lock expiry request zam
 
 ```text
 Workspace: ACTIVE ↔ SUSPENDED → SOFT_DELETED → PURGED
-Application: PROVISIONING → DRAFT_ONLY → ACTIVE ↔ MAINTENANCE
-             ACTIVE → ARCHIVED → ACTIVE
-             any → SUSPENDED(platform) → previous allowed state
-             → SOFT_DELETED → RESTORED | PURGE_SCHEDULED → PURGED
+
+Application owner lifecycle:
+  DRAFT_ONLY → ARCHIVED
+  DRAFT_ONLY → ACTIVE                    (yalnız publish)
+  ACTIVE → MAINTENANCE | ARCHIVED
+  MAINTENANCE → ACTIVE | ARCHIVED
+  ARCHIVED → ACTIVE                      (publishedVersion > 0)
+  ARCHIVED → DRAFT_ONLY                  (publishedVersion = 0)
+
+Platform enforcement:
+  DRAFT_ONLY | ACTIVE | MAINTENANCE | ARCHIVED
+    → SUSPENDED(platform, previous status saxlanılır)
+    → exact previous status              (yalnız Root reactivation)
+
+Soft delete overlay:
+  DRAFT_ONLY | ACTIVE | MAINTENANCE | ARCHIVED
+    → deletedAt/deletedBy + statusBeforeDeletion
+  deleted → exact statusBeforeDeletion   (30 günlük grace daxilində restore)
+  deleted → PURGE_SCHEDULED → PURGED
 ```
+
+Owner yalnız yuxarıdakı explicit lifecycle edge-lərini icra edə bilər. Eyni
+statusa keçid və cədvəldə olmayan hər edge `409`-dur; tenant request-i
+`SUSPENDED` statusuna daxil ola və ya ondan çıxa bilməz. `ACTIVE` vəziyyətinə
+ilk keçid `DRAFT_ONLY`-dan yalnız publish transaction-ı ilə mümkündür.
+
+Root suspend cari statusu `statusBeforeSuspension`-da saxlayır və
+`suspensionSource=PLATFORM_OPERATOR`, `suspensionReasonCode`, `suspendedAt` və
+`suspendedBy` provenance-ni yazır. Reactivate heç vaxt təhlükəli default status
+seçmir: yalnız həmin platform suspension səbəbini buraxaraq exact
+`statusBeforeSuspension` vəziyyətini bərpa edir. `LEGACY_UNKNOWN` source-lu
+suspension operator araşdırması/migration olmadan avtomatik açılmır.
+
+Soft delete domain state mutation-u deyil. Delete application-da
+`statusBeforeDeletion`, `deletedAt` və `deletedBy` saxlayır; bütün runtime
+surface-ləri application authority fence-i ilə bağlanır, amma
+`DomainMapping.status` dəyişdirilmir. Restore də domain-i aktivləşdirmir:
+application exact `statusBeforeDeletion` vəziyyətinə qaytarılır. Active platform
+hold olan `SUSPENDED` application delete edilmir; əvvəlcə source-aware Root
+remediation/reactivation tələb olunur. Ayrıca DNS/Root səbəbi ilə suspend edilmiş
+domain isə application delete/restore-dan asılı olmayaraq `SUSPENDED` qalır.
 
 ### Domain
 
@@ -88,6 +124,37 @@ Target user/role assignment və Root assignment count eyni transaction/lock alt�
 ### Last Workspace/Application Owner
 
 Workspace/application row lock + active owner membership count. Ownership transfer old/new membership update və audit/outbox eyni commit-dədir.
+
+### Application lifecycle authority
+
+Owner lifecycle, soft delete/restore və Root suspend/reactivate application
+row lock altında cari `version` və provenance field-lərini yenidən oxuyur.
+Hər command request-də `version` tələb edir; stale version
+`APPLICATION_VERSION_CONFLICT`, eyni və ya qanunsuz edge isə ayrıca stable
+lifecycle conflict qaytarır. Delete/restore və Root suspend/reactivate recent
+authentication tələb edir; restore yalnız `deletedAt + 30 gün` grace daxilində
+mümkündür.
+
+Hər uğurlu transition status/version/provenance dəyişikliklərini audit və outbox
+event-i ilə eyni transaction-da commit edir. Delete active preview tokenləri
+revoke edir, lakin domain mapping statusunu dəyişmir. Saxlanmış identity session-
+u canlı application fence-ni bypass etmir; reactivate və restore revoke edilmiş
+preview tokeni geri qaytarmır.
+
+### Application availability fence
+
+Publish lock alındıqdan sonra və final activation-dan dərhal əvvəl application
+yenidən oxunur. `deletedAt != null` və ya `status=SUSPENDED` olduqda publish və
+rollback activation fail-closed dayanır; paralel Root suspension uğurlu publish
+ilə `ACTIVE` statusuna overwrite edilə bilməz. Hosted və ID-li runtime,
+registration/auth bootstrap, capability runtime və public discovery hər request-
+də canlı application authority-ni yoxlayır.
+
+File metadata, upload, access-URL minting və bearer content stream də eyni fence-i
+keçir. Əvvəldən yaradılmış və müddəti bitməmiş signed URL application sonradan
+suspend/delete ediləndə content vermir. `MAINTENANCE`/`ARCHIVED` üçün hər surface
+öz dokumentləşdirilmiş read/write siyasətini tətbiq edir; `SUSPENDED` və deleted
+heç vaxt cache və ya immutable release vasitəsilə bypass edilmir.
 
 ### Refresh rotation
 
@@ -173,6 +240,8 @@ Consumer eventId ilə idempotentdir. PII minimumdur; event schema versiyalı və
 - `iam.user.*`, `iam.session.*`, `iam.role.permissions_changed.v1`.
 - `workspace.created/member_changed/ownership_transferred`.
 - `application.created/status_changed/access_mode_changed/published`.
+- `builder.application.lifecycle_changed/deleted/restored.v1` və
+  `platform.application.suspended/reactivated.v1`.
 - `application.domain.*`.
 - `application.schema.model/field/relation_changed`.
 - `builder.schema_change_plan.{proposed|validated|backfilling|ready|failed|retried|rolled_back|active}.v1`.
@@ -187,6 +256,7 @@ Consumer eventId ilə idempotentdir. PII minimumdur; event schema versiyalı və
 | platform UserRole/RolePermission/status | `iam:authz:user:*` affected users |
 | app member role/permission/policy | `app:authz:{app}:{user/*}` |
 | published activation | domain/app runtime manifest/page/schema keys |
+| application lifecycle/suspension/delete/restore | hosted+ID runtime, registration, capability və file-access authorization keys |
 | primary/domain status | hostname resolution + link-base + OAuth origin |
 | translations/theme/settings | app versioned presentation keys |
 | record mutation | model query/detail keys və related aggregate |

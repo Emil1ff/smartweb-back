@@ -103,7 +103,7 @@ try {
   console.log(
     `Legacy migration upgrade gate passed: ${preCutpointMigrations.length} legacy + ` +
       `${upgradeMigrations.length} upgrade migrations, 2 users, 1 owner-bound workspace, ` +
-      '1 subscription/payment ledger and 2 immutable releases.',
+      '1 subscription/payment ledger, 2 immutable releases, and legacy lifecycle backfills.',
   );
 } finally {
   try {
@@ -202,6 +202,11 @@ async function insertLegacyFixture(databaseUrl) {
     subscriptionId: randomUUID(),
     paymentId: randomUUID(),
     applicationId: randomUUID(),
+    deletedApplicationId: randomUUID(),
+    suspendedApplicationId: randomUUID(),
+    deletedPlatformDomainId: randomUUID(),
+    deletedCustomDomainId: randomUUID(),
+    applicationDeletedAuditId: randomUUID(),
     capabilityId: randomUUID(),
     historicalReleaseId: randomUUID(),
     currentReleaseId: randomUUID(),
@@ -296,9 +301,47 @@ async function insertLegacyFixture(databaseUrl) {
     await client.query(
       `INSERT INTO "Application" (
          "id", "workspaceId", "name", "slug", "status", "publishedVersion",
-         "createdBy", "updatedAt"
-       ) VALUES ($1, $2, 'Legacy Care App', 'legacy-care-app', 'ACTIVE', 2, $3, CURRENT_TIMESTAMP)`,
-      [ids.applicationId, ids.workspaceId, ids.ownerUserId],
+         "isCanonical", "createdBy", "updatedAt", "deletedAt"
+       ) VALUES
+         ($1, $2, 'Legacy Care App', 'legacy-care-app', 'ACTIVE', 2, true, $3, CURRENT_TIMESTAMP, NULL),
+         ($4, $2, 'Legacy Deleted App', 'legacy-deleted-app', 'ARCHIVED', 0, false, $3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+         ($5, $2, 'Legacy Suspended App', 'legacy-suspended-app', 'SUSPENDED', 0, false, $3, CURRENT_TIMESTAMP, NULL)`,
+      [
+        ids.applicationId,
+        ids.workspaceId,
+        ids.ownerUserId,
+        ids.deletedApplicationId,
+        ids.suspendedApplicationId,
+      ],
+    );
+    await client.query(
+      `INSERT INTO "AuditLog" (
+         "id", "userId", "workspaceId", "applicationId", "action", "resource",
+         "resourceId", "status", "createdAt"
+       ) VALUES (
+         $1, $2, $3, $4, 'APPLICATION_DELETED', 'Application', $5, 'SUCCESS', CURRENT_TIMESTAMP
+       )`,
+      [
+        ids.applicationDeletedAuditId,
+        ids.ownerUserId,
+        ids.workspaceId,
+        ids.deletedApplicationId,
+        ids.deletedApplicationId,
+      ],
+    );
+    await client.query(
+      `INSERT INTO "DomainMapping" (
+         "id", "applicationId", "hostname", "type", "status", "isPrimary",
+         "redirectToPrimary", "failureReasonCode", "version", "createdBy", "updatedAt"
+       ) VALUES
+         ($1, $2, 'legacy-deleted-app.platform.test', 'PLATFORM', 'SUSPENDED', true, false, NULL, 7, $3, CURRENT_TIMESTAMP),
+         ($4, $2, 'legacy-deleted-custom.example.test', 'CUSTOM', 'SUSPENDED', false, false, 'LEGACY_MANUAL_HOLD', 11, $3, CURRENT_TIMESTAMP)`,
+      [
+        ids.deletedPlatformDomainId,
+        ids.deletedApplicationId,
+        ids.ownerUserId,
+        ids.deletedCustomDomainId,
+      ],
     );
     await client.query(
       `INSERT INTO "ApplicationCapability" (
@@ -397,6 +440,89 @@ async function assertUpgradeInvariants(databaseUrl, fixture) {
     );
     assert.equal(removedLegacyColumns.rowCount, 0);
 
+    const deletedApplication = await client.query(
+      `SELECT "status", "deletedBy", "statusBeforeDeletion", "suspensionSource"
+       FROM "Application"
+       WHERE "id" = $1`,
+      [fixture.deletedApplicationId],
+    );
+    assert.deepEqual(deletedApplication.rows[0], {
+      status: 'ARCHIVED',
+      deletedBy: fixture.ownerUserId,
+      statusBeforeDeletion: 'ARCHIVED',
+      suspensionSource: null,
+    });
+
+    const suspendedApplication = await client.query(
+      `SELECT "status", "suspendedAt", "suspendedBy", "suspensionSource",
+              "suspensionReasonCode", "statusBeforeSuspension"
+       FROM "Application"
+       WHERE "id" = $1`,
+      [fixture.suspendedApplicationId],
+    );
+    assert.equal(suspendedApplication.rows[0].status, 'SUSPENDED');
+    assert.ok(suspendedApplication.rows[0].suspendedAt instanceof Date);
+    assert.equal(suspendedApplication.rows[0].suspendedBy, null);
+    assert.equal(
+      suspendedApplication.rows[0].suspensionSource,
+      'LEGACY_UNKNOWN',
+    );
+    assert.equal(
+      suspendedApplication.rows[0].suspensionReasonCode,
+      'LEGACY_SUSPENSION',
+    );
+    assert.equal(
+      suspendedApplication.rows[0].statusBeforeSuspension,
+      'DRAFT_ONLY',
+    );
+
+    const legacyDomains = await client.query(
+      `SELECT "id", "status", "suspendedAt", "suspensionSource",
+              "suspensionReasonCode", "statusBeforeSuspension", "version"
+       FROM "DomainMapping"
+       WHERE "id" = ANY($1::uuid[])
+       ORDER BY "id"`,
+      [[fixture.deletedPlatformDomainId, fixture.deletedCustomDomainId]],
+    );
+    const platformDomain = legacyDomains.rows.find(
+      (row) => row.id === fixture.deletedPlatformDomainId,
+    );
+    assert.deepEqual(platformDomain, {
+      id: fixture.deletedPlatformDomainId,
+      status: 'ACTIVE',
+      suspendedAt: null,
+      suspensionSource: null,
+      suspensionReasonCode: null,
+      statusBeforeSuspension: null,
+      version: 8,
+    });
+    const customDomain = legacyDomains.rows.find(
+      (row) => row.id === fixture.deletedCustomDomainId,
+    );
+    assert.equal(customDomain.status, 'SUSPENDED');
+    assert.ok(customDomain.suspendedAt instanceof Date);
+    assert.equal(customDomain.suspensionSource, 'LEGACY_UNKNOWN');
+    assert.equal(customDomain.suspensionReasonCode, 'LEGACY_SUSPENSION');
+    assert.equal(customDomain.statusBeforeSuspension, 'PENDING_VERIFICATION');
+    assert.equal(customDomain.version, 11);
+
+    await assertCheckViolation(
+      client,
+      `UPDATE "Application"
+       SET "status" = 'SUSPENDED'::"ApplicationStatus"
+       WHERE "id" = $1`,
+      [fixture.applicationId],
+      'Application suspension metadata check must reject an unproven hold.',
+    );
+    await assertCheckViolation(
+      client,
+      `UPDATE "DomainMapping"
+       SET "status" = 'ACTIVE'::"DomainMappingStatus"
+       WHERE "id" = $1`,
+      [fixture.deletedCustomDomainId],
+      'Domain suspension metadata check must reject stale hold metadata.',
+    );
+
     const releases = await client.query(
       `SELECT "id", "version", "releaseFormatVersion", "snapshot", "uiSnapshot",
               "schemaSnapshot", "capabilityManifest"
@@ -490,6 +616,16 @@ async function assertUpgradeInvariants(databaseUrl, fixture) {
   } finally {
     await client.end();
   }
+}
+
+async function assertCheckViolation(client, sql, values, message) {
+  let rejected = false;
+  try {
+    await client.query(sql, values);
+  } catch (error) {
+    rejected = error?.code === '23514';
+  }
+  assert.equal(rejected, true, message);
 }
 
 function withDatabase(connectionString, databaseName) {

@@ -1,4 +1,8 @@
-import { FileAssetAccess, FileAssetStatus } from '@prisma/client';
+import {
+  ApplicationStatus,
+  FileAssetAccess,
+  FileAssetStatus,
+} from '@prisma/client';
 import { FileAssetsService } from '@/modules/files/services/file-assets.service';
 
 describe('FileAssetsService billing quota serialization', () => {
@@ -9,6 +13,10 @@ describe('FileAssetsService billing quota serialization', () => {
     const actorId = '40000000-0000-4000-8000-000000000001';
     const now = new Date('2026-10-18T10:00:00.000Z');
     const tx = {
+      $queryRaw: jest
+        .fn()
+        .mockResolvedValueOnce([{ locked: true }])
+        .mockResolvedValueOnce([{ status: ApplicationStatus.ACTIVE }]),
       fileAsset: {
         aggregate: jest.fn().mockResolvedValue({ _sum: { sizeBytes: 0n } }),
         create: jest.fn().mockImplementation(({ data }: { data: object }) =>
@@ -33,6 +41,7 @@ describe('FileAssetsService billing quota serialization', () => {
           id: applicationId,
           workspaceId,
           publishedVersion: 1,
+          status: ApplicationStatus.ACTIVE,
         },
       }),
       assertMutationAccess: jest.fn(),
@@ -127,5 +136,138 @@ describe('FileAssetsService billing quota serialization', () => {
         status: FileAssetStatus.READY,
       }),
     });
+  });
+
+  it('rejects upload and signed-URL issuance for suspended or archived applications', async () => {
+    const applicationId = '30000000-0000-4000-8000-000000000001';
+    const runtime = {
+      resolve: jest
+        .fn()
+        .mockResolvedValueOnce({
+          isOwner: true,
+          application: {
+            id: applicationId,
+            workspaceId: 'workspace-id',
+            status: ApplicationStatus.SUSPENDED,
+          },
+        })
+        .mockResolvedValueOnce({
+          isOwner: true,
+          application: {
+            id: applicationId,
+            workspaceId: 'workspace-id',
+            status: ApplicationStatus.ARCHIVED,
+          },
+        }),
+      assertMutationAccess: jest.fn(),
+    };
+    const storage = {
+      put: jest.fn(),
+      read: jest.fn(),
+      delete: jest.fn(),
+    };
+    const tokens = {
+      defaultTtl: 60,
+      create: jest.fn(),
+    };
+    const service = new FileAssetsService(
+      { fileAsset: { findFirst: jest.fn() } } as never,
+      { get: jest.fn((_key: string, fallback: number) => fallback) } as never,
+      runtime as never,
+      {} as never,
+      storage as never,
+      {} as never,
+      tokens as never,
+      {} as never,
+    );
+
+    await expect(
+      service.upload(
+        'en',
+        { id: 'actor-id' } as never,
+        applicationId,
+        { access: FileAssetAccess.PRIVATE },
+        {
+          buffer: Buffer.from('blocked'),
+          originalname: 'blocked.txt',
+          mimetype: 'text/plain',
+          size: 7,
+        } as Express.Multer.File,
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'FILE_APPLICATION_LIFECYCLE_FORBIDDEN' },
+    });
+    await expect(
+      service.accessUrl(
+        'en',
+        { id: 'actor-id' } as never,
+        applicationId,
+        '60000000-0000-4000-8000-000000000001',
+        {},
+      ),
+    ).rejects.toMatchObject({
+      response: { code: 'FILE_APPLICATION_LIFECYCLE_FORBIDDEN' },
+    });
+    expect(storage.put).not.toHaveBeenCalled();
+    expect(tokens.create).not.toHaveBeenCalled();
+  });
+
+  it('gates signed delivery and public delivery with distinct lifecycle filters', async () => {
+    const applicationId = '30000000-0000-4000-8000-000000000001';
+    const assetId = '60000000-0000-4000-8000-000000000001';
+    const findFirst = jest.fn().mockResolvedValue(null);
+    const service = new FileAssetsService(
+      { fileAsset: { findFirst } } as never,
+      { get: jest.fn((_key: string, fallback: number) => fallback) } as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      { verify: jest.fn().mockReturnValue({ assetId }) } as never,
+      {} as never,
+    );
+
+    await expect(service.content(applicationId, 'token')).rejects.toMatchObject(
+      { response: { code: 'FILE_ASSET_NOT_FOUND' } },
+    );
+    expect(findFirst).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        // Jest asymmetric matchers are intentionally typed as `any`.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        where: expect.objectContaining({
+          // Jest asymmetric matchers are intentionally typed as `any`.
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+          application: expect.objectContaining({
+            status: {
+              in: [
+                ApplicationStatus.DRAFT_ONLY,
+                ApplicationStatus.ACTIVE,
+                ApplicationStatus.MAINTENANCE,
+              ],
+            },
+          }),
+        }),
+      }),
+    );
+
+    await expect(
+      service.publicContent(applicationId, assetId),
+    ).rejects.toMatchObject({ response: { code: 'FILE_ASSET_NOT_FOUND' } });
+    expect(findFirst).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        // Jest asymmetric matchers are intentionally typed as `any`.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        where: expect.objectContaining({
+          // Jest asymmetric matchers are intentionally typed as `any`.
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+          application: expect.objectContaining({
+            status: ApplicationStatus.ACTIVE,
+            publishedVersion: { gte: 1 },
+          }),
+        }),
+      }),
+    );
   });
 });

@@ -43,13 +43,18 @@ Acquire publish lock
 → compile normalized snapshot
 → persist immutable version
 → activate READY schema plans
+→ re-read locked application version/deletion/suspension authority
 → atomically switch active version
 → invalidate cache
 → emit outbox event
 → audit result
 ```
 
-Publish uğursuz olduqda əvvəlki published version işləməyə davam edir.
+Publish uğursuz olduqda əvvəlki published version işləməyə davam edir. Final
+activation `deletedAt != null` və ya `status=SUSPENDED` olduqda fail-closed
+dayanır. Application row/advisory lock və optimistic version check paralel Root
+suspension-un publish tərəfindən `ACTIVE` ilə overwrite edilməsinə imkan vermir;
+rollback activation da eyni fence-i keçir.
 
 Release-safe field backfill publish transaction-ında başlamır: operator onu
 əvvəlcədən 1–500 record-luq resumable batch-lərlə `READY` vəziyyətinə çatdırır.
@@ -118,5 +123,10 @@ OAuth callback, CORS və redirect allow-list verified mapping-dən yaradılır. 
 ## Maintenance və suspend
 
 - Maintenance application sahibinin planlı rejimidir və xüsusi səhifə göstərir.
-- Suspend platform/billing/security əməliyyatıdır və builder tərəfindən bypass edilmir.
+- Suspend yalnız Root platform/billing/security əməliyyatıdır və tenant Owner,
+  builder, publish, restore və domain mutation-u tərəfindən bypass edilmir.
+- Root suspend prior status + source/reason/actor/time saxlayır; Root reactivation
+  yalnız platform-origin səbəbi buraxıb exact prior statusu qaytarır.
 - Published snapshot saxlanılır, amma runtime access siyasətə görə bloklanır.
+- Soft delete domain statusunu dəyişmir; application authority fence-i bütün
+  hosted/ID runtime və file content surface-lərini bağlayır.

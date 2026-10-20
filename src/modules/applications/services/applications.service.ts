@@ -1,8 +1,11 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
+  GoneException,
   Injectable,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import {
   ApplicationAccessMode,
@@ -11,6 +14,7 @@ import {
   ApplicationPanelSurfaceType,
   ApplicationRegistrationMode,
   ApplicationStatus,
+  ApplicationSuspensionSource,
   ApplicationType,
   BuilderPageStatus,
   BuilderPageType,
@@ -25,8 +29,12 @@ import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { WorkspacePolicyService } from '@/modules/workspaces/services/workspace-policy.service';
 import {
+  ApplicationLifecycleDto,
+  ApplicationVersionDto,
   CreateApplicationDto,
   ListApplicationsDto,
+  PlatformApplicationReactivationDto,
+  PlatformApplicationSuspensionDto,
   UpdateApplicationDto,
 } from '@/modules/applications/dto/application.dto';
 import { ApplicationPolicyService } from '@/modules/applications/policies/application-policy.service';
@@ -44,6 +52,44 @@ import {
 import { ApplicationCatalogService } from '@/modules/applications/services/application-catalog.service';
 import { ApplicationTemplateMaterializerService } from '@/modules/applications/services/application-template-materializer.service';
 import { WorkspaceEntitlementService } from '@/modules/billing/services/workspace-entitlement.service';
+
+const APPLICATION_RESTORE_GRACE_MS = 30 * 24 * 60 * 60 * 1000;
+
+const OWNER_LIFECYCLE_TRANSITIONS = new Map<
+  ApplicationStatus,
+  ReadonlySet<ApplicationStatus>
+>([
+  [ApplicationStatus.DRAFT_ONLY, new Set([ApplicationStatus.ARCHIVED])],
+  [
+    ApplicationStatus.ACTIVE,
+    new Set([ApplicationStatus.MAINTENANCE, ApplicationStatus.ARCHIVED]),
+  ],
+  [
+    ApplicationStatus.MAINTENANCE,
+    new Set([ApplicationStatus.ACTIVE, ApplicationStatus.ARCHIVED]),
+  ],
+  [
+    ApplicationStatus.ARCHIVED,
+    new Set([ApplicationStatus.DRAFT_ONLY, ApplicationStatus.ACTIVE]),
+  ],
+  [ApplicationStatus.SUSPENDED, new Set()],
+]);
+
+type LockedApplicationLifecycle = {
+  id: string;
+  workspaceId: string;
+  status: ApplicationStatus;
+  version: number;
+  publishedVersion: number;
+  deletedAt: Date | null;
+  deletedBy: string | null;
+  suspendedAt: Date | null;
+  suspendedBy: string | null;
+  suspensionSource: ApplicationSuspensionSource | null;
+  suspensionReasonCode: string | null;
+  statusBeforeSuspension: ApplicationStatus | null;
+  statusBeforeDeletion: ApplicationStatus | null;
+};
 
 @Injectable()
 export class ApplicationsService {
@@ -64,7 +110,7 @@ export class ApplicationsService {
     workspaceId: string,
     query?: ListApplicationsDto,
   ) {
-    const { workspace } = await this.workspacePolicy.require(
+    const { workspace, effectiveRole } = await this.workspacePolicy.require(
       lang,
       actor,
       workspaceId,
@@ -128,7 +174,9 @@ export class ApplicationsService {
         ({ type, isCanonical }) =>
           type === ApplicationType.DASHBOARD && !isCanonical,
       ).length,
-      applications,
+      applications: applications.map((application) =>
+        this.applicationView(application, actor, effectiveRole),
+      ),
     });
   }
 
@@ -138,7 +186,7 @@ export class ApplicationsService {
       applicationId,
     );
     return this.response(lang, 'applications.detail.retrieved', {
-      application,
+      application: this.applicationView(application, actor, role),
       membershipRole: role,
     });
   }
@@ -146,7 +194,7 @@ export class ApplicationsService {
   async getBySlug(lang: string, actor: AuthenticatedUser, slug: string) {
     const { application, role } = await this.policy.requireBySlug(actor, slug);
     return this.response(lang, 'applications.detail.retrieved', {
-      application,
+      application: this.applicationView(application, actor, role),
       membershipRole: role,
     });
   }
@@ -446,6 +494,13 @@ export class ApplicationsService {
       WorkspaceMemberRole.OWNER,
       WorkspaceMemberRole.ADMIN,
     ]);
+    if (application.status === ApplicationStatus.SUSPENDED)
+      throw new ConflictException({
+        code: 'APPLICATION_PLATFORM_SUSPENDED',
+        message:
+          'Application settings cannot be changed while a platform suspension is active.',
+        suspensionSource: application.suspensionSource,
+      });
     // accessMode / registrationMode / slug are intentionally not on UpdateApplicationDto
     // (dedicated endpoints or immutable after create; ValidationPipe forbidNonWhitelisted).
     const { version, theme, themeKey, ...changes } = dto;
@@ -459,7 +514,12 @@ export class ApplicationsService {
             )
           : null;
       const updated = await tx.application.updateMany({
-        where: { id: applicationId, version, deletedAt: null },
+        where: {
+          id: applicationId,
+          version,
+          deletedAt: null,
+          status: { not: ApplicationStatus.SUSPENDED },
+        },
         data: {
           ...changes,
           ...(themeSelection
@@ -525,21 +585,122 @@ export class ApplicationsService {
     );
   }
 
-  async remove(lang: string, actor: AuthenticatedUser, applicationId: string) {
+  async transitionLifecycle(
+    lang: string,
+    actor: AuthenticatedUser,
+    applicationId: string,
+    dto: ApplicationLifecycleDto,
+  ) {
     const { application } = await this.policy.require(actor, applicationId, [
       WorkspaceMemberRole.OWNER,
     ]);
     await this.prisma.$transaction(async (tx) => {
-      await this.lockWorkspaceTopology(tx, application.workspaceId);
+      const current = await this.lockApplicationLifecycle(tx, applicationId);
+      this.assertVersion(current, dto.version);
+      if (current.deletedAt)
+        throw new ConflictException({ code: 'APPLICATION_DELETED' });
+      if (current.status === ApplicationStatus.SUSPENDED)
+        throw new ConflictException({
+          code: 'APPLICATION_PLATFORM_SUSPENDED',
+          message:
+            'A platform suspension can be released only by the platform authority that created it.',
+        });
+      const legalTargets = OWNER_LIFECYCLE_TRANSITIONS.get(current.status);
+      if (!legalTargets?.has(dto.status))
+        throw new ConflictException({
+          code: 'APPLICATION_STATUS_TRANSITION_INVALID',
+          message: `Application cannot transition from ${current.status} to ${dto.status}.`,
+        });
+      if (
+        current.status === ApplicationStatus.ARCHIVED &&
+        ((dto.status === ApplicationStatus.ACTIVE &&
+          current.publishedVersion < 1) ||
+          (dto.status === ApplicationStatus.DRAFT_ONLY &&
+            current.publishedVersion > 0))
+      )
+        throw new ConflictException({
+          code: 'APPLICATION_ARCHIVE_RESTORE_TARGET_INVALID',
+          message:
+            current.publishedVersion > 0
+              ? 'A published archived application must return to ACTIVE.'
+              : 'An unpublished archived application must return to DRAFT_ONLY.',
+        });
+      const changed = await tx.application.updateMany({
+        where: {
+          id: applicationId,
+          version: dto.version,
+          deletedAt: null,
+          status: current.status,
+        },
+        data: { status: dto.status, version: { increment: 1 } },
+      });
+      if (changed.count !== 1) this.versionConflict();
+      await this.mutation.audit(tx, {
+        actorId: actor.id,
+        workspaceId: application.workspaceId,
+        applicationId,
+        action: 'APPLICATION_LIFECYCLE_CHANGED',
+        resource: 'Application',
+        resourceId: applicationId,
+        oldValue: { status: current.status, version: current.version },
+        newValue: { status: dto.status, version: current.version + 1 },
+      });
+      await this.mutation.event(
+        tx,
+        'builder.application.lifecycle_changed.v1',
+        'Application',
+        applicationId,
+        {
+          applicationId,
+          workspaceId: application.workspaceId,
+          actorId: actor.id,
+          previousStatus: current.status,
+          status: dto.status,
+          version: current.version + 1,
+        },
+      );
+    });
+    return this.getWithMessage(
+      lang,
+      actor,
+      applicationId,
+      'applications.lifecycle.updated',
+    );
+  }
+
+  async remove(
+    lang: string,
+    actor: AuthenticatedUser,
+    applicationId: string,
+    dto: ApplicationVersionDto,
+  ) {
+    const { application } = await this.policy.require(actor, applicationId, [
+      WorkspaceMemberRole.OWNER,
+    ]);
+    this.assertRecentAuth(actor);
+    await this.prisma.$transaction(async (tx) => {
+      const current = await this.lockApplicationLifecycle(tx, applicationId);
+      this.assertVersion(current, dto.version);
+      if (current.deletedAt)
+        throw new ConflictException({ code: 'APPLICATION_ALREADY_DELETED' });
+      if (current.status === ApplicationStatus.SUSPENDED)
+        throw new ConflictException({
+          code: 'APPLICATION_PLATFORM_SUSPENDED',
+          message:
+            'A suspended application must be remediated by its suspension authority before deletion.',
+          suspensionSource: current.suspensionSource,
+        });
       const deletedAt = new Date();
-      await tx.application.update({
-        where: { id: applicationId },
-        data: { deletedAt, status: ApplicationStatus.ARCHIVED },
+      const deleted = await tx.application.updateMany({
+        where: { id: applicationId, version: dto.version, deletedAt: null },
+        data: {
+          deletedAt,
+          deletedBy: actor.id,
+          statusBeforeDeletion: current.status,
+          version: { increment: 1 },
+        },
       });
-      await tx.domainMapping.updateMany({
-        where: { applicationId, deletedAt: null },
-        data: { status: DomainMappingStatus.SUSPENDED },
-      });
+      if (deleted.count !== 1) this.versionConflict();
       const revokedPreviewTokens = await tx.previewToken.updateMany({
         where: { applicationId, revokedAt: null },
         data: { revokedAt: deletedAt },
@@ -550,7 +711,18 @@ export class ApplicationsService {
         action: 'APPLICATION_DELETED',
         resource: 'Application',
         resourceId: applicationId,
+        oldValue: {
+          status: current.status,
+          version: current.version,
+          deletedAt: null,
+        },
         newValue: {
+          status: current.status,
+          version: current.version + 1,
+          deletedAt: deletedAt.toISOString(),
+          deletedBy: actor.id,
+          statusBeforeDeletion: current.status,
+          domainStatePreserved: true,
           revokedPreviewTokenCount: revokedPreviewTokens.count,
         },
       });
@@ -563,13 +735,28 @@ export class ApplicationsService {
           applicationId,
           workspaceId: application.workspaceId,
           actorId: actor.id,
+          statusBeforeDeletion: current.status,
+          version: current.version + 1,
+          domainStatePreserved: true,
+          revokedPreviewTokenCount: revokedPreviewTokens.count,
         },
       );
     });
-    return this.response(lang, 'applications.deleted', { id: applicationId });
+    return this.getWithMessage(
+      lang,
+      actor,
+      applicationId,
+      'applications.deleted',
+      true,
+    );
   }
 
-  async restore(lang: string, actor: AuthenticatedUser, applicationId: string) {
+  async restore(
+    lang: string,
+    actor: AuthenticatedUser,
+    applicationId: string,
+    dto: ApplicationVersionDto,
+  ) {
     const { application } = await this.policy.require(
       actor,
       applicationId,
@@ -584,47 +771,104 @@ export class ApplicationsService {
           resolveLanguage(lang),
         ),
       });
-    await this.prisma.$transaction(async (tx) => {
-      await this.lockWorkspaceTopology(tx, application.workspaceId);
-      await tx.application.update({
-        where: { id: applicationId },
-        data: {
-          deletedAt: null,
-          status: ApplicationStatus.DRAFT_ONLY,
-        },
-      });
-      // Reverse the blanket suspend performed on soft-delete (minimal restore).
-      const resumedDomains = await tx.domainMapping.updateMany({
-        where: {
-          applicationId,
-          deletedAt: null,
-          status: DomainMappingStatus.SUSPENDED,
-        },
-        data: { status: DomainMappingStatus.ACTIVE },
-      });
-      await this.mutation.audit(tx, {
-        actorId: actor.id,
-        workspaceId: application.workspaceId,
-        action: 'APPLICATION_RESTORED',
-        resource: 'Application',
-        resourceId: applicationId,
-        newValue: {
-          status: ApplicationStatus.DRAFT_ONLY,
-          resumedDomainCount: resumedDomains.count,
-        },
-      });
-      await this.mutation.event(
-        tx,
-        'builder.application.restored.v1',
-        'Application',
-        applicationId,
-        {
-          applicationId,
-          workspaceId: application.workspaceId,
+    this.assertRecentAuth(actor);
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        if (
+          application.type === ApplicationType.DASHBOARD &&
+          application.isCanonical
+        ) {
+          await this.lockWorkspaceTopology(tx, application.workspaceId);
+          const existingCanonical = await tx.application.findFirst({
+            where: {
+              id: { not: applicationId },
+              workspaceId: application.workspaceId,
+              type: application.type,
+              isCanonical: true,
+              deletedAt: null,
+            },
+            select: { id: true },
+          });
+          if (existingCanonical) this.canonicalConflict(existingCanonical.id);
+        }
+        const current = await this.lockApplicationLifecycle(tx, applicationId);
+        this.assertVersion(current, dto.version);
+        if (!current.deletedAt)
+          throw new ConflictException({ code: 'APPLICATION_NOT_DELETED' });
+        const restoreDeadline = new Date(
+          current.deletedAt.getTime() + APPLICATION_RESTORE_GRACE_MS,
+        );
+        if (restoreDeadline <= new Date())
+          throw new GoneException({
+            code: 'APPLICATION_RESTORE_WINDOW_EXPIRED',
+            message: 'The 30-day application restore window has expired.',
+            restoreDeadline,
+          });
+        if (!current.statusBeforeDeletion)
+          throw new ConflictException({
+            code: 'APPLICATION_DELETE_STATE_INVALID',
+            message: 'The deleted application has no restorable prior status.',
+          });
+        const restored = await tx.application.updateMany({
+          where: {
+            id: applicationId,
+            version: dto.version,
+            deletedAt: current.deletedAt,
+          },
+          data: {
+            deletedAt: null,
+            deletedBy: null,
+            status: current.statusBeforeDeletion,
+            statusBeforeDeletion: null,
+            version: { increment: 1 },
+          },
+        });
+        if (restored.count !== 1) this.versionConflict();
+        await this.mutation.audit(tx, {
           actorId: actor.id,
-        },
-      );
-    });
+          workspaceId: application.workspaceId,
+          action: 'APPLICATION_RESTORED',
+          resource: 'Application',
+          resourceId: applicationId,
+          oldValue: {
+            status: current.status,
+            version: current.version,
+            deletedAt: current.deletedAt.toISOString(),
+            deletedBy: current.deletedBy,
+            statusBeforeDeletion: current.statusBeforeDeletion,
+          },
+          newValue: {
+            status: current.statusBeforeDeletion,
+            version: current.version + 1,
+            deletedAt: null,
+            domainStatePreserved: true,
+          },
+        });
+        await this.mutation.event(
+          tx,
+          'builder.application.restored.v1',
+          'Application',
+          applicationId,
+          {
+            applicationId,
+            workspaceId: application.workspaceId,
+            actorId: actor.id,
+            restoredStatus: current.statusBeforeDeletion,
+            version: current.version + 1,
+            domainStatePreserved: true,
+          },
+        );
+      });
+    } catch (error) {
+      if (
+        application.type === ApplicationType.DASHBOARD &&
+        application.isCanonical &&
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      )
+        this.canonicalConflict();
+      throw error;
+    }
     return this.getWithMessage(
       lang,
       actor,
@@ -633,17 +877,371 @@ export class ApplicationsService {
     );
   }
 
+  async platformList(lang: string, actor: AuthenticatedUser) {
+    this.requireRoot(actor);
+    const applications = await this.prisma.application.findMany({
+      include: {
+        workspace: { select: { id: true, name: true, slug: true } },
+      },
+      orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+      take: 200,
+    });
+    return this.response(lang, 'applications.platform.list.retrieved', {
+      applications: applications.map((application) =>
+        this.applicationView(application, actor, 'ROOT', 'PLATFORM'),
+      ),
+    });
+  }
+
+  async platformSuspend(
+    lang: string,
+    actor: AuthenticatedUser,
+    applicationId: string,
+    dto: PlatformApplicationSuspensionDto,
+  ) {
+    this.requireRoot(actor);
+    this.assertRecentAuth(actor);
+    const { application } = await this.policy.require(actor, applicationId);
+    await this.prisma.$transaction(async (tx) => {
+      const current = await this.lockApplicationLifecycle(tx, applicationId);
+      this.assertVersion(current, dto.version);
+      if (current.deletedAt)
+        throw new ConflictException({ code: 'APPLICATION_DELETED' });
+      if (current.status === ApplicationStatus.SUSPENDED)
+        throw new ConflictException({
+          code: 'APPLICATION_ALREADY_SUSPENDED',
+          message: 'Application already has an active suspension.',
+          suspensionSource: current.suspensionSource,
+        });
+      const suspendedAt = new Date();
+      const suspended = await tx.application.updateMany({
+        where: {
+          id: applicationId,
+          version: dto.version,
+          deletedAt: null,
+          status: current.status,
+        },
+        data: {
+          status: ApplicationStatus.SUSPENDED,
+          suspendedAt,
+          suspendedBy: actor.id,
+          suspensionSource: ApplicationSuspensionSource.PLATFORM_OPERATOR,
+          suspensionReasonCode: dto.reasonCode,
+          statusBeforeSuspension: current.status,
+          version: { increment: 1 },
+        },
+      });
+      if (suspended.count !== 1) this.versionConflict();
+      const revokedPreviewTokens = await tx.previewToken.updateMany({
+        where: { applicationId, revokedAt: null },
+        data: { revokedAt: suspendedAt },
+      });
+      await this.mutation.audit(tx, {
+        actorId: actor.id,
+        workspaceId: application.workspaceId,
+        applicationId,
+        action: 'APPLICATION_PLATFORM_SUSPENDED',
+        resource: 'Application',
+        resourceId: applicationId,
+        oldValue: { status: current.status, version: current.version },
+        newValue: {
+          status: ApplicationStatus.SUSPENDED,
+          version: current.version + 1,
+          suspensionSource: ApplicationSuspensionSource.PLATFORM_OPERATOR,
+          suspensionReasonCode: dto.reasonCode,
+          statusBeforeSuspension: current.status,
+          revokedPreviewTokenCount: revokedPreviewTokens.count,
+        },
+      });
+      await this.mutation.event(
+        tx,
+        'platform.application.suspended.v1',
+        'Application',
+        applicationId,
+        {
+          applicationId,
+          workspaceId: application.workspaceId,
+          actorId: actor.id,
+          version: current.version + 1,
+          source: ApplicationSuspensionSource.PLATFORM_OPERATOR,
+          reasonCode: dto.reasonCode,
+          previousStatus: current.status,
+          revokedPreviewTokenCount: revokedPreviewTokens.count,
+        },
+      );
+    });
+    return this.getWithMessage(
+      lang,
+      actor,
+      applicationId,
+      'applications.suspended',
+      false,
+      'PLATFORM',
+    );
+  }
+
+  async platformReactivate(
+    lang: string,
+    actor: AuthenticatedUser,
+    applicationId: string,
+    dto: PlatformApplicationReactivationDto,
+  ) {
+    this.requireRoot(actor);
+    this.assertRecentAuth(actor);
+    const { application } = await this.policy.require(actor, applicationId);
+    await this.prisma.$transaction(async (tx) => {
+      const current = await this.lockApplicationLifecycle(tx, applicationId);
+      this.assertVersion(current, dto.version);
+      if (
+        current.status !== ApplicationStatus.SUSPENDED ||
+        current.suspensionSource !==
+          ApplicationSuspensionSource.PLATFORM_OPERATOR ||
+        !current.statusBeforeSuspension
+      )
+        throw new ConflictException({
+          code: 'APPLICATION_SUSPENSION_SOURCE_MISMATCH',
+          message:
+            'Only a PLATFORM_OPERATOR suspension can be released by this endpoint.',
+          suspensionSource: current.suspensionSource,
+        });
+      const restoredStatus = current.statusBeforeSuspension;
+      const reactivated = await tx.application.updateMany({
+        where: {
+          id: applicationId,
+          version: dto.version,
+          deletedAt: null,
+          status: ApplicationStatus.SUSPENDED,
+          suspensionSource: ApplicationSuspensionSource.PLATFORM_OPERATOR,
+        },
+        data: {
+          status: restoredStatus,
+          suspendedAt: null,
+          suspendedBy: null,
+          suspensionSource: null,
+          suspensionReasonCode: null,
+          statusBeforeSuspension: null,
+          version: { increment: 1 },
+        },
+      });
+      if (reactivated.count !== 1) this.versionConflict();
+      await this.mutation.audit(tx, {
+        actorId: actor.id,
+        workspaceId: application.workspaceId,
+        applicationId,
+        action: 'APPLICATION_PLATFORM_REACTIVATED',
+        resource: 'Application',
+        resourceId: applicationId,
+        oldValue: {
+          status: current.status,
+          version: current.version,
+          suspensionSource: current.suspensionSource,
+          suspensionReasonCode: current.suspensionReasonCode,
+          statusBeforeSuspension: restoredStatus,
+        },
+        newValue: {
+          status: restoredStatus,
+          version: current.version + 1,
+        },
+      });
+      await this.mutation.event(
+        tx,
+        'platform.application.reactivated.v1',
+        'Application',
+        applicationId,
+        {
+          applicationId,
+          workspaceId: application.workspaceId,
+          actorId: actor.id,
+          version: current.version + 1,
+          restoredStatus,
+          releasedSource: ApplicationSuspensionSource.PLATFORM_OPERATOR,
+        },
+      );
+    });
+    return this.getWithMessage(
+      lang,
+      actor,
+      applicationId,
+      'applications.reactivated',
+      false,
+      'PLATFORM',
+    );
+  }
+
   private async getWithMessage(
     lang: string,
     actor: AuthenticatedUser,
     id: string,
     messageKey: TranslationKey,
+    includeDeleted = false,
+    audience: 'TENANT' | 'PLATFORM' = 'TENANT',
   ) {
-    const { application, role } = await this.policy.require(actor, id);
+    const { application, role } = await this.policy.require(
+      actor,
+      id,
+      undefined,
+      includeDeleted,
+    );
     return this.response(lang, messageKey, {
-      application,
+      application: this.applicationView(application, actor, role, audience),
       membershipRole: role,
     });
+  }
+
+  private async lockApplicationLifecycle(
+    tx: Prisma.TransactionClient,
+    applicationId: string,
+  ) {
+    await tx.$executeRaw(
+      Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${`${applicationId}:lifecycle`}))`,
+    );
+    const rows = await tx.$queryRaw<LockedApplicationLifecycle[]>(
+      Prisma.sql`
+        SELECT
+          "id", "workspaceId", "status", "version", "publishedVersion",
+          "deletedAt", "deletedBy", "suspendedAt", "suspendedBy",
+          "suspensionSource", "suspensionReasonCode",
+          "statusBeforeSuspension", "statusBeforeDeletion"
+        FROM "Application"
+        WHERE "id" = ${applicationId}::uuid
+        FOR UPDATE
+      `,
+    );
+    const application = rows[0];
+    if (!application)
+      throw new NotFoundException({
+        code: 'APPLICATION_NOT_FOUND',
+        message: 'Application was not found.',
+      });
+    return application;
+  }
+
+  private assertVersion(
+    application: Pick<LockedApplicationLifecycle, 'version'>,
+    expectedVersion: number,
+  ) {
+    if (application.version !== expectedVersion) this.versionConflict();
+  }
+
+  private versionConflict(): never {
+    throw new ConflictException({
+      code: 'APPLICATION_VERSION_CONFLICT',
+      message: 'Application was changed by another request.',
+    });
+  }
+
+  private canonicalConflict(applicationId?: string): never {
+    throw new ConflictException({
+      code: 'WORKSPACE_DASHBOARD_EXISTS',
+      message:
+        'This workspace already has its canonical dashboard. Restore is not allowed until that conflict is resolved.',
+      ...(applicationId ? { applicationId } : {}),
+    });
+  }
+
+  private assertRecentAuth(actor: AuthenticatedUser) {
+    const configuredSeconds = Number(
+      this.config.get<string>('TWO_FACTOR_RECENT_AUTH_SECONDS', '600'),
+    );
+    const seconds = Number.isFinite(configuredSeconds)
+      ? Math.max(60, configuredSeconds)
+      : 600;
+    if (Date.now() - actor.authenticatedAt.getTime() > seconds * 1000)
+      throw new UnauthorizedException({
+        code: 'AUTH_RECENT_LOGIN_REQUIRED',
+        message: 'Recent authentication is required.',
+      });
+  }
+
+  private requireRoot(actor: AuthenticatedUser) {
+    if (!actor.isRoot)
+      throw new ForbiddenException({
+        code: 'ROOT_ACCESS_REQUIRED',
+        message: 'Platform Root access is required.',
+      });
+  }
+
+  private applicationView<T extends Record<string, unknown>>(
+    application: T,
+    actor: AuthenticatedUser,
+    role?: string,
+    audience: 'TENANT' | 'PLATFORM' = 'TENANT',
+  ) {
+    const status = application.status as ApplicationStatus;
+    const deletedAt = (application.deletedAt as Date | null) ?? null;
+    const suspendedAt = (application.suspendedAt as Date | null) ?? null;
+    const suspensionSource =
+      (application.suspensionSource as ApplicationSuspensionSource | null) ??
+      null;
+    const publishedVersion = Number(application.publishedVersion ?? 0);
+    const canManage =
+      actor.isRoot ||
+      role === WorkspaceMemberRole.OWNER ||
+      role === WorkspaceMemberRole.ADMIN;
+    const canOwn = actor.isRoot || role === WorkspaceMemberRole.OWNER;
+    const allowedActions: string[] = [];
+    if (audience === 'PLATFORM') {
+      if (!deletedAt && status !== ApplicationStatus.SUSPENDED)
+        allowedActions.push('PLATFORM_SUSPEND');
+      if (
+        !deletedAt &&
+        status === ApplicationStatus.SUSPENDED &&
+        suspensionSource === ApplicationSuspensionSource.PLATFORM_OPERATOR
+      )
+        allowedActions.push('PLATFORM_REACTIVATE');
+    } else if (deletedAt) {
+      if (
+        canOwn &&
+        deletedAt.getTime() + APPLICATION_RESTORE_GRACE_MS > Date.now()
+      )
+        allowedActions.push('RESTORE');
+    } else if (status !== ApplicationStatus.SUSPENDED) {
+      if (canManage) allowedActions.push('UPDATE', 'MANAGE_DOMAINS');
+      if (canOwn) allowedActions.push('CHANGE_LIFECYCLE', 'DELETE');
+      if (
+        canManage &&
+        (
+          [
+            ApplicationStatus.DRAFT_ONLY,
+            ApplicationStatus.ACTIVE,
+            ApplicationStatus.MAINTENANCE,
+          ] as ApplicationStatus[]
+        ).includes(status)
+      )
+        allowedActions.push('PUBLISH');
+    }
+    const visibleApplication = { ...application } as Record<string, unknown>;
+    if (!actor.isRoot) {
+      delete visibleApplication.deletedBy;
+      delete visibleApplication.suspendedBy;
+      delete visibleApplication.suspensionReasonCode;
+    }
+    return {
+      ...visibleApplication,
+      lifecycle: {
+        status,
+        version: application.version,
+        publishedVersion,
+        deletedAt,
+        ...(actor.isRoot ? { deletedBy: application.deletedBy ?? null } : {}),
+        restorableUntil: deletedAt
+          ? new Date(deletedAt.getTime() + APPLICATION_RESTORE_GRACE_MS)
+          : null,
+        suspendedAt,
+        ...(actor.isRoot
+          ? { suspendedBy: application.suspendedBy ?? null }
+          : {}),
+        suspensionSource,
+        ...(actor.isRoot
+          ? {
+              suspensionReasonCode: application.suspensionReasonCode ?? null,
+            }
+          : {}),
+        statusBeforeSuspension: application.statusBeforeSuspension ?? null,
+        statusBeforeDeletion: application.statusBeforeDeletion ?? null,
+      },
+      allowedActions,
+    };
   }
 
   private response(

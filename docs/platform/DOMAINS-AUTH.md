@@ -87,6 +87,10 @@ DomainMapping
 - hostnameNormalized
 - type: PLATFORM_SUBDOMAIN | CUSTOM_EXTERNAL | PURCHASED
 - status
+- statusBeforeSuspension
+- suspensionSource
+- suspensionReasonCode
+- suspendedAt
 - verificationTokenHash
 - verificationMethod
 - verifiedAt
@@ -128,6 +132,19 @@ EXPIRED
 REMOVED
 ```
 
+`SUSPENDED` səbəb daşıyan state-dir. Transition əvvəlki statusu
+`statusBeforeSuspension`-da, authority-ni `suspensionSource`-da, stable səbəbi
+`suspensionReasonCode`-da, zamanı isə `suspendedAt`-da saxlayır; actor audit
+record-unda qalır. Reactivation yalnız öz causal source-unu buraxa və exact
+əvvəlki statusu bərpa edə bilər; generic `SUSPENDED → ACTIVE` shortcut yoxdur.
+`failureReasonCode` verification/TLS yoxlamasının nəticəsidir və suspension
+provenance-ni əvəz etmir. `LEGACY_UNKNOWN` source-u operator
+reconciliation/backfill olmadan avtomatik açılmır.
+
+```text
+suspensionSource: PLATFORM_OPERATOR | SECURITY | BILLING | LEGACY_UNKNOWN
+```
+
 Axın:
 
 1. entitlement və workspace/application ownership yoxlanılır;
@@ -146,7 +163,10 @@ DNS propagation asynchronous olduğuna görə verification job retry/backoff ist
 
 - Domain yalnız verification challenge bu application üçün təsdiqləndikdən sonra route olunur.
 - CNAME-in SmartWeb-ə baxması təkbaşına ownership üçün kifayət sayılmaya bilər; TXT challenge tələb olunur.
-- Silinmiş application/domain mapping köhnə hostname-i dərhal başqa application-a vermir; təhlükəsizlik cooldown tətbiq olunur.
+- Silinmiş domain mapping köhnə hostname-i dərhal başqa application-a vermir;
+  təhlükəsizlik cooldown tətbiq olunur. Application soft-delete isə mapping-i
+  silmir və ya suspend etmir; hostname reservation saxlanılır, application
+  authority fence-i content-i bloklayır.
 - Periodik DNS revalidation ownership itkisini aşkarlayır.
 - Mapping suspend ediləndə köhnə application content-i göstərilmir.
 - Host header yalnız verified mapping lookup üçün istifadə edilir; link generation və redirect üçün etibarlı mənbə sayılmır.
@@ -178,13 +198,34 @@ SEO olan public application-da canonical URL primary domain-dir. Private dashboa
 Incoming HTTPS request
   → normalized Host
   → active DomainMapping
-  → active Application
-  → workspace/application suspension check
+  → non-deleted Application
+  → workspace/application suspension authority check
   → active PublishedVersion
   → Panel/Page route
 ```
 
-Naməlum/suspend hostname default application-a düşmür. Təhlükəsiz platform error page qaytarılır. Cache key domain ID və published version ID daşıyır.
+Naməlum/suspend hostname default application-a düşmür. `ACTIVE` mapping də
+soft-deleted və ya platform-suspended application-u bypass etmir. Təhlükəsiz
+platform error page qaytarılır. Cache key domain ID, application authority
+version-u və published version ID daşıyır; application lifecycle event-i hostname
+resolution/runtime cache-ni invalidasiya edir.
+
+## Application lifecycle ilə causal ayrılıq
+
+Application soft-delete/restore və DomainMapping suspend/reactivate ayrı state
+machine-lərdir:
+
+```text
+application delete  → mapping statusuna toxunma; application fence runtime-ı bağlayır
+application restore → mapping statusuna toxunma; mapping öz əvvəlki vəziyyətində qalır
+domain suspend      → yalnız həmin mapping-i bağla və cause/provenance saxla
+domain reactivate   → yalnız həmin cause-u buraxıb exact prior statusu qaytar
+```
+
+Bu qayda iki təhlükəli avtomatizmi qadağan edir: application delete bütün
+domain-ləri səbəbsiz `SUSPENDED` etmir; restore isə Root/DNS tərəfindən ayrıca
+suspend edilmiş domain-i `ACTIVE` etmir. Eyni şəkildə Root application suspend-
+unu tenantın domain əməliyyatı aça bilməz.
 
 ## Same-origin API gateway
 
@@ -412,6 +453,11 @@ REGISTRATION_MODE_CHANGED
 
 DNS token, cookie, OAuth code və auth token audit/log-a yazılmır.
 
+Domain status mutation-u optimistic `version` tələb edir. Suspend/reactivate
+transaction-ı prior status + source/reason/timestamp, actor-lu audit və outbox-u
+atomik saxlayır. Stale version və source mismatch fail-closed conflict-dir;
+reactivation `ACTIVE` default-u seçmir.
+
 ## Entitlement key-ləri
 
 ```text
@@ -463,6 +509,10 @@ Plan downgrade aktiv domain-i dərhal başqa müştəriyə vermir. Grace period,
 - Primary domain dəyişəndə email link, redirect və OAuth return yenilənir.
 - Application A cookie/token-i Application B-də işləmir.
 - Silinmiş/suspend domain köhnə application content-i göstərmir.
+- Soft-deleted və ya Root-suspended application-ın `ACTIVE` domain-i content
+  göstərmir; restore ayrıca suspend edilmiş domain-i aktivləşdirmir.
+- Domain reactivation yalnız uyğun `suspensionSource`-u buraxır və exact
+  `statusBeforeSuspension` vəziyyətini bərpa edir.
 - Google callback yalnız verified return origin-ə qayıdır.
 - Host-header poisoning ilə reset/verification link-i dəyişdirilə bilmir.
 - Custom sender web-domain verification ilə avtomatik aktiv olmur.

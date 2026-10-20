@@ -20,7 +20,8 @@ import { SupportedLanguagePipe } from '@/common/pipes/supported-language.pipe';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
   ListPlatformDomainsDto,
-  RootDomainStatusDto,
+  RootDomainReactivateDto,
+  RootDomainSuspendDto,
 } from '@/modules/domains/dto/application-domain.dto';
 import { ApplicationDomainsService } from '@/modules/domains/services/application-domains.service';
 
@@ -48,21 +49,21 @@ export class PlatformDomainsController {
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,
     @Param('domainId', ParseUUIDPipe) domainId: string,
-    @Body() dto: RootDomainStatusDto,
+    @Body() dto: RootDomainSuspendDto,
   ) {
     return this.domains.rootSuspend(lang, actor, domainId, dto);
   }
 
-  @Post(':domainId/activate')
+  @Post(':domainId/reactivate')
   @HttpCode(200)
   @ApiOperation({
     summary: 'Reactivate a verified custom domain as platform Root',
   })
-  activate(
+  reactivate(
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,
     @Param('domainId', ParseUUIDPipe) domainId: string,
-    @Body() dto: RootDomainStatusDto,
+    @Body() dto: RootDomainReactivateDto,
   ) {
     return this.domains.rootActivate(lang, actor, domainId, dto);
   }

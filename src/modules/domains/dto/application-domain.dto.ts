@@ -7,6 +7,7 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -24,6 +25,8 @@ export class VerifyApplicationDomainDto {
   @Min(1)
   version!: number;
 }
+
+export class DomainVersionDto extends VerifyApplicationDomainDto {}
 
 export class UpdateApplicationDomainDto {
   @ApiProperty({ minimum: 1 })
@@ -72,15 +75,12 @@ export class ListPlatformDomainsDto {
   limit = 50;
 }
 
-export class RootDomainStatusDto {
-  @ApiProperty({ minimum: 1 })
-  @IsInt()
-  @Min(1)
-  version!: number;
-
-  @ApiPropertyOptional({ maxLength: 120 })
-  @IsOptional()
+export class RootDomainSuspendDto extends DomainVersionDto {
+  @ApiProperty({ example: 'SECURITY_REVIEW', maxLength: 64 })
   @IsString()
-  @MaxLength(120)
-  reason?: string;
+  @MaxLength(64)
+  @Matches(/^[A-Z][A-Z0-9_]{2,63}$/)
+  reasonCode!: string;
 }
+
+export class RootDomainReactivateDto extends DomainVersionDto {}

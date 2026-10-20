@@ -125,4 +125,43 @@ describe('DomainRoutingService primary redirect', () => {
 
     expect(result.redirect).toBeNull();
   });
+
+  it('never resolves an ACTIVE but unverified CUSTOM mapping', async () => {
+    const findFirst = jest.fn().mockImplementation(
+      (query: {
+        where?: {
+          OR?: Array<{
+            type?: DomainMappingType;
+            verifiedAt?: { not: null };
+          }>;
+        };
+      }) => {
+        const customGuard = query.where?.OR?.find(
+          (entry) => entry.type === DomainMappingType.CUSTOM,
+        );
+        return customGuard?.verifiedAt?.not === null ? null : baseMapping;
+      },
+    );
+
+    await expect(
+      service(findFirst).resolve('unverified.company.test'),
+    ).rejects.toMatchObject({
+      response: { code: 'HOSTED_APPLICATION_NOT_FOUND' },
+    });
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        // Jest asymmetric matchers are intentionally typed as `any`.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        where: expect.objectContaining({
+          OR: [
+            { type: DomainMappingType.PLATFORM },
+            {
+              type: DomainMappingType.CUSTOM,
+              verifiedAt: { not: null },
+            },
+          ],
+        }),
+      }),
+    );
+  });
 });

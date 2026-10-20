@@ -1,4 +1,8 @@
-import { BuilderPageStatus, DataModelStatus } from '@prisma/client';
+import {
+  ApplicationStatus,
+  BuilderPageStatus,
+  DataModelStatus,
+} from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import { ApplicationPolicyService } from '@/modules/applications/policies/application-policy.service';
@@ -48,6 +52,7 @@ describe('PublishingService status materialization', () => {
       capabilityManifest: { formatVersion: 1, capabilities: [] },
     };
     const tx = {
+      $queryRaw: jest.fn(),
       $executeRaw: jest.fn(),
       applicationDraft: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -76,6 +81,10 @@ describe('PublishingService status materialization', () => {
         application: {
           workspaceId: 'workspace-id',
           publishedVersion: 2,
+          version: 5,
+          status: ApplicationStatus.DRAFT_ONLY,
+          suspendedAt: null,
+          suspensionSource: null,
         },
       }),
     } as unknown as ApplicationPolicyService;
@@ -129,8 +138,18 @@ describe('PublishingService status materialization', () => {
     expect(tx.application.updateMany).toHaveBeenCalledWith({
       where: {
         id: 'application-id',
+        version: 5,
         publishedVersion: 2,
         deletedAt: null,
+        status: {
+          in: [
+            ApplicationStatus.DRAFT_ONLY,
+            ApplicationStatus.ACTIVE,
+            ApplicationStatus.MAINTENANCE,
+          ],
+        },
+        suspendedAt: null,
+        suspensionSource: null,
         workspace: { deletedAt: null },
       },
       data: {
@@ -139,6 +158,7 @@ describe('PublishingService status materialization', () => {
         version: { increment: 1 },
       },
     });
+    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
     expect(builderPageUpdateMany).toHaveBeenCalledWith({
       where: {
         applicationId: 'application-id',
@@ -154,6 +174,15 @@ describe('PublishingService status materialization', () => {
         status: DataModelStatus.DRAFT,
       },
       data: { status: DataModelStatus.ACTIVE },
+    });
+
+    tx.application.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(
+      service.publish('az', actor, 'application-id', {
+        expectedRevision: 7,
+      }),
+    ).rejects.toMatchObject({
+      response: { code: 'PUBLISH_LIFECYCLE_CONFLICT' },
     });
   });
 });

@@ -81,8 +81,10 @@ capability production-a çıxmır.
 ## R2 — Lifecycle, billing və entitlement bütövlüyü
 
 - [ ] Workspace üçün `ACTIVE / SUSPENDED / DELETING / DELETED` state machine.
-- [ ] Application üçün owner-editable lifecycle ilə platform suspension-u ayır.
-- [ ] Domain suspension source/reason saxla; restore yalnız öz səbəbini geri açsın.
+- [x] Application üçün owner-editable lifecycle ilə platform suspension-u ayır;
+      RootOnly enforcement prior status/source/reason/actor/time saxlayır.
+- [x] Domain suspension source/reason saxla; application delete/restore mapping
+      statusunu dəyişmir və reactivation yalnız öz səbəbini geri açır.
 - [x] SmartWeb subscription üçün vahid `PlatformBillingAccount` authority seç;
       workspace entitlement-i təsadüfi OWNER-dən çıxarılmasın.
 - [x] Yeni legacy workspace checkout-u platform billing-dən ayır: checkout və

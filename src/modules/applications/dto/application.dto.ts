@@ -133,24 +133,6 @@ export class UpdateApplicationDto {
   @IsIn(['az', 'en', 'ru'])
   defaultLanguage?: string;
 
-  @ApiPropertyOptional({
-    enum: [
-      ApplicationStatus.DRAFT_ONLY,
-      ApplicationStatus.MAINTENANCE,
-      ApplicationStatus.SUSPENDED,
-      ApplicationStatus.ARCHIVED,
-    ],
-    description: 'ACTIVE status is assigned only by the publish operation.',
-  })
-  @IsOptional()
-  @IsIn([
-    ApplicationStatus.DRAFT_ONLY,
-    ApplicationStatus.MAINTENANCE,
-    ApplicationStatus.SUSPENDED,
-    ApplicationStatus.ARCHIVED,
-  ])
-  status?: ApplicationStatus;
-
   @ApiPropertyOptional()
   @IsOptional()
   @IsObject()
@@ -168,6 +150,46 @@ export class UpdateApplicationDto {
   @Min(1)
   version!: number;
 }
+
+export class ApplicationVersionDto {
+  @ApiProperty({ minimum: 1 })
+  @IsInt()
+  @Min(1)
+  version!: number;
+}
+
+export class ApplicationLifecycleDto extends ApplicationVersionDto {
+  @ApiProperty({
+    enum: [
+      ApplicationStatus.DRAFT_ONLY,
+      ApplicationStatus.ACTIVE,
+      ApplicationStatus.MAINTENANCE,
+      ApplicationStatus.ARCHIVED,
+    ],
+    description:
+      'Owner-controlled lifecycle target. SUSPENDED is platform-controlled and is never accepted here.',
+  })
+  @IsIn([
+    ApplicationStatus.DRAFT_ONLY,
+    ApplicationStatus.ACTIVE,
+    ApplicationStatus.MAINTENANCE,
+    ApplicationStatus.ARCHIVED,
+  ])
+  status!: ApplicationStatus;
+}
+
+export class PlatformApplicationSuspensionDto extends ApplicationVersionDto {
+  @ApiProperty({
+    example: 'SECURITY_REVIEW',
+    minLength: 3,
+    maxLength: 64,
+  })
+  @IsString()
+  @Matches(/^[A-Z][A-Z0-9_]{2,63}$/)
+  reasonCode!: string;
+}
+
+export class PlatformApplicationReactivationDto extends ApplicationVersionDto {}
 
 /**
  * Intentionally omitted from UpdateApplicationDto (forbidNonWhitelisted):

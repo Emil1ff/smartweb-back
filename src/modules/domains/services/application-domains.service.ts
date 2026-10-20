@@ -1,15 +1,19 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   HttpException,
   HttpStatus,
   Injectable,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  ApplicationStatus,
   DomainMappingStatus,
   DomainMappingType,
+  DomainSuspensionSource,
   DomainTlsStatus,
   DomainVerificationMethod,
   Prisma,
@@ -27,8 +31,10 @@ import { ApplicationPolicyService } from '@/modules/applications/policies/applic
 import { ApplicationMutationService } from '@/modules/applications/services/application-mutation.service';
 import {
   CreateApplicationDomainDto,
+  DomainVersionDto,
   ListPlatformDomainsDto,
-  RootDomainStatusDto,
+  RootDomainReactivateDto,
+  RootDomainSuspendDto,
   UpdateApplicationDomainDto,
   VerifyApplicationDomainDto,
 } from '@/modules/domains/dto/application-domain.dto';
@@ -51,6 +57,9 @@ const domainSelect = {
   verifiedAt: true,
   activatedAt: true,
   suspendedAt: true,
+  suspensionSource: true,
+  suspensionReasonCode: true,
+  statusBeforeSuspension: true,
   lastCheckedAt: true,
   nextCheckAt: true,
   failureReasonCode: true,
@@ -79,7 +88,7 @@ export class ApplicationDomainsService {
       orderBy: [{ isPrimary: 'desc' }, { createdAt: 'asc' }],
     });
     return this.response(lang, 'domains.list.retrieved', {
-      domains,
+      domains: domains.map((domain) => this.domainView(domain)),
       routing: this.routingInstructions(),
     });
   }
@@ -125,6 +134,7 @@ export class ApplicationDomainsService {
     const challenge = this.challenge(hostname);
     try {
       const domain = await this.prisma.$transaction(async (tx) => {
+        await this.lockMutableParent(tx, applicationId);
         await this.lock(tx, applicationId);
         const created = await tx.domainMapping.create({
           data: {
@@ -163,7 +173,7 @@ export class ApplicationDomainsService {
         return created;
       });
       return this.response(lang, 'domains.created', {
-        domain,
+        domain: this.domainView(domain),
         verification: this.verificationInstructions(
           hostname,
           challenge.recordName,
@@ -192,6 +202,7 @@ export class ApplicationDomainsService {
   ) {
     const { application } = await this.requireManager(actor, applicationId);
     const current = await this.requireCustom(applicationId, domainId);
+    this.assertTenantMutable(current);
     if (current.status === DomainMappingStatus.ACTIVE)
       throw new ConflictException({
         code: 'CUSTOM_DOMAIN_ALREADY_ACTIVE',
@@ -199,6 +210,8 @@ export class ApplicationDomainsService {
       });
     const challenge = this.challenge(current.hostname);
     const domain = await this.prisma.$transaction(async (tx) => {
+      await this.lockMutableParent(tx, applicationId);
+      await this.lock(tx, applicationId);
       const updated = await tx.domainMapping.updateMany({
         where: {
           id: domainId,
@@ -235,7 +248,7 @@ export class ApplicationDomainsService {
       return result;
     });
     return this.response(lang, 'domains.challenge.rotated', {
-      domain,
+      domain: this.domainView(domain),
       verification: this.verificationInstructions(
         current.hostname,
         challenge.recordName,
@@ -253,9 +266,12 @@ export class ApplicationDomainsService {
   ) {
     const { application } = await this.requireManager(actor, applicationId);
     const current = await this.requireCustom(applicationId, domainId);
+    this.assertTenantMutable(current);
     if (current.version !== dto.version) this.versionConflict();
     if (current.status === DomainMappingStatus.ACTIVE)
-      return this.response(lang, 'domains.verified', { domain: current });
+      return this.response(lang, 'domains.verified', {
+        domain: this.domainView(current),
+      });
     if (!current.verificationRecordName || !current.verificationTokenHash)
       throw new ConflictException({
         code: 'DOMAIN_CHALLENGE_MISSING',
@@ -290,6 +306,8 @@ export class ApplicationDomainsService {
     const nextCheckAt = new Date(now.getTime() + cooldown * 1000);
     if (!matched) {
       await this.prisma.$transaction(async (tx) => {
+        await this.lockMutableParent(tx, applicationId);
+        await this.lock(tx, applicationId);
         const updated = await tx.domainMapping.updateMany({
           where: { id: domainId, version: dto.version, deletedAt: null },
           data: {
@@ -324,6 +342,7 @@ export class ApplicationDomainsService {
     }
 
     const domain = await this.prisma.$transaction(async (tx) => {
+      await this.lockMutableParent(tx, applicationId);
       await this.lock(tx, applicationId);
       const updated = await tx.domainMapping.updateMany({
         where: { id: domainId, version: dto.version, deletedAt: null },
@@ -363,7 +382,9 @@ export class ApplicationDomainsService {
       );
       return result;
     });
-    return this.response(lang, 'domains.verified', { domain });
+    return this.response(lang, 'domains.verified', {
+      domain: this.domainView(domain),
+    });
   }
 
   async update(
@@ -381,12 +402,14 @@ export class ApplicationDomainsService {
           'Select another active domain instead of clearing the primary.',
       });
     const domain = await this.prisma.$transaction(async (tx) => {
+      await this.lockMutableParent(tx, applicationId);
       await this.lock(tx, applicationId);
       const current = await tx.domainMapping.findFirst({
         where: { id: domainId, applicationId, deletedAt: null },
       });
       if (!current) this.missing();
       if (current.version !== dto.version) this.versionConflict();
+      this.assertTenantMutable(current);
       if (dto.isPrimary && current.status !== DomainMappingStatus.ACTIVE)
         throw new ConflictException({
           code: 'DOMAIN_NOT_ACTIVE',
@@ -441,7 +464,9 @@ export class ApplicationDomainsService {
       });
       return result;
     });
-    return this.response(lang, 'domains.updated', { domain });
+    return this.response(lang, 'domains.updated', {
+      domain: this.domainView(domain),
+    });
   }
 
   async remove(
@@ -449,30 +474,38 @@ export class ApplicationDomainsService {
     actor: AuthenticatedUser,
     applicationId: string,
     domainId: string,
+    dto: DomainVersionDto,
   ) {
     const { application } = await this.requireManager(actor, applicationId);
     await this.prisma.$transaction(async (tx) => {
+      await this.lockMutableParent(tx, applicationId);
       await this.lock(tx, applicationId);
       const current = await tx.domainMapping.findFirst({
         where: { id: domainId, applicationId, deletedAt: null },
       });
       if (!current) this.missing();
+      if (current.version !== dto.version) this.versionConflict();
+      this.assertTenantMutable(current);
       if (current.type !== DomainMappingType.CUSTOM)
         throw new BadRequestException({
           code: 'PLATFORM_DOMAIN_IMMUTABLE',
           message: 'The managed platform domain cannot be removed.',
         });
-      await tx.domainMapping.update({
-        where: { id: domainId },
+      const removed = await tx.domainMapping.updateMany({
+        where: {
+          id: domainId,
+          applicationId,
+          version: dto.version,
+          deletedAt: null,
+        },
         data: {
-          status: DomainMappingStatus.SUSPENDED,
           isPrimary: false,
           redirectToPrimary: false,
-          suspendedAt: new Date(),
           deletedAt: new Date(),
           version: { increment: 1 },
         },
       });
+      if (removed.count !== 1) this.versionConflict();
       if (current.isPrimary) {
         const fallback =
           (await tx.domainMapping.findFirst({
@@ -517,14 +550,29 @@ export class ApplicationDomainsService {
         action: 'DOMAIN_REMOVED',
         resource: 'DomainMapping',
         resourceId: domainId,
-        oldValue: { hostname: current.hostname, isPrimary: current.isPrimary },
+        oldValue: {
+          hostname: current.hostname,
+          isPrimary: current.isPrimary,
+          status: current.status,
+          version: current.version,
+        },
+        newValue: {
+          status: current.status,
+          version: current.version + 1,
+          deleted: true,
+        },
       });
       await this.mutation.event(
         tx,
         'application.domain.removed.v1',
         'DomainMapping',
         domainId,
-        { applicationId, hostname: current.hostname, actorId: actor.id },
+        {
+          applicationId,
+          hostname: current.hostname,
+          actorId: actor.id,
+          version: current.version + 1,
+        },
       );
     });
     return this.response(lang, 'domains.removed');
@@ -563,14 +611,16 @@ export class ApplicationDomainsService {
       orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
       take: Math.min(query.limit, 200),
     });
-    return this.response(lang, 'domains.platform.list.retrieved', { domains });
+    return this.response(lang, 'domains.platform.list.retrieved', {
+      domains: domains.map((domain) => this.domainView(domain, true)),
+    });
   }
 
   rootSuspend(
     lang: string,
     actor: AuthenticatedUser,
     domainId: string,
-    dto: RootDomainStatusDto,
+    dto: RootDomainSuspendDto,
   ) {
     return this.rootStatus(lang, actor, domainId, dto, false);
   }
@@ -579,7 +629,7 @@ export class ApplicationDomainsService {
     lang: string,
     actor: AuthenticatedUser,
     domainId: string,
-    dto: RootDomainStatusDto,
+    dto: RootDomainReactivateDto,
   ) {
     return this.rootStatus(lang, actor, domainId, dto, true);
   }
@@ -588,10 +638,25 @@ export class ApplicationDomainsService {
     lang: string,
     actor: AuthenticatedUser,
     domainId: string,
-    dto: RootDomainStatusDto,
+    dto: RootDomainSuspendDto | RootDomainReactivateDto,
     activate: boolean,
   ) {
+    this.requireRoot(actor);
+    this.requireRecentAuth(actor);
     const domain = await this.prisma.$transaction(async (tx) => {
+      const identity = await tx.domainMapping.findFirst({
+        where: { id: domainId, deletedAt: null },
+        select: { applicationId: true },
+      });
+      if (!identity) this.missing();
+      await this.lock(tx, identity.applicationId);
+      const locked = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT "id"
+        FROM "DomainMapping"
+        WHERE "id" = ${domainId}::uuid AND "deletedAt" IS NULL
+        FOR UPDATE
+      `;
+      if (!locked.length) this.missing();
       const current = await tx.domainMapping.findFirst({
         where: { id: domainId, deletedAt: null },
         include: { application: { select: { workspaceId: true } } },
@@ -603,11 +668,35 @@ export class ApplicationDomainsService {
           message: 'Platform domains are managed by the platform lifecycle.',
         });
       if (current.version !== dto.version) this.versionConflict();
-      if (activate && !current.verifiedAt)
+      if (activate) {
+        if (
+          current.status !== DomainMappingStatus.SUSPENDED ||
+          current.suspensionSource !==
+            DomainSuspensionSource.PLATFORM_OPERATOR ||
+          !current.statusBeforeSuspension
+        )
+          throw new ConflictException({
+            code: 'DOMAIN_SUSPENSION_SOURCE_MISMATCH',
+            message:
+              'Only a PLATFORM_OPERATOR suspension can be released by this endpoint.',
+            suspensionSource: current.suspensionSource,
+          });
+        if (
+          current.statusBeforeSuspension === DomainMappingStatus.ACTIVE &&
+          !current.verifiedAt
+        )
+          throw new ConflictException({
+            code: 'DOMAIN_NOT_VERIFIED',
+            message: 'An unverified custom domain cannot become active.',
+          });
+      } else if (current.status === DomainMappingStatus.SUSPENDED) {
         throw new ConflictException({
-          code: 'DOMAIN_NOT_VERIFIED',
-          message: 'An unverified domain cannot be activated.',
+          code: 'DOMAIN_ALREADY_SUSPENDED',
+          message: 'Domain already has an active suspension.',
+          suspensionSource: current.suspensionSource,
         });
+      }
+      let fallbackId: string | null = null;
       if (!activate && current.isPrimary) {
         const fallback =
           (await tx.domainMapping.findFirst({
@@ -627,6 +716,13 @@ export class ApplicationDomainsService {
               id: { not: current.id },
               status: DomainMappingStatus.ACTIVE,
               deletedAt: null,
+              OR: [
+                { type: DomainMappingType.PLATFORM },
+                {
+                  type: DomainMappingType.CUSTOM,
+                  verifiedAt: { not: null },
+                },
+              ],
             },
             orderBy: [{ createdAt: 'asc' }],
             select: { id: true },
@@ -636,49 +732,102 @@ export class ApplicationDomainsService {
             code: 'DOMAIN_PRIMARY_FALLBACK_MISSING',
             message: 'No active fallback domain is available.',
           });
-        await tx.domainMapping.update({
-          where: { id: fallback.id },
-          data: { isPrimary: true, version: { increment: 1 } },
-        });
+        fallbackId = fallback.id;
       }
-      const result = await tx.domainMapping.update({
-        where: { id: domainId },
+      const reasonCode =
+        !activate && 'reasonCode' in dto ? dto.reasonCode : undefined;
+      const restoredStatus = current.statusBeforeSuspension;
+      const changed = await tx.domainMapping.updateMany({
+        where: {
+          id: domainId,
+          version: dto.version,
+          deletedAt: null,
+          ...(activate
+            ? {
+                status: DomainMappingStatus.SUSPENDED,
+                suspensionSource: DomainSuspensionSource.PLATFORM_OPERATOR,
+              }
+            : { status: current.status }),
+        },
         data: activate
           ? {
-              status: DomainMappingStatus.ACTIVE,
+              status: restoredStatus!,
               suspendedAt: null,
-              failureReasonCode: null,
+              suspensionSource: null,
+              suspensionReasonCode: null,
+              statusBeforeSuspension: null,
               version: { increment: 1 },
             }
           : {
               status: DomainMappingStatus.SUSPENDED,
               isPrimary: false,
               suspendedAt: new Date(),
-              failureReasonCode: dto.reason ?? 'ROOT_SUSPENDED',
+              suspensionSource: DomainSuspensionSource.PLATFORM_OPERATOR,
+              suspensionReasonCode: reasonCode,
+              statusBeforeSuspension: current.status,
               version: { increment: 1 },
             },
+      });
+      if (changed.count !== 1) this.versionConflict();
+      if (fallbackId)
+        await tx.domainMapping.update({
+          where: { id: fallbackId },
+          data: {
+            isPrimary: true,
+            redirectToPrimary: false,
+            version: { increment: 1 },
+          },
+        });
+      const result = await tx.domainMapping.findUniqueOrThrow({
+        where: { id: domainId },
         select: domainSelect,
       });
       await this.mutation.audit(tx, {
         actorId: actor.id,
         workspaceId: current.application.workspaceId,
         applicationId: current.applicationId,
-        action: activate ? 'DOMAIN_ACTIVATED' : 'DOMAIN_SUSPENDED',
+        action: activate
+          ? 'DOMAIN_PLATFORM_REACTIVATED'
+          : 'DOMAIN_PLATFORM_SUSPENDED',
         resource: 'DomainMapping',
         resourceId: domainId,
         oldValue: { status: current.status, version: current.version },
         newValue: {
           status: result.status,
           version: result.version,
-          reason: dto.reason,
+          suspensionSource: result.suspensionSource,
+          suspensionReasonCode: result.suspensionReasonCode,
+          statusBeforeSuspension: result.statusBeforeSuspension,
         },
       });
+      await this.mutation.event(
+        tx,
+        activate
+          ? 'platform.domain.reactivated.v1'
+          : 'platform.domain.suspended.v1',
+        'DomainMapping',
+        domainId,
+        {
+          applicationId: current.applicationId,
+          workspaceId: current.application.workspaceId,
+          actorId: actor.id,
+          previousStatus: current.status,
+          status: result.status,
+          version: result.version,
+          ...(activate
+            ? { releasedSource: DomainSuspensionSource.PLATFORM_OPERATOR }
+            : {
+                source: DomainSuspensionSource.PLATFORM_OPERATOR,
+                reasonCode: reasonCode!,
+              }),
+        },
+      );
       return result;
     });
     return this.response(
       lang,
       activate ? 'domains.root.activated' : 'domains.root.suspended',
-      { domain },
+      { domain: this.domainView(domain, true) },
     );
   }
 
@@ -701,6 +850,90 @@ export class ApplicationDomainsService {
     });
     if (!domain) this.missing();
     return domain;
+  }
+
+  private assertTenantMutable(domain: {
+    status: DomainMappingStatus;
+    suspensionSource: DomainSuspensionSource | null;
+  }) {
+    if (domain.status === DomainMappingStatus.SUSPENDED)
+      throw new ConflictException({
+        code: 'DOMAIN_SUSPENDED',
+        message:
+          'A suspended domain cannot be verified or rotated by a tenant manager.',
+        suspensionSource: domain.suspensionSource,
+      });
+  }
+
+  private requireRoot(actor: AuthenticatedUser) {
+    if (!actor.isRoot)
+      throw new ForbiddenException({
+        code: 'ROOT_ACCESS_REQUIRED',
+        message: 'Platform Root access is required.',
+      });
+  }
+
+  private requireRecentAuth(actor: AuthenticatedUser) {
+    const seconds = Number(
+      this.config.get<string>('TWO_FACTOR_RECENT_AUTH_SECONDS', '600'),
+    );
+    if (Date.now() - actor.authenticatedAt.getTime() > seconds * 1000)
+      throw new UnauthorizedException({
+        code: 'AUTH_RECENT_LOGIN_REQUIRED',
+        message: 'Recent authentication is required.',
+      });
+  }
+
+  private domainView<T extends Record<string, unknown>>(
+    domain: T,
+    platformAudience = false,
+  ) {
+    const status = domain.status as DomainMappingStatus;
+    const type = domain.type as DomainMappingType;
+    const suspensionSource =
+      (domain.suspensionSource as DomainSuspensionSource | null) ?? null;
+    const deletedAt = (domain.deletedAt as Date | null | undefined) ?? null;
+    const allowedActions: string[] = [];
+    if (!deletedAt && platformAudience) {
+      if (
+        type === DomainMappingType.CUSTOM &&
+        status !== DomainMappingStatus.SUSPENDED
+      )
+        allowedActions.push('PLATFORM_SUSPEND');
+      if (
+        type === DomainMappingType.CUSTOM &&
+        status === DomainMappingStatus.SUSPENDED &&
+        suspensionSource === DomainSuspensionSource.PLATFORM_OPERATOR
+      )
+        allowedActions.push('PLATFORM_REACTIVATE');
+    } else if (!deletedAt) {
+      if (
+        type === DomainMappingType.CUSTOM &&
+        status !== DomainMappingStatus.ACTIVE &&
+        status !== DomainMappingStatus.SUSPENDED
+      )
+        allowedActions.push('VERIFY', 'ROTATE_CHALLENGE');
+      if (status === DomainMappingStatus.ACTIVE) allowedActions.push('UPDATE');
+      if (
+        type === DomainMappingType.CUSTOM &&
+        status !== DomainMappingStatus.SUSPENDED
+      )
+        allowedActions.push('REMOVE');
+    }
+    const visibleDomain = { ...domain } as Record<string, unknown>;
+    if (!platformAudience) delete visibleDomain.suspensionReasonCode;
+    return {
+      ...visibleDomain,
+      suspension: {
+        source: suspensionSource,
+        ...(platformAudience
+          ? { reasonCode: domain.suspensionReasonCode ?? null }
+          : {}),
+        statusBeforeSuspension: domain.statusBeforeSuspension ?? null,
+        suspendedAt: domain.suspendedAt ?? null,
+      },
+      allowedActions,
+    };
   }
 
   private challenge(hostname: string) {
@@ -749,6 +982,33 @@ export class ApplicationDomainsService {
 
   private lock(tx: Prisma.TransactionClient, applicationId: string) {
     return tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`${applicationId}:domains`})) IS NULL AS locked`;
+  }
+
+  private async lockMutableParent(
+    tx: Prisma.TransactionClient,
+    applicationId: string,
+  ) {
+    await tx.$executeRaw`
+      SELECT pg_advisory_xact_lock(hashtext(${`${applicationId}:lifecycle`}))
+    `;
+    const rows = await tx.$queryRaw<Array<{ status: ApplicationStatus }>>`
+      SELECT "status"
+      FROM "Application"
+      WHERE "id" = ${applicationId}::uuid AND "deletedAt" IS NULL
+      FOR UPDATE
+    `;
+    const application = rows[0];
+    if (!application)
+      throw new NotFoundException({
+        code: 'APPLICATION_NOT_FOUND',
+        message: 'Application was not found.',
+      });
+    if (application.status === ApplicationStatus.SUSPENDED)
+      throw new ConflictException({
+        code: 'APPLICATION_PLATFORM_SUSPENDED',
+        message:
+          'Domain mutation is unavailable while the application is suspended.',
+      });
   }
 
   private versionConflict(): never {

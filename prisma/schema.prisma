@@ -41,6 +41,13 @@ enum DomainMappingStatus {
   SUSPENDED
 }
 
+enum DomainSuspensionSource {
+  PLATFORM_OPERATOR
+  SECURITY
+  BILLING
+  LEGACY_UNKNOWN
+}
+
 enum DomainVerificationMethod {
   DNS_TXT
 }
@@ -198,6 +205,13 @@ enum ApplicationStatus {
   MAINTENANCE
   SUSPENDED
   ARCHIVED
+}
+
+enum ApplicationSuspensionSource {
+  PLATFORM_OPERATOR
+  SECURITY
+  BILLING
+  LEGACY_UNKNOWN
 }
 
 enum ApplicationVisibility {
@@ -690,30 +704,37 @@ model Workspace {
 }
 
 model Application {
-  id                 String                      @id @default(uuid()) @db.Uuid
-  workspaceId        String                      @db.Uuid
-  name               String
-  slug               String                      @unique
-  type               ApplicationType             @default(DASHBOARD)
-  isCanonical        Boolean                     @default(true)
-  status             ApplicationStatus           @default(DRAFT_ONLY)
-  visibility         ApplicationVisibility       @default(PRIVATE)
-  accessMode         ApplicationAccessMode       @default(SIMPLE)
-  panelMode          ApplicationPanelMode        @default(SINGLE)
-  registrationMode   ApplicationRegistrationMode @default(CLOSED)
-  registrationRoleId String?                     @db.Uuid
-  defaultLanguage    String                      @default("az")
-  templateKey        String                      @default("blank")
-  templateVersion    Int                         @default(1)
-  themeKey           String                      @default("smart-light")
-  themeVersion       Int                         @default(1)
-  theme              Json?
-  version            Int                         @default(1)
-  publishedVersion   Int                         @default(0)
-  createdBy          String                      @db.Uuid
-  createdAt          DateTime                    @default(now())
-  updatedAt          DateTime                    @updatedAt
-  deletedAt          DateTime?
+  id                     String                       @id @default(uuid()) @db.Uuid
+  workspaceId            String                       @db.Uuid
+  name                   String
+  slug                   String                       @unique
+  type                   ApplicationType              @default(DASHBOARD)
+  isCanonical            Boolean                      @default(true)
+  status                 ApplicationStatus            @default(DRAFT_ONLY)
+  visibility             ApplicationVisibility        @default(PRIVATE)
+  accessMode             ApplicationAccessMode        @default(SIMPLE)
+  panelMode              ApplicationPanelMode         @default(SINGLE)
+  registrationMode       ApplicationRegistrationMode  @default(CLOSED)
+  registrationRoleId     String?                      @db.Uuid
+  defaultLanguage        String                       @default("az")
+  templateKey            String                       @default("blank")
+  templateVersion        Int                          @default(1)
+  themeKey               String                       @default("smart-light")
+  themeVersion           Int                          @default(1)
+  theme                  Json?
+  version                Int                          @default(1)
+  publishedVersion       Int                          @default(0)
+  createdBy              String                       @db.Uuid
+  createdAt              DateTime                     @default(now())
+  updatedAt              DateTime                     @updatedAt
+  deletedAt              DateTime?
+  deletedBy              String?                      @db.Uuid
+  suspendedAt            DateTime?
+  suspendedBy            String?                      @db.Uuid
+  suspensionSource       ApplicationSuspensionSource?
+  suspensionReasonCode   String?
+  statusBeforeSuspension ApplicationStatus?
+  statusBeforeDeletion   ApplicationStatus?
 
   workspace               Workspace                           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   creator                 User                                @relation("ApplicationCreator", fields: [createdBy], references: [id], onDelete: Restrict)
@@ -755,6 +776,7 @@ model Application {
   @@index([workspaceId, type, isCanonical, deletedAt])
   @@index([registrationRoleId])
   @@index([createdBy])
+  @@index([suspensionSource, status])
 }
 
 model DomainMapping {
@@ -773,6 +795,9 @@ model DomainMapping {
   verifiedAt             DateTime?
   activatedAt            DateTime?
   suspendedAt            DateTime?
+  suspensionSource       DomainSuspensionSource?
+  suspensionReasonCode   String?
+  statusBeforeSuspension DomainMappingStatus?
   lastCheckedAt          DateTime?
   nextCheckAt            DateTime?
   failureReasonCode      String?
@@ -787,6 +812,7 @@ model DomainMapping {
   @@index([applicationId, status, deletedAt])
   @@index([hostname])
   @@index([hostname, status, deletedAt])
+  @@index([suspensionSource, status])
 }
 
 model PlatformPaymentProvider {

@@ -20,6 +20,8 @@ import { CurrentUser } from '@/common/decorators/current-user.decorator';
 import { SupportedLanguagePipe } from '@/common/pipes/supported-language.pipe';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
+  ApplicationLifecycleDto,
+  ApplicationVersionDto,
   CreateApplicationDto,
   ListApplicationsDto,
   UpdateApplicationDto,
@@ -87,14 +89,32 @@ export class ApplicationsController {
     return this.applications.update(lang, actor, applicationId, dto);
   }
 
+  @Post('applications/:applicationId/lifecycle')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Apply an owner-controlled lifecycle transition' })
+  lifecycle(
+    @Param('lang', SupportedLanguagePipe) lang: string,
+    @CurrentUser() actor: AuthenticatedUser,
+    @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Body() dto: ApplicationLifecycleDto,
+  ) {
+    return this.applications.transitionLifecycle(
+      lang,
+      actor,
+      applicationId,
+      dto,
+    );
+  }
+
   @Delete('applications/:applicationId')
   @HttpCode(200)
   remove(
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,
     @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Body() dto: ApplicationVersionDto,
   ) {
-    return this.applications.remove(lang, actor, applicationId);
+    return this.applications.remove(lang, actor, applicationId, dto);
   }
 
   @Post('applications/:applicationId/restore')
@@ -104,7 +124,8 @@ export class ApplicationsController {
     @Param('lang', SupportedLanguagePipe) lang: string,
     @CurrentUser() actor: AuthenticatedUser,
     @Param('applicationId', ParseUUIDPipe) applicationId: string,
+    @Body() dto: ApplicationVersionDto,
   ) {
-    return this.applications.restore(lang, actor, applicationId);
+    return this.applications.restore(lang, actor, applicationId, dto);
   }
 }

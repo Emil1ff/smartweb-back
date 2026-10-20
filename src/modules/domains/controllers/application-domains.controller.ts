@@ -20,6 +20,7 @@ import { SupportedLanguagePipe } from '@/common/pipes/supported-language.pipe';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
 import {
   CreateApplicationDomainDto,
+  DomainVersionDto,
   UpdateApplicationDomainDto,
   VerifyApplicationDomainDto,
 } from '@/modules/domains/dto/application-domain.dto';
@@ -110,7 +111,8 @@ export class ApplicationDomainsController {
     @CurrentUser() actor: AuthenticatedUser,
     @Param('applicationId', ParseUUIDPipe) applicationId: string,
     @Param('domainId', ParseUUIDPipe) domainId: string,
+    @Body() dto: DomainVersionDto,
   ) {
-    return this.domains.remove(lang, actor, applicationId, domainId);
+    return this.domains.remove(lang, actor, applicationId, domainId, dto);
   }
 }

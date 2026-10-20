@@ -8,10 +8,12 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  ApplicationStatus,
   DataFieldType,
   DataModelStatus,
   FileAssetAccess,
   FileAssetStatus,
+  Prisma,
 } from '@prisma/client';
 import { PrismaService } from '@/database/prisma.service';
 import type { AuthenticatedUser } from '@/modules/auth/interfaces/authenticated-user.interface';
@@ -66,6 +68,7 @@ export class FileAssetsService {
         message: 'A multipart file is required.',
       });
     const scope = await this.runtime.resolve(actor, applicationId);
+    this.assertDeliveryLifecycle(scope.application.status);
     this.runtime.assertMutationAccess(scope);
     await this.authorizeUpload(scope, dto, file.mimetype);
     const scan = this.security.inspect(file, this.maxSize);
@@ -76,6 +79,7 @@ export class FileAssetsService {
     await this.storage.put(storageKey, file.buffer);
     try {
       const asset = await this.prisma.$transaction(async (tx) => {
+        await this.lockMutableApplication(tx, applicationId);
         const billingAccount = await this.entitlements.requireWorkspaceAccount(
           scope.application.workspaceId,
           tx,
@@ -169,10 +173,22 @@ export class FileAssetsService {
 
   async list(lang: string, actor: AuthenticatedUser, applicationId: string) {
     const scope = await this.runtime.resolve(actor, applicationId);
+    this.assertDeliveryLifecycle(scope.application.status);
     const assets = await this.prisma.fileAsset.findMany({
       where: {
         applicationId,
         deletedAt: null,
+        application: {
+          deletedAt: null,
+          workspace: { deletedAt: null },
+          status: {
+            in: [
+              ApplicationStatus.DRAFT_ONLY,
+              ApplicationStatus.ACTIVE,
+              ApplicationStatus.MAINTENANCE,
+            ],
+          },
+        },
         ...(scope.isOwner
           ? {}
           : {
@@ -198,7 +214,8 @@ export class FileAssetsService {
     assetId: string,
   ) {
     const scope = await this.runtime.resolve(actor, applicationId);
-    const asset = await this.asset(applicationId, assetId);
+    this.assertDeliveryLifecycle(scope.application.status);
+    const asset = await this.asset(applicationId, assetId, 'SIGNED');
     this.assertVisible(asset, actor.id, scope.isOwner);
     return this.response(lang, 'files.asset.retrieved', {
       asset: this.view(asset),
@@ -213,7 +230,8 @@ export class FileAssetsService {
     dto: CreateFileAccessUrlDto,
   ) {
     const scope = await this.runtime.resolve(actor, applicationId);
-    const asset = await this.asset(applicationId, assetId);
+    this.assertDeliveryLifecycle(scope.application.status);
+    const asset = await this.asset(applicationId, assetId, 'SIGNED');
     this.assertVisible(asset, actor.id, scope.isOwner);
     const ttlSeconds = dto.ttlSeconds ?? this.tokens.defaultTtl;
     const token = this.tokens.create(assetId, applicationId, ttlSeconds);
@@ -225,12 +243,12 @@ export class FileAssetsService {
 
   async content(applicationId: string, token: string) {
     const payload = this.tokens.verify(token, applicationId);
-    const asset = await this.asset(applicationId, payload.assetId);
+    const asset = await this.asset(applicationId, payload.assetId, 'SIGNED');
     return { asset, content: await this.storage.read(asset.storageKey) };
   }
 
   async publicContent(applicationId: string, assetId: string) {
-    const asset = await this.asset(applicationId, assetId);
+    const asset = await this.asset(applicationId, assetId, 'PUBLIC');
     if (asset.access !== FileAssetAccess.APPLICATION_PUBLIC)
       throw new NotFoundException({
         code: 'FILE_ASSET_NOT_FOUND',
@@ -247,8 +265,9 @@ export class FileAssetsService {
     dto: DeleteFileAssetDto,
   ) {
     const scope = await this.runtime.resolve(actor, applicationId);
+    this.assertDeliveryLifecycle(scope.application.status);
     this.runtime.assertMutationAccess(scope);
-    const asset = await this.asset(applicationId, assetId);
+    const asset = await this.asset(applicationId, assetId, 'SIGNED');
     if (!scope.isOwner && asset.createdBy !== actor.id)
       throw new ForbiddenException({
         code: 'FILE_ASSET_OWNER_REQUIRED',
@@ -256,6 +275,7 @@ export class FileAssetsService {
           'Only the uploader or application owner can delete this asset.',
       });
     const result = await this.prisma.$transaction(async (tx) => {
+      await this.lockMutableApplication(tx, applicationId);
       await tx.$queryRaw`SELECT id FROM "FileAsset" WHERE id = ${assetId}::uuid FOR UPDATE`;
       const references = await tx.fileAssetReference.count({
         where: { assetId },
@@ -390,7 +410,51 @@ export class FileAssetsService {
       });
   }
 
-  private async asset(applicationId: string, assetId: string) {
+  private assertDeliveryLifecycle(status: ApplicationStatus) {
+    if (
+      !(
+        [
+          ApplicationStatus.DRAFT_ONLY,
+          ApplicationStatus.ACTIVE,
+          ApplicationStatus.MAINTENANCE,
+        ] as ApplicationStatus[]
+      ).includes(status)
+    )
+      throw new ConflictException({
+        code: 'FILE_APPLICATION_LIFECYCLE_FORBIDDEN',
+        message:
+          'File upload and signed delivery are unavailable in this application lifecycle state.',
+        status,
+      });
+  }
+
+  private async lockMutableApplication(
+    tx: Prisma.TransactionClient,
+    applicationId: string,
+  ) {
+    await tx.$executeRaw`
+      SELECT pg_advisory_xact_lock(hashtext(${`${applicationId}:lifecycle`}))
+    `;
+    const rows = await tx.$queryRaw<Array<{ status: ApplicationStatus }>>`
+      SELECT "status"
+      FROM "Application"
+      WHERE "id" = ${applicationId}::uuid AND "deletedAt" IS NULL
+      FOR UPDATE
+    `;
+    const application = rows[0];
+    if (!application)
+      throw new NotFoundException({
+        code: 'APPLICATION_NOT_FOUND',
+        message: 'Application was not found.',
+      });
+    this.assertDeliveryLifecycle(application.status);
+  }
+
+  private async asset(
+    applicationId: string,
+    assetId: string,
+    delivery?: 'SIGNED' | 'PUBLIC',
+  ) {
     const asset = await this.prisma.fileAsset.findFirst({
       where: {
         id: assetId,
@@ -400,6 +464,23 @@ export class FileAssetsService {
         application: {
           deletedAt: null,
           workspace: { deletedAt: null },
+          ...(delivery === 'SIGNED'
+            ? {
+                status: {
+                  in: [
+                    ApplicationStatus.DRAFT_ONLY,
+                    ApplicationStatus.ACTIVE,
+                    ApplicationStatus.MAINTENANCE,
+                  ],
+                },
+              }
+            : {}),
+          ...(delivery === 'PUBLIC'
+            ? {
+                status: ApplicationStatus.ACTIVE,
+                publishedVersion: { gte: 1 },
+              }
+            : {}),
         },
       },
       include: { _count: { select: { references: true } } },
